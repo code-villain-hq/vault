@@ -166,6 +166,7 @@ mod projects;
 mod repos;
 mod review;
 mod review_pr;
+mod review_progress;
 mod review_prompts;
 mod review_record;
 mod review_run;

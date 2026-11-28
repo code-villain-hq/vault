@@ -52,11 +52,38 @@ export interface ReviewRecord {
   dismissed: { id: string; tier: Tier }[];
 }
 
+/** One read or search the reviewer made: "Read" `src/api.ts` (REVW-20). */
+export interface ReviewAction {
+  verb: string;
+  what: string;
+}
+
+/** A step of a running review; not started while `started_ms` is null. */
+export interface ReviewStep {
+  name: string;
+  started_ms: number | null;
+  finished_ms: number | null;
+  /** What it came to, once finished: "4 findings", "failed". */
+  note: string;
+  /** The last five, newest first, while it runs. */
+  actions: ReviewAction[];
+}
+
+/** A finding while its verifier works; `check` is null until it answers. */
+export interface ReviewChecking {
+  tier: Tier;
+  title: string;
+  check: Check | null;
+}
+
 export interface ReviewProgress {
+  /** The step that started last. */
   stage: string;
   done: number;
   total: number;
   started_ms: number;
+  steps: ReviewStep[];
+  checks: ReviewChecking[];
 }
 
 export interface ReviewStale {

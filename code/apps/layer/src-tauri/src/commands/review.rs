@@ -3,9 +3,7 @@
 //! that start one, dismiss a finding and send the fixes to an agent. The run
 //! itself is `review_run.rs`; the pull request's side is `review_pr.rs`.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
 use tauri::{AppHandle, Emitter};
 
@@ -22,35 +20,8 @@ pub(crate) const FIXES_FILE: &str = "REVIEW_FIXES.md";
 /// Automatic reviews in a row before the next waits for a click (REVW-12).
 pub(crate) const AUTO_LIMIT: u32 = 5;
 
+pub use super::review_progress::*;
 pub use super::review_record::*;
-
-static RUNNING: LazyLock<parking_lot::Mutex<HashMap<String, Progress>>> = LazyLock::new(Default::default);
-
-pub(crate) fn progress_of(task_id: &str) -> Option<Progress> {
-    RUNNING.lock().get(task_id).cloned()
-}
-
-/// Mark a review running; false when one already is.
-pub(crate) fn begin(task_id: &str, started_ms: i64) -> bool {
-    let mut running = RUNNING.lock();
-    if running.contains_key(task_id) {
-        return false;
-    }
-    running.insert(task_id.to_string(), Progress { stage: "Starting".into(), done: 0, total: 0, started_ms });
-    true
-}
-
-pub(crate) fn report_progress(task_id: &str, stage: &str, done: u32, total: u32) {
-    if let Some(p) = RUNNING.lock().get_mut(task_id) {
-        p.stage = stage.to_string();
-        p.done = done;
-        p.total = total;
-    }
-}
-
-pub(crate) fn end(task_id: &str) {
-    RUNNING.lock().remove(task_id);
-}
 
 pub(crate) fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()

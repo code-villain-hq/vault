@@ -1,16 +1,18 @@
 import { create } from "zustand";
 import { api } from "./api";
-import type { ReviewState } from "./types-review";
+import type { ReviewProgress, ReviewState } from "./types-review";
 
 /**
  * Each task's review (§30), read when its Review tab or its count needs
  * it, and read again on `review:changed` for a task already read
- * (`Watchers.tsx`). Nothing is polled: a running review reports each step.
+ * (`Watchers.tsx`). Nothing is polled: a running review reports each step,
+ * and what it reads in between comes as `review:progress` (REVW-20).
  */
 interface Reviews {
   byTask: Record<string, ReviewState>;
   load: (taskId: string) => Promise<void>;
   changed: (taskId: string) => void;
+  progress: (taskId: string, progress: ReviewProgress) => void;
 }
 
 export const useReviews = create<Reviews>((set, get) => ({
@@ -25,6 +27,14 @@ export const useReviews = create<Reviews>((set, get) => ({
         .load(taskId)
         .catch(() => {});
   },
+  progress: (taskId, progress) =>
+    set((s) => {
+      const state = s.byTask[taskId];
+      // Only into a review that is still running: a late report must not
+      // bring back the progress of one that has finished.
+      if (!state || state.verdict !== "reviewing") return s;
+      return { byTask: { ...s.byTask, [taskId]: { ...state, progress } } };
+    }),
 }));
 
 /** What Layer's review says, as one line with a count, or nothing when it is ready (REVW-14). */
@@ -37,7 +47,10 @@ export function reviewSays(r: ReviewState | undefined): { text: string; count: n
         ? { text: `Not reviewed yet: ${r.unreviewed.join(", ")}`, count: 1 }
         : null;
     case "reviewing":
-      return { text: "Layer's review is still running", count: 1 };
+      return {
+        text: `Layer's review is still running${r.progress ? `: ${r.progress.stage}` : ""}`,
+        count: 1,
+      };
     case "failed":
       return { text: "Layer's review failed", count: 1 };
     case "stale":

@@ -198,15 +198,6 @@ pub struct ReviewRecord {
     pub dismissed: Vec<Dismissal>,
 }
 
-/// A review in progress, for the tab and the PR status.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Progress {
-    pub stage: String,
-    pub done: u32,
-    pub total: u32,
-    pub started_ms: i64,
-}
-
 /// A repository whose HEAD moved since it was reviewed (REVW-10).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Stale {
@@ -222,7 +213,7 @@ pub struct ReviewState {
     /// none, reviewing, failed, stale, blocked, look or clean.
     pub verdict: String,
     pub record: Option<ReviewRecord>,
-    pub progress: Option<Progress>,
+    pub progress: Option<super::review_progress::Progress>,
     pub stale: Vec<Stale>,
     /// Repositories with commits no review has seen, for a first review.
     pub unreviewed: Vec<String>,

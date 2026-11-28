@@ -2,13 +2,15 @@
  * Layer's review before push (§30) for the mock harness. ACME-123 has a
  * finished review across api and web that blocks a push, with a finding in
  * every fold. The other tasks have commits nobody has reviewed. Review runs
- * through its stages over a few seconds, sending `review:changed` at each, as
- * the real one does, and finds the must-fix it was sent to fix fixed.
+ * through its steps over a dozen seconds, sending `review:changed` at each
+ * and `review:progress` for each read and answer in between, as the real one
+ * does (REVW-20), and finds the must-fix it was sent to fix fixed.
  */
 import { emit } from "@tauri-apps/api/event";
 import type { TaskView } from "../lib/types";
 import type {
   ReviewFinding,
+  ReviewProgress,
   ReviewRecord,
   ReviewState,
   ReviewStarted,
@@ -166,6 +168,8 @@ export function reviewAnswers(tasks: TaskView[]) {
     });
   }
   const changed = (taskId: string) => void emit("review:changed", taskId);
+  const progressed = (taskId: string, p: ReviewProgress) =>
+    void emit("review:progress", [taskId, structuredClone(p)]);
 
   return {
     task_review: (a: Record<string, unknown>) => structuredClone(states[a.taskId as string]),
@@ -176,20 +180,83 @@ export function reviewAnswers(tasks: TaskView[]) {
       if (s.progress) return "running";
       if (!s.record && s.unreviewed.length === 0) return "nothing";
       const begun = Date.now();
-      const stages: [string, number, number][] = [
-        ["Reading the ticket", 0, 0],
-        ["Reviewing api", 0, 0],
-        ["Verifying findings", 1, 4],
-        ["Verifying findings", 3, 4],
+      const p: ReviewProgress = {
+        stage: "Starting",
+        done: 0,
+        total: 0,
+        started_ms: begun,
+        steps: [
+          "Copying the branch",
+          "Reading the ticket",
+          "Reviewing api",
+          "Reviewing web",
+          "Across repositories",
+          "Checking findings",
+        ].map((name) => ({ name, started_ms: null, finished_ms: null, note: "", actions: [] })),
+        checks: [],
+      };
+      const step = (name: string) => p.steps.find((x) => x.name === name)!;
+      const start = (name: string) => () => {
+        step(name).started_ms = Date.now();
+        Object.assign(p, { stage: name, done: 0, total: 0 });
+      };
+      const end =
+        (name: string, note = "") =>
+        () => {
+          Object.assign(step(name), { finished_ms: Date.now(), note, actions: [] });
+        };
+      const read = (name: string, verb: string, what: string) => () => {
+        step(name).actions = [{ verb, what }, ...step(name).actions].slice(0, 5);
+      };
+      const titles = (s.record ?? loginReview(begun)).findings.slice(0, 4);
+      const answers = ["rejected", "confirmed", "confirmed", "disputed"] as const;
+      const timeline: (() => void)[] = [
+        start("Copying the branch"),
+        end("Copying the branch"),
+        start("Reading the ticket"),
+        read("Reading the ticket", "Read", "TICKET.md"),
+        end("Reading the ticket"),
+        start("Reviewing api"),
+        read("Reviewing api", "Read", "src/session/refresh.ts"),
+        read("Reviewing api", "Searched", '"expires_at" in src/'),
+        start("Reviewing web"),
+        read("Reviewing api", "Read", "src/session/store.ts"),
+        read("Reviewing web", "Listed", "src/banner/**/*.tsx"),
+        read("Reviewing api", "Read", "test/refresh.test.ts"),
+        read("Reviewing web", "Read", "src/banner/Expiry.tsx"),
+        read("Reviewing api", "Searched", '"refreshLock"'),
+        end("Reviewing web", "1 finding"),
+        read("Reviewing api", "Read", "src/session/flags.ts"),
+        end("Reviewing api", "3 findings"),
+        start("Across repositories"),
+        read("Across repositories", "Searched", '"expires" in web/src/'),
+        end("Across repositories", "nothing found"),
+        start("Checking findings"),
+        () => {
+          p.checks = titles.map((f) => ({ tier: f.tier, title: f.title, check: null }));
+          p.total = p.checks.length;
+        },
+        ...answers.map((check, n) => () => {
+          p.checks[n]!.check = check;
+          p.done = p.checks.filter((c) => c.check).length;
+        }),
       ];
-      stages.forEach(([stage, done, total], i) => {
+      const tick = 900;
+      timeline.forEach((change, i) => {
         setTimeout(() => {
-          s.progress = { stage, done, total, started_ms: begun };
-          states[id] = counts(s);
-          changed(id);
-        }, i * 900);
+          const was = p.stage;
+          change();
+          if (p.stage !== was) {
+            s.progress = structuredClone(p);
+            states[id] = counts(s);
+            changed(id);
+          } else {
+            s.progress = structuredClone(p);
+            progressed(id, p);
+          }
+        }, i * tick);
       });
-      s.progress = { stage: "Copying the branch", done: 0, total: 0, started_ms: begun };
+      s.progress = structuredClone(p);
       states[id] = counts(s);
       setTimeout(
         () => {
@@ -197,7 +264,7 @@ export function reviewAnswers(tasks: TaskView[]) {
           const gone = earlier.findings.find((f) => f.tier === "must_fix" && !f.dismissed);
           s.record = {
             ...earlier,
-            started_ms: Date.now() - 4 * 900,
+            started_ms: begun,
             finished_ms: Date.now(),
             trigger: "user",
             auto_runs: 0,
@@ -209,7 +276,7 @@ export function reviewAnswers(tasks: TaskView[]) {
           states[id] = counts(s);
           changed(id);
         },
-        stages.length * 900 + 600,
+        timeline.length * tick + 600,
       );
       return "started";
     },

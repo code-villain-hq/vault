@@ -183,3 +183,100 @@
 .rv-fold .rv-sec {
   margin-top: 6px;
 }
+
+/* A running review's steps (REVW-20). */
+.rv-steps {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  max-width: 720px;
+}
+.rv-step {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 0;
+}
+.rv-mark {
+  color: var(--faint);
+  text-align: center;
+}
+.rv-step-done .rv-mark {
+  color: var(--ok);
+}
+.rv-step-done .rv-what {
+  color: var(--muted);
+}
+.rv-step-now .rv-what {
+  color: var(--fg);
+  font-weight: 700;
+}
+.rv-step-later .rv-what {
+  color: var(--faint);
+}
+.rv-took {
+  color: var(--faint);
+  font-size: var(--type-ui-small-size);
+  font-variant-numeric: tabular-nums;
+}
+.rv-acts {
+  grid-column: 2/4;
+  display: grid;
+  gap: 3px;
+  margin: 6px 0 4px;
+  padding: 0 0 0 12px;
+  list-style: none;
+  border-left: 1px solid var(--line);
+}
+.rv-acts li {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--type-ui-small-size);
+}
+.rv-acts li:first-child,
+.rv-acts code {
+  color: var(--fg);
+}
+.rv-acts code {
+  font-size: var(--type-ui-small-size);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rv-verb {
+  flex: none;
+  width: 64px;
+  color: var(--faint);
+}
+.rv-cands {
+  grid-column: 2/4;
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+.rv-cand {
+  display: grid;
+  grid-template-columns: 88px 1fr auto;
+  gap: 10px;
+  align-items: baseline;
+  color: var(--fg);
+}
+.rv-tier {
+  color: var(--muted);
+  font-size: var(--type-ui-small-size);
+}
+.rv-ans {
+  color: var(--faint);
+  font-size: var(--type-ui-small-size);
+}
+.rv-ans-kept {
+  color: var(--status-ok-ink);
+}
+.rv-ans-off {
+  color: var(--muted);
+}

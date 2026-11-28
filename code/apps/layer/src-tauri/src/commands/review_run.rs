@@ -12,9 +12,11 @@ use tauri::{AppHandle, Manager};
 use crate::config::Task;
 use crate::error::{Error, Result};
 use crate::git;
-use crate::oneshot::{oneshot, Oneshot};
+use crate::oneshot::{oneshot_watched, Oneshot};
 
-use super::review::{self, Check, ReviewFinding, ReviewRecord, ReviewedRepo, Trigger, AUTO_LIMIT};
+use super::review::{
+    self, Action, Check, Checking, Report, ReviewFinding, ReviewRecord, ReviewedRepo, Trigger, AUTO_LIMIT,
+};
 use super::review_prompts::{self as prompts, Found, Said};
 use super::AppState;
 
@@ -25,8 +27,26 @@ pub(crate) enum Model {
     Verify,
 }
 
-/// One model call: a prompt in, the answer out, in `cwd`.
-pub(crate) type Runner<'a> = dyn Fn(&Path, Model, &str) -> Result<String> + Sync + 'a;
+/// One model call: a prompt in, the answer out, in `cwd`, saying each file
+/// it reads or searches as it goes.
+pub(crate) type Runner<'a> = dyn Fn(&Path, Model, &str, &dyn Fn(Action)) -> Result<String> + Sync + 'a;
+
+const COPYING: &str = "Copying the branch";
+const TICKET: &str = "Reading the ticket";
+const ACROSS: &str = "Across repositories";
+const CHECKING: &str = "Checking findings";
+
+fn reviewing(repo: &str) -> String {
+    format!("Reviewing {repo}")
+}
+
+fn findings_note(n: usize) -> String {
+    match n {
+        0 => "nothing found".into(),
+        1 => "1 finding".into(),
+        n => format!("{n} findings"),
+    }
+}
 
 /// Verifiers at once (REVW-6).
 const VERIFIERS: usize = 4;
@@ -217,29 +237,22 @@ fn assign_ids(found: Vec<Found>, earlier: Option<&ReviewRecord>) -> Vec<ReviewFi
 /// The review of `inputs`, with copies under `work`. Returns the record and
 /// the brief the stages were given. A stage that fails is named in the
 /// record's error; what the others found is kept.
-pub(crate) fn run(
-    inputs: &Inputs,
-    work: &Path,
-    runner: &Runner,
-    progress: &(dyn Fn(&str, u32, u32) + Sync),
-) -> (ReviewRecord, String) {
+pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Report) -> (ReviewRecord, String) {
     let mut errors: Vec<String> = Vec::new();
     let mut record = ReviewRecord::default();
+    let has_ticket = !inputs.ticket.trim().is_empty();
+    let mut plan = vec![COPYING.to_string()];
+    if has_ticket {
+        plan.push(TICKET.into());
+    }
+    plan.extend(inputs.repos.iter().map(|r| reviewing(&r.repo)));
+    if inputs.repos.len() > 1 {
+        plan.push(ACROSS.into());
+    }
+    plan.push(CHECKING.into());
+    report.plan(plan);
 
-    // S-1: the requirements.
-    let brief = if inputs.ticket.trim().is_empty() {
-        "No ticket or spec. Judge the change as code, and by what its commits say it does.".to_string()
-    } else {
-        progress("Reading the ticket", 0, 0);
-        match runner(work, Model::Review, &prompts::brief_prompt(&inputs.ticket)) {
-            Ok(list) if !list.trim().is_empty() => list.trim().to_string(),
-            Ok(_) | Err(_) => {
-                errors.push("the ticket could not be read into requirements; the stages got it as written".into());
-                inputs.ticket.clone()
-            }
-        }
-    };
-
+    report.start(COPYING);
     let names = folder_names(&inputs.repos);
     let mut copies: Vec<Option<PathBuf>> = Vec::new();
     for (r, name) in inputs.repos.iter().zip(&names) {
@@ -252,9 +265,26 @@ pub(crate) fn run(
             }
         }
     }
+    report.end(COPYING, "");
+
+    // S-1: the requirements.
+    let brief = if has_ticket {
+        report.start(TICKET);
+        let said = |a: Action| report.action(TICKET, a);
+        let brief = match runner(work, Model::Review, &prompts::brief_prompt(&inputs.ticket), &said) {
+            Ok(list) if !list.trim().is_empty() => list.trim().to_string(),
+            Ok(_) | Err(_) => {
+                errors.push("the ticket could not be read into requirements; the stages got it as written".into());
+                inputs.ticket.clone()
+            }
+        };
+        report.end(TICKET, "");
+        brief
+    } else {
+        "No ticket or spec. Judge the change as code, and by what its commits say it does.".to_string()
+    };
 
     // S-2, each repository at once; then S-3 across them.
-    progress("Reviewing", 0, inputs.repos.len() as u32);
     let earlier = inputs.earlier.as_ref();
     let said: Vec<(String, Result<Said>)> = std::thread::scope(|s| {
         let handles: Vec<_> = inputs
@@ -268,6 +298,8 @@ pub(crate) fn run(
                 Some((
                     r.repo.clone(),
                     s.spawn(move || {
+                        let step = reviewing(&r.repo);
+                        report.start(&step);
                         let prompt = prompts::repo_prompt(
                             name,
                             &inputs.branch,
@@ -275,9 +307,14 @@ pub(crate) fn run(
                             &r.patch,
                             &prompts::earlier_of(earlier, Some(&r.repo)),
                         );
-                        let answer = runner(copy, Model::Review, &prompt)?;
-                        prompts::parse_review(&answer, Some(&r.repo))
-                            .ok_or_else(|| Error::Other("its answer held no findings to read".into()))
+                        let said = |a: Action| report.action(&step, a);
+                        let read = runner(copy, Model::Review, &prompt, &said).and_then(|answer| {
+                            prompts::parse_review(&answer, Some(&r.repo))
+                                .ok_or_else(|| Error::Other("its answer held no findings to read".into()))
+                        });
+                        let note = read.as_ref().map(|s| findings_note(s.found.len()));
+                        report.end(&step, note.as_deref().unwrap_or("failed"));
+                        read
                     }),
                 ))
             })
@@ -311,14 +348,21 @@ pub(crate) fn run(
         .map(|((r, _), name)| (name.clone(), r.patch.clone()))
         .collect();
     if reviewed.len() > 1 {
-        progress("Reviewing across repositories", 0, 0);
+        report.start(ACROSS);
         let prompt = prompts::cross_prompt(
             &inputs.branch,
             &brief,
             &reviewed,
             &prompts::earlier_of(earlier, None).into_iter().filter(|f| f.repo.is_none()).collect::<Vec<_>>(),
         );
-        match runner(work, Model::Review, &prompt).map(|a| prompts::parse_review(&a, None)) {
+        let said = |a: Action| report.action(ACROSS, a);
+        let answer = runner(work, Model::Review, &prompt, &said).map(|a| prompts::parse_review(&a, None));
+        let note = match &answer {
+            Ok(Some(s)) => findings_note(s.found.len()),
+            _ => "failed".into(),
+        };
+        report.end(ACROSS, &note);
+        match answer {
             Ok(Some(s)) => {
                 risk = risk.at_least(s.risk);
                 // A finding named by its folder belongs to that repository.
@@ -346,7 +390,7 @@ pub(crate) fn run(
             None => false,
         };
     }
-    verify(&mut findings, &inputs.repos, &copies, work, &brief, runner, progress);
+    verify(&mut findings, &inputs.repos, &copies, work, &brief, runner, report);
 
     record.rejected = findings.iter().filter(|f| f.check == Check::Rejected).count() as u32;
     findings.retain(|f| f.check != Check::Rejected);
@@ -394,14 +438,18 @@ fn verify(
     work: &Path,
     brief: &str,
     runner: &Runner,
-    progress: &(dyn Fn(&str, u32, u32) + Sync),
+    report: &dyn Report,
 ) {
     let mut order: Vec<usize> = (0..findings.len()).collect();
     order.sort_by_key(|&i| std::cmp::Reverse(findings[i].tier.rank()));
-    let total = order.len() as u32;
     let next = AtomicUsize::new(0);
-    let done = AtomicUsize::new(0);
-    progress("Checking findings", 0, total);
+    report.start(CHECKING);
+    report.checks(
+        order
+            .iter()
+            .map(|&i| Checking { tier: findings[i].tier, title: findings[i].title.clone(), check: None })
+            .collect(),
+    );
     let snapshot: Vec<ReviewFinding> = findings.to_vec();
     let results: Vec<(usize, Check, String)> = std::thread::scope(|s| {
         let workers: Vec<_> = (0..VERIFIERS.min(order.len()))
@@ -418,13 +466,15 @@ fn verify(
                             .and_then(|name| repos.iter().position(|r| &r.repo == name))
                             .and_then(|k| copies[k].clone())
                             .unwrap_or_else(|| work.to_path_buf());
-                        let (check, note) = match runner(&cwd, Model::Verify, &prompts::verify_prompt(f, brief)) {
+                        // The verifiers' reads are many and short; only their answers show.
+                        let quiet = |_: Action| {};
+                        let (check, note) = match runner(&cwd, Model::Verify, &prompts::verify_prompt(f, brief), &quiet)
+                        {
                             Ok(answer) => prompts::parse_verdict(&answer),
                             Err(_) => (Check::Unverified, String::new()),
                         };
+                        report.checked(n, check);
                         out.push((i, check, note));
-                        let d = done.fetch_add(1, Ordering::SeqCst) as u32 + 1;
-                        progress("Checking findings", d, total);
                     }
                     out
                 })
@@ -436,6 +486,10 @@ fn verify(
         findings[i].check = check;
         findings[i].check_note = note;
     }
+    let kept = findings.iter().filter(|f| f.check != Check::Rejected).count();
+    let note =
+        if findings.is_empty() { "nothing to check".into() } else { format!("{kept} of {} kept", findings.len()) };
+    report.end(CHECKING, &note);
 }
 
 /// Start a review of `task_id` on its own thread (REVW-12, REVW-13). Call
@@ -498,20 +552,17 @@ fn finish(app: &AppHandle, id: &str, inputs: &Inputs, dir: &Path, task: &Task) -
             ..Default::default()
         };
     }
-    let runner = |cwd: &Path, model: Model, prompt: &str| {
+    let runner = |cwd: &Path, model: Model, prompt: &str, said: &dyn Fn(Action)| {
         let how = Oneshot {
             model: if model == Model::Review { "opus" } else { "sonnet" },
             read: true,
             think: true,
             user_settings_only: true,
         };
-        oneshot(&program, cwd, how, prompt, |_| {})
+        let on_tool = |tool: &str, input: &serde_json::Value| said(review::action_of(tool, input, cwd));
+        oneshot_watched(&program, cwd, how, prompt, |_| {}, on_tool)
     };
-    let progress = |stage: &str, done: u32, total: u32| {
-        review::report_progress(id, stage, done, total);
-        review::changed(app, id);
-    };
-    let (record, brief) = run(inputs, &work, &runner, &progress);
+    let (record, brief) = run(inputs, &work, &runner, &review::Live { app, id });
     let _ = std::fs::remove_dir_all(&work);
     let _ = std::fs::create_dir_all(dir).and_then(|_| {
         std::fs::write(dir.join("BRIEF.md"), format!("# What Layer's reviewer was given: {}\n\n{brief}\n", task.name))

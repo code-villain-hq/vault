@@ -108,14 +108,16 @@ async fn publish(app: &AppHandle, task_id: &str) -> Result<()> {
                         .map(|x| x.to.clone()),
                 })
                 .collect::<Vec<_>>();
-            Ok((record, review::progress_of(&task.id).is_some(), parts))
+            Ok((record, review::progress_of(&task.id).map(|p| p.stage), parts))
         })
         .await?
     };
     for part in parts {
         // A repository the review never covered gets nothing; neither does
         // one whose origin is not on GitHub.
-        let Some(reviewed) = part.reviewed.clone().or_else(|| running.then(String::new)) else { continue };
+        let Some(reviewed) = part.reviewed.clone().or_else(|| running.as_ref().map(|_| String::new())) else {
+            continue;
+        };
         let Ok((origin, client)) = checkout_client(&state, &part.path.to_string_lossy()).await else { continue };
         let (owner, name) = origin.slug();
         let prs = client.pulls_for_branch(owner, name, &task.branch).await?;
@@ -129,7 +131,7 @@ async fn publish(app: &AppHandle, task_id: &str) -> Result<()> {
         if let Some(record) = record.as_ref().filter(|_| !reviewed.is_empty()) {
             client.put_review_section(owner, name, pr.number, &section(record, &part.repo, &reviewed)).await?;
         }
-        let (status, words) = status(record.as_ref(), &part.repo, &reviewed, &pr.head_sha, since, running);
+        let (status, words) = status(record.as_ref(), &part.repo, &reviewed, &pr.head_sha, since, running.as_deref());
         client.set_review_status(owner, name, &pr.head_sha, status, &words).await?;
     }
     Ok(())
@@ -183,10 +185,11 @@ fn status(
     reviewed: &str,
     head: &str,
     since: u32,
-    running: bool,
+    // The step a running review is on, and never what it reads (REVW-20).
+    running: Option<&str>,
 ) -> (StatusState, String) {
-    if running {
-        return (StatusState::Pending, "Reviewing…".into());
+    if let Some(step) = running {
+        return (StatusState::Pending, format!("{step}…"));
     }
     let Some(record) = record else { return (StatusState::Pending, "Not reviewed yet".into()) };
     if head != reviewed {
@@ -260,7 +263,7 @@ mod tests {
         let r = record(vec![finding("R1", Some("api"), Tier::MustFix, Check::Disputed)]);
 
         assert!(section(&r, "api", AT).contains("- Must fix, disputed: Finding R1"));
-        assert_eq!(status(Some(&r), "api", AT, AT, 0, false), (StatusState::Success, "Clean at 4a1c9e0".into()));
+        assert_eq!(status(Some(&r), "api", AT, AT, 0, None), (StatusState::Success, "Clean at 4a1c9e0".into()));
     }
 
     #[test]
@@ -271,7 +274,7 @@ mod tests {
             finding("R3", Some("web"), Tier::MustFix, Check::Confirmed),
         ]);
 
-        assert_eq!(status(Some(&r), "api", AT, AT, 0, false), (StatusState::Failure, "2 must fix at 4a1c9e0".into()));
+        assert_eq!(status(Some(&r), "api", AT, AT, 0, None), (StatusState::Failure, "2 must fix at 4a1c9e0".into()));
     }
 
     #[test]
@@ -279,11 +282,11 @@ mod tests {
         let r = record(vec![]);
 
         assert_eq!(
-            status(Some(&r), "api", AT, "b7d22f81aa", 3, false),
+            status(Some(&r), "api", AT, "b7d22f81aa", 3, None),
             (StatusState::Pending, "Out of date: 3 commits since 4a1c9e0".into())
         );
         assert_eq!(
-            status(Some(&r), "api", AT, "b7d22f81aa", 0, false),
+            status(Some(&r), "api", AT, "b7d22f81aa", 0, None),
             (StatusState::Pending, "Out of date: since 4a1c9e0".into())
         );
     }
@@ -292,6 +295,9 @@ mod tests {
     fn a_running_review_is_pending_whatever_the_last_one_said() {
         let r = record(vec![finding("R1", Some("api"), Tier::MustFix, Check::Confirmed)]);
 
-        assert_eq!(status(Some(&r), "api", AT, AT, 0, true), (StatusState::Pending, "Reviewing…".into()));
+        assert_eq!(
+            status(Some(&r), "api", AT, AT, 0, Some("Reviewing api")),
+            (StatusState::Pending, "Reviewing api…".into())
+        );
     }
 }

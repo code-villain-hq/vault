@@ -46,7 +46,20 @@ pub(crate) fn oneshot(
     cwd: impl AsRef<std::path::Path>,
     how: Oneshot,
     prompt: &str,
+    on_delta: impl FnMut(&str),
+) -> Result<String> {
+    oneshot_watched(program, cwd, how, prompt, on_delta, |_, _| {})
+}
+
+/// `oneshot`, also saying each tool it calls with its input, as Claude Code
+/// sends them: `Read` with `file_path`, `Grep` with `pattern` and `path`.
+pub(crate) fn oneshot_watched(
+    program: impl AsRef<std::path::Path>,
+    cwd: impl AsRef<std::path::Path>,
+    how: Oneshot,
+    prompt: &str,
     mut on_delta: impl FnMut(&str),
+    mut on_tool: impl FnMut(&str, &Value),
 ) -> Result<String> {
     use std::io::{BufRead, BufReader, Write};
     use std::process::{Command, Stdio};
@@ -133,6 +146,13 @@ pub(crate) fn oneshot(
                 if let Some(text) = delta.get("text").and_then(Value::as_str) {
                     streamed.push_str(text);
                     on_delta(text);
+                }
+            }
+            Some("assistant") => {
+                let items = v["message"]["content"].as_array().into_iter().flatten();
+                for item in items.filter(|i| i.get("type").and_then(Value::as_str) == Some("tool_use")) {
+                    let name = item.get("name").and_then(Value::as_str).unwrap_or_default();
+                    on_tool(name, &item["input"]);
                 }
             }
             Some("result") => {

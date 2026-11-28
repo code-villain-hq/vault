@@ -4874,7 +4874,8 @@ code only inside a finding.
   and when a review of a pushed commit finishes.
 - **REVW-16** The head commit of each pull request MUST get a "Layer
   review" commit status: success "Clean at <sha>", failure "N must fix
-  at <sha>", pending "Reviewing…" while one runs, and pending "Out of
+  at <sha>", pending with the step it is on ("Reviewing api…") while one
+  runs, and pending "Out of
   date: N commits since <sha>" when the head is not what was reviewed.
   Whether a team makes it required is its own branch protection.
 - **REVW-17** Ready for review on a draft (PR-15) MUST ask first while the
@@ -4891,9 +4892,22 @@ code only inside a finding.
   places and buttons stay at the interface size, and the labels stand
   above their text rather than making it bold. An opened finding shows its
   whole title, with its place on the line under it.
+- **REVW-20** A running review MUST say what it is doing. The Review tab
+  lists its steps (Copying the branch, Reading the ticket when there is
+  one, Reviewing each repository, Across repositories when there is more
+  than one, Checking findings), each done with how long it took and what
+  it came to ("4 findings"), running with the time so far, or still to
+  come. Under a running step are the reviewer's last five reads and
+  searches, newest first ("Read src/session.ts", "Searched "expires" in
+  src/"), gone when the step ends. While checking, each finding is listed
+  with its tier and turns kept, disputed, dropped or not verified as its
+  verifier answers; the verifiers' own reads are not shown. Nothing of
+  this is kept after the review. The Pull requests tab and the PR status
+  (REVW-16) say only the step.
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
-(stages, verifiers), `commands/review_pr.rs` (description section, commit
+(stages, verifiers), `commands/review_progress.rs` (what a running review
+says), `commands/review_pr.rs` (description section, commit
 status), `commands/review_tool.rs` (`request_review`), `git/review.rs`
 (the copy and the patch), `components/review/`.
 

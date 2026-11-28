@@ -9,6 +9,7 @@ import { Ago } from "../Ago";
 import { ChevronIcon } from "../icons";
 import { BusyLabel, ErrorMessage, useFailure } from "../ui";
 import { ReviewFinding } from "./ReviewFinding";
+import { ReviewSteps } from "./ReviewSteps";
 import "./review.css";
 
 const RISK_CLS: Record<string, string> = {
@@ -212,9 +213,7 @@ export function ReviewView({ task }: { task: TaskView }) {
       <p className="rv-meta">
         {p ? (
           <>
-            {p.stage}
-            {p.total > 0 && ` · ${p.done} of ${p.total}`} · started{" "}
-            <Ago since={new Date(p.started_ms).toISOString()} />
+            Started <Ago since={new Date(p.started_ms).toISOString()} />
           </>
         ) : record && record.repos.length > 0 ? (
           <>
@@ -236,6 +235,8 @@ export function ReviewView({ task }: { task: TaskView }) {
           "Commit the work, then review it here before you push."
         )}
       </p>
+
+      {p && <ReviewSteps progress={p} />}
 
       <ErrorMessage>{failure.error}</ErrorMessage>
       {state.verdict === "failed" && record?.error && <ErrorMessage>{record.error}</ErrorMessage>}

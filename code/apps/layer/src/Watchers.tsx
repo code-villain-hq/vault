@@ -14,6 +14,7 @@ import { useSpecs } from "./lib/specs";
 import { useTheme } from "./lib/theme";
 import type { InstallState, Target, TaskTicketLinked } from "./lib/types";
 import type { HenchmanLair } from "./lib/types-henchman";
+import type { ReviewProgress } from "./lib/types-review";
 import type { Routines } from "./lib/types-routines";
 import { startWorkspaceSync, useSession } from "./lib/workspace-sync";
 import { exitIsNews, selectedTask, useStore } from "./store";
@@ -357,6 +358,10 @@ export function Watchers() {
     const q = listen<string>("spec:changed", (e) => useSpecs.getState().changed(e.payload));
     // A task's review moved on, finished, or a finding was dismissed (§30).
     const v = listen<string>("review:changed", (e) => useReviews.getState().changed(e.payload));
+    // What a running review is doing between its steps (REVW-20).
+    const w = listen<[string, ReviewProgress]>("review:progress", (e) =>
+      useReviews.getState().progress(e.payload[0], e.payload[1]),
+    );
     // A task's toolset being installed in the background, and how it went.
     const r = listen<{ taskId: string; state: InstallState }>("spec:install", (e) =>
       useSpecs.getState().installed(e.payload.taskId, e.payload.state),
@@ -366,6 +371,7 @@ export function Watchers() {
       void q.then((un) => un());
       void r.then((un) => un());
       void v.then((un) => un());
+      void w.then((un) => un());
     };
   }, []);
 

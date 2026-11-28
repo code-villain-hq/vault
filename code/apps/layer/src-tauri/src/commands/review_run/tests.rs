@@ -3,7 +3,7 @@ mod cases {
     use std::sync::Mutex;
 
     use super::super::*;
-    use crate::commands::review::{Dismissal, Risk, Tier};
+    use crate::commands::review::{Dismissal, Quiet, Risk, Tier};
 
     fn git(dir: &Path, args: &[&str]) {
         git::run_for_tests(dir, args).unwrap();
@@ -56,14 +56,12 @@ mod cases {
         format!(r#"{{"verdict": "{verdict}", "note": "Read it."}}"#)
     }
 
-    fn quiet(_: &str, _: u32, _: u32) {}
-
     #[test]
     fn the_reviewer_reads_a_copy_whose_instructions_are_the_branch_points() {
         let r = repo("api");
         let work = r.dir.with_extension("work");
         let seen = Mutex::new(Vec::new());
-        let runner = |cwd: &Path, model: Model, prompt: &str| -> Result<String> {
+        let runner = |cwd: &Path, model: Model, prompt: &str, _: &dyn Fn(Action)| -> Result<String> {
             if model == Model::Review && prompt.contains("<patch>") {
                 seen.lock().unwrap().push((
                     std::fs::read_to_string(cwd.join("CLAUDE.md")).unwrap_or_default(),
@@ -75,7 +73,7 @@ mod cases {
             }
             Ok("REQ-1: Refunds round half up.".into())
         };
-        let (record, brief) = run(&inputs(vec![r], None), &work, &runner, &quiet);
+        let (record, brief) = run(&inputs(vec![r], None), &work, &runner, &Quiet);
         let seen = seen.into_inner().unwrap();
         assert_eq!(seen.len(), 1);
         let (claude_md, dot_claude, dot_git, refund) = &seen[0];
@@ -92,7 +90,7 @@ mod cases {
         let r = repo("api");
         let work = r.dir.with_extension("work");
         let verified = Mutex::new(Vec::new());
-        let runner = |_: &Path, model: Model, prompt: &str| -> Result<String> {
+        let runner = |_: &Path, model: Model, prompt: &str, _: &dyn Fn(Action)| -> Result<String> {
             match model {
                 Model::Verify => {
                     verified
@@ -105,7 +103,7 @@ mod cases {
                 Model::Review => Ok("REQ-1: Refunds round half up.".into()),
             }
         };
-        let (record, _) = run(&inputs(vec![r], None), &work, &runner, &quiet);
+        let (record, _) = run(&inputs(vec![r], None), &work, &runner, &Quiet);
         assert_eq!(verified.into_inner().unwrap().len(), 3, "a verifier for each");
         assert_eq!(record.rejected, 1);
         let ids: Vec<_> = record.findings.iter().map(|f| (f.id.as_str(), f.check, f.pre_existing)).collect();
@@ -144,7 +142,7 @@ mod cases {
             ..Default::default()
         };
         let told = Mutex::new(String::new());
-        let runner = |_: &Path, model: Model, prompt: &str| -> Result<String> {
+        let runner = |_: &Path, model: Model, prompt: &str, _: &dyn Fn(Action)| -> Result<String> {
             if model == Model::Verify {
                 return Ok(r#"{"verdict": "confirmed"}"#.into());
             }
@@ -158,7 +156,7 @@ mod cases {
             }
             Ok("REQ-1".into())
         };
-        let (record, _) = run(&inputs(vec![r], Some(earlier)), &work, &runner, &quiet);
+        let (record, _) = run(&inputs(vec![r], Some(earlier)), &work, &runner, &Quiet);
         assert!(
             told.into_inner().unwrap().contains("- R4 [must_fix] Rounds down"),
             "the reviewer is shown the earlier ids"
@@ -174,7 +172,7 @@ mod cases {
         let (api, web) = (repo("api"), repo("web"));
         let work = api.dir.with_extension("work");
         let cross_cwd = Mutex::new(None);
-        let runner = |cwd: &Path, model: Model, prompt: &str| -> Result<String> {
+        let runner = |cwd: &Path, model: Model, prompt: &str, _: &dyn Fn(Action)| -> Result<String> {
             if model == Model::Verify {
                 return Ok(r#"{"verdict": "disputed", "note": "Depends on the deploy."}"#.into());
             }
@@ -187,7 +185,7 @@ mod cases {
             }
             Err(Error::Other("no ticket stage today".into()))
         };
-        let (record, brief) = run(&inputs(vec![api, web], None), &work, &runner, &quiet);
+        let (record, brief) = run(&inputs(vec![api, web], None), &work, &runner, &Quiet);
         assert_eq!(cross_cwd.into_inner().unwrap(), Some((true, true)), "S-3 sees every copy");
         assert_eq!(brief, "Refunds round half up.", "a failed S-1 hands on the ticket as written");
         assert!(record.error.as_deref().unwrap_or_default().contains("ticket"));
@@ -195,5 +193,72 @@ mod cases {
         assert_eq!((f.repo.as_deref(), f.check, f.pre_existing), (Some("web"), Check::Disputed, false));
         assert_eq!(review::verdict(Some(&record), false, false), "look", "disputed never blocks");
         assert_eq!(record.summary, "api: Fine.\nweb: Fine.");
+    }
+
+    /// What a run says, as lines in the order it said them.
+    #[derive(Default)]
+    struct Heard(Mutex<Vec<String>>);
+    impl Report for Heard {
+        fn plan(&self, steps: Vec<String>) {
+            self.0.lock().unwrap().push(format!("plan {}", steps.join(", ")));
+        }
+        fn start(&self, step: &str) {
+            self.0.lock().unwrap().push(format!("start {step}"));
+        }
+        fn end(&self, step: &str, note: &str) {
+            self.0.lock().unwrap().push(format!("end {step}: {note}"));
+        }
+        fn action(&self, step: &str, a: Action) {
+            self.0.lock().unwrap().push(format!("{step}: {} {}", a.verb, a.what));
+        }
+        fn checks(&self, list: Vec<Checking>) {
+            let titles: Vec<_> = list.iter().map(|c| c.title.as_str()).collect();
+            self.0.lock().unwrap().push(format!("checks {}", titles.join(", ")));
+        }
+        fn checked(&self, n: usize, check: Check) {
+            self.0.lock().unwrap().push(format!("checked {n} {check:?}"));
+        }
+    }
+
+    #[test]
+    fn a_run_says_each_step_what_the_reviewer_read_and_each_answer() {
+        let r = repo("api");
+        let work = r.dir.with_extension("work");
+        let runner = |_: &Path, model: Model, prompt: &str, said: &dyn Fn(Action)| -> Result<String> {
+            if model == Model::Verify {
+                said(Action { verb: "Read".into(), what: "never shown".into() });
+                return Ok(verdict_for(prompt));
+            }
+            if prompt.contains("<patch>") {
+                said(Action { verb: "Read".into(), what: "src/refund.ts".into() });
+                return Ok(TWO_FINDINGS.into());
+            }
+            Ok("REQ-1: Refunds round half up.".into())
+        };
+        let heard = Heard::default();
+        run(&inputs(vec![r], None), &work, &runner, &heard);
+
+        let mut heard = heard.0.into_inner().unwrap();
+        let answers: Vec<String> = heard.iter().filter(|l| l.starts_with("checked")).cloned().collect();
+        heard.retain(|l| !l.starts_with("checked"));
+        assert_eq!(
+            heard,
+            [
+                "plan Copying the branch, Reading the ticket, Reviewing api, Checking findings",
+                "start Copying the branch",
+                "end Copying the branch: ",
+                "start Reading the ticket",
+                "end Reading the ticket: ",
+                "start Reviewing api",
+                "Reviewing api: Read src/refund.ts",
+                "end Reviewing api: 3 findings",
+                "start Checking findings",
+                "checks Rounds down, Old helper is odd, Imagined problem",
+                "end Checking findings: 2 of 3 kept",
+            ]
+        );
+        let mut answers = answers;
+        answers.sort();
+        assert_eq!(answers, ["checked 0 Confirmed", "checked 1 Confirmed", "checked 2 Rejected"]);
     }
 }
