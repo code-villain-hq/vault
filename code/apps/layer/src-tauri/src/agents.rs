@@ -776,12 +776,15 @@ pub fn available() -> Vec<AgentStatus> {
         .collect()
 }
 
-/// What starts this CLI in its `auto` mode (PANE-18), when it has one we
-/// can name on its command line. Claude Code's `auto` judges each command
-/// and edit itself and asks only about the rest.
-pub fn auto_mode_args(def: &AgentDef) -> &'static [&'static str] {
-    match def.integration {
-        Integration::Claude => &["--permission-mode", "auto"],
+/// What starts this CLI in its `auto` mode, or in its mode that asks
+/// (PANE-18), when it has one we can name on its command line. Claude
+/// Code's `auto` judges each command and edit itself and asks only about the
+/// rest. It is also where Claude Code starts when nothing names a mode, so
+/// turning `auto` off has to name `manual` (`default` before 2.1.200).
+pub fn mode_args(def: &AgentDef, auto: bool) -> &'static [&'static str] {
+    match (def.integration, auto) {
+        (Integration::Claude, true) => &["--permission-mode", "auto"],
+        (Integration::Claude, false) => &["--permission-mode", "manual"],
         _ => &[],
     }
 }
@@ -1135,10 +1138,12 @@ mod tests {
     }
 
     #[test]
-    fn only_claude_code_is_started_in_auto_mode_by_its_command_line() {
-        assert_eq!(auto_mode_args(find("claude").unwrap()), ["--permission-mode", "auto"]);
+    fn only_claude_code_is_given_its_mode_on_its_command_line_auto_or_manual() {
+        assert_eq!(mode_args(find("claude").unwrap(), true), ["--permission-mode", "auto"]);
+        assert_eq!(mode_args(find("claude").unwrap(), false), ["--permission-mode", "manual"]);
         for a in AGENTS.iter().filter(|a| a.id != "claude") {
-            assert!(auto_mode_args(a).is_empty(), "{}", a.id);
+            assert!(mode_args(a, true).is_empty(), "{}", a.id);
+            assert!(mode_args(a, false).is_empty(), "{}", a.id);
         }
     }
 

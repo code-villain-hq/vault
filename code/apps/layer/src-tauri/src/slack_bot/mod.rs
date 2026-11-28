@@ -38,7 +38,9 @@ const AUTO: &str = "auto";
 
 /// What a chat opening in `room` is set to before its first prompt, as
 /// (category, value): when it is a Slack thread's, `auto` mode while the
-/// owner left that on (BOT-12), and the model chosen for the bot (BOT-17).
+/// owner left that on and `default` once it is off (BOT-12: Claude's adapter
+/// from 0.101 opens in `auto` when told nothing), and the model chosen for
+/// the bot (BOT-17).
 /// Asked of every ACP chat that opens, so one put back at launch or
 /// restarted starts the same way.
 pub fn presets_for(config: &crate::config::AppConfig, room: &str) -> Vec<(String, String)> {
@@ -46,10 +48,8 @@ pub fn presets_for(config: &crate::config::AppConfig, room: &str) -> Vec<(String
     if !is_thread_room(config, room) {
         return Vec::new();
     }
-    let mut presets = Vec::new();
-    if bot.auto {
-        presets.push(("mode".to_string(), AUTO.to_string()));
-    }
+    let mode = if bot.auto { AUTO } else { "default" };
+    let mut presets = vec![("mode".to_string(), mode.to_string())];
     if !bot.model.is_empty() {
         presets.push(("model".to_string(), bot.model.clone()));
     }
@@ -324,7 +324,7 @@ mod tests {
     fn only_a_chat_from_slack_starts_in_auto_mode_and_only_while_that_is_on() {
         assert_eq!(presets_for(&config(true), "/chat/a"), [preset("mode", "auto")]);
         assert!(presets_for(&config(true), "/chat/b").is_empty(), "a chat of the owner's own");
-        assert!(presets_for(&config(false), "/chat/a").is_empty());
+        assert_eq!(presets_for(&config(false), "/chat/a"), [preset("mode", "default")], "off, it asks");
         assert!(presets_for(&AppConfig::default(), "/chat/a").is_empty());
     }
 
@@ -332,7 +332,10 @@ mod tests {
     fn a_chat_from_slack_runs_on_the_model_chosen_for_the_bot() {
         let chosen = config_with(true, "opus");
         assert_eq!(presets_for(&chosen, "/chat/a"), [preset("mode", "auto"), preset("model", "opus")]);
-        assert_eq!(presets_for(&config_with(false, "opus"), "/chat/a"), [preset("model", "opus")]);
+        assert_eq!(
+            presets_for(&config_with(false, "opus"), "/chat/a"),
+            [preset("mode", "default"), preset("model", "opus")]
+        );
         assert!(presets_for(&chosen, "/chat/b").is_empty(), "the owner's own chats keep theirs");
     }
 

@@ -95,8 +95,9 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
 /// own model and effort (HEN-15); a Slack
 /// thread's chat as the bot is set (BOT-12, BOT-17), so turning *Work
 /// without asking* off there still holds; every other agent in `auto`
-/// while the owner leaves that on (PANE-18). A value the agent doesn't
-/// offer is skipped when it is set.
+/// while the owner leaves that on, and in `default` once it is off
+/// (PANE-18): Claude's adapter from 0.101 opens in `auto` when told
+/// nothing. A value the agent doesn't offer is skipped when it is set.
 fn launch_presets(config: &crate::config::AppConfig, cwd: &str, henchman: bool, agent: &str) -> Vec<(String, String)> {
     if henchman {
         super::henchman::presets(&config.henchman.agent, agent)
@@ -105,7 +106,7 @@ fn launch_presets(config: &crate::config::AppConfig, cwd: &str, henchman: bool, 
     } else if config.ui.agents_auto_mode {
         vec![("mode".to_string(), "auto".to_string())]
     } else {
-        Vec::new()
+        vec![("mode".to_string(), "default".to_string())]
     }
 }
 
@@ -167,6 +168,10 @@ mod tests {
         vec![("mode".to_string(), "auto".to_string())]
     }
 
+    fn manual() -> Vec<(String, String)> {
+        vec![("mode".to_string(), "default".to_string())]
+    }
+
     fn with_bot(bot_auto: bool, agents_auto: bool) -> AppConfig {
         let bot = SlackBotConfig {
             owner: "UME".into(),
@@ -192,11 +197,11 @@ mod tests {
     }
 
     #[test]
-    fn task_agents_and_chats_open_in_auto_mode_while_the_owner_leaves_it_on() {
+    fn task_agents_and_chats_open_in_auto_mode_while_the_owner_leaves_it_on_and_ask_once_it_is_off() {
         assert_eq!(launch_presets(&AppConfig::default(), "/work/T-1", false, "claude"), auto());
         let mut off = AppConfig::default();
         off.ui.agents_auto_mode = false;
-        assert!(launch_presets(&off, "/work/T-1", false, "claude").is_empty());
+        assert_eq!(launch_presets(&off, "/work/T-1", false, "claude"), manual());
     }
 
     #[test]
@@ -217,7 +222,7 @@ mod tests {
 
     #[test]
     fn a_slack_thread_follows_the_bot_not_the_owners_setting() {
-        assert!(launch_presets(&with_bot(false, true), "/chat/slack", false, "claude").is_empty());
+        assert_eq!(launch_presets(&with_bot(false, true), "/chat/slack", false, "claude"), manual());
         assert_eq!(launch_presets(&with_bot(true, false), "/chat/slack", false, "claude"), auto());
         assert_eq!(launch_presets(&with_bot(false, true), "/chat/mine", false, "claude"), auto());
     }

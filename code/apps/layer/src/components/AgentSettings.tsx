@@ -102,7 +102,7 @@ export function AgentSettings() {
           />
           <Switch
             label="Start Claude Code in auto mode"
-            detail="Claude decides which commands and edits are safe and asks only about the rest. Off: each agent asks as its own settings say. For agents started from now on."
+            detail="Claude decides which commands and edits are safe and asks only about the rest. Off: it starts in Manual mode and asks before each command and edit. For agents started from now on."
             checked={ui.agents_auto_mode}
             onChange={(v) => void saveUi({ agents_auto_mode: v }, "terminals")}
           />
