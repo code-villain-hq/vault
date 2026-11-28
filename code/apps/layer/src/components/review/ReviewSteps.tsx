@@ -51,7 +51,7 @@ export function ReviewSteps({ progress: p }: { progress: ReviewProgress }) {
             <span className="rv-mark">
               {at === "done" ? "✓" : at === "now" ? <span className="ui-live-dot" /> : "○"}
             </span>
-            <span className="rv-what">{line(s)}</span>
+            <span className="rv-step-name">{line(s)}</span>
             <span className="rv-took">{time}</span>
             {at === "now" && s.actions.length > 0 && (
               <ul className="rv-reads">

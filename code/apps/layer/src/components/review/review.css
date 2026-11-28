@@ -207,14 +207,14 @@
 .rv-step-done .rv-mark {
   color: var(--ok);
 }
-.rv-step-done .rv-what {
+.rv-step-done .rv-step-name {
   color: var(--muted);
 }
-.rv-step-now .rv-what {
+.rv-step-now .rv-step-name {
   color: var(--fg);
   font-weight: 700;
 }
-.rv-step-later .rv-what {
+.rv-step-later .rv-step-name {
   color: var(--faint);
 }
 .rv-took {
