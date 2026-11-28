@@ -54,7 +54,7 @@ export function ReviewSteps({ progress: p }: { progress: ReviewProgress }) {
             <span className="rv-what">{line(s)}</span>
             <span className="rv-took">{time}</span>
             {at === "now" && s.actions.length > 0 && (
-              <ul className="rv-acts">
+              <ul className="rv-reads">
                 {s.actions.map((a, i) => (
                   // oxlint-disable-next-line react/no-array-index-key -- the same file can be read twice in a row
                   <li key={i}>

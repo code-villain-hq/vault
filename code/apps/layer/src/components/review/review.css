@@ -222,7 +222,7 @@
   font-size: var(--type-ui-small-size);
   font-variant-numeric: tabular-nums;
 }
-.rv-acts {
+.rv-reads {
   grid-column: 2/4;
   display: grid;
   gap: 3px;
@@ -231,18 +231,18 @@
   list-style: none;
   border-left: 1px solid var(--line);
 }
-.rv-acts li {
+.rv-reads li {
   display: flex;
   gap: 8px;
   min-width: 0;
   color: var(--muted);
   font-size: var(--type-ui-small-size);
 }
-.rv-acts li:first-child,
-.rv-acts code {
+.rv-reads li:first-child,
+.rv-reads code {
   color: var(--fg);
 }
-.rv-acts code {
+.rv-reads code {
   font-size: var(--type-ui-small-size);
   overflow: hidden;
   text-overflow: ellipsis;
