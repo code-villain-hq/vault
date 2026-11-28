@@ -487,6 +487,7 @@ const GENERATED_FILES: &[&str] = &[
     crate::loops::CHECKS_FILE,
     super::henchman_tools::MESSAGE_FILE,
     super::spec_install::INSTALL_RECORD,
+    super::review::FIXES_FILE,
 ];
 
 /// An opening prompt too long to type, for a CLI that takes it typed.
@@ -529,7 +530,9 @@ const LEFT_BY_OTHERS: &[&str] = &[".claude/settings.local.json", ".DS_Store"];
 pub(crate) fn is_generated(rel: &str) -> bool {
     GENERATED_FILES.contains(&rel)
         || LEFT_BY_OTHERS.contains(&rel)
-        || [super::spec_old::DRAFTS, super::spec::CHECKS].iter().any(|d| rel.starts_with(&format!("{d}/")))
+        || [super::spec_old::DRAFTS, super::spec::CHECKS, super::review::REVIEWS_DIR]
+            .iter()
+            .any(|d| rel.starts_with(&format!("{d}/")))
 }
 
 /// Take those files out of a task folder: when the task is deleted
@@ -543,8 +546,9 @@ pub(crate) fn remove_generated(dir: &Path) {
     }
     // The drafts and approvals of a spec kept the old way (`spec_old.rs`: the
     // spec itself was moved to `spec/`, which is kept first), and the last
-    // checks against it: what is known of the spec beside its files.
-    for d in [super::spec_old::DRAFTS, super::spec::CHECKS] {
+    // checks against it: what is known of the spec beside its files. And
+    // Layer's review of the task (REVW-18).
+    for d in [super::spec_old::DRAFTS, super::spec::CHECKS, super::review::REVIEWS_DIR] {
         let _ = std::fs::remove_dir_all(dir.join(d));
     }
     // The folders those sit in, if that emptied them.

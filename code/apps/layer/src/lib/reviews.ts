@@ -1,0 +1,28 @@
+import { create } from "zustand";
+import { api } from "./api";
+import type { ReviewState } from "./types-review";
+
+/**
+ * Each task's review (§30), read when its Review tab or its count needs
+ * it, and read again on `review:changed` for a task already read
+ * (`Watchers.tsx`). Nothing is polled: a running review reports each step.
+ */
+interface Reviews {
+  byTask: Record<string, ReviewState>;
+  load: (taskId: string) => Promise<void>;
+  changed: (taskId: string) => void;
+}
+
+export const useReviews = create<Reviews>((set, get) => ({
+  byTask: {},
+  load: async (taskId) => {
+    const state = await api.taskReview(taskId);
+    set((s) => ({ byTask: { ...s.byTask, [taskId]: state } }));
+  },
+  changed: (taskId) => {
+    if (taskId in get().byTask)
+      void get()
+        .load(taskId)
+        .catch(() => {});
+  },
+}));

@@ -8,6 +8,7 @@ import { goTo } from "./lib/goto";
 import { useLair } from "./lib/henchman-lair";
 import { useOrders } from "./lib/henchman-orders";
 import { useItemDetails } from "./lib/item-details-watcher";
+import { useReviews } from "./lib/reviews";
 import { useRoutines } from "./lib/routines";
 import { useSpecs } from "./lib/specs";
 import { useTheme } from "./lib/theme";
@@ -354,6 +355,8 @@ export function Watchers() {
       useSpecs.getState().chunk(e.payload.request_id, e.payload.path, e.payload.text);
     });
     const q = listen<string>("spec:changed", (e) => useSpecs.getState().changed(e.payload));
+    // A task's review moved on, finished, or a finding was dismissed (§30).
+    const v = listen<string>("review:changed", (e) => useReviews.getState().changed(e.payload));
     // A task's toolset being installed in the background, and how it went.
     const r = listen<{ taskId: string; state: InstallState }>("spec:install", (e) =>
       useSpecs.getState().installed(e.payload.taskId, e.payload.state),
@@ -362,6 +365,7 @@ export function Watchers() {
       void p.then((un) => un());
       void q.then((un) => un());
       void r.then((un) => un());
+      void v.then((un) => un());
     };
   }, []);
 

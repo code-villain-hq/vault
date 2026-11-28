@@ -64,6 +64,7 @@ import { detailsAnswers } from "./item-details";
 import { limitAnswers } from "./limits";
 import { loopAnswers, seedLoop } from "./loop";
 import { profileAnswers } from "./profiles";
+import { reviewAnswers } from "./review";
 import { routineAnswers } from "./routines";
 import { runAnswers } from "./runs";
 import { specAnswers, specDisk } from "./spec";
@@ -791,6 +792,8 @@ const answer: Record<string, Answer> = {
     return p;
   }),
   ...profileAnswers(),
+  // Layer's review before push (§30).
+  ...reviewAnswers(world.tasks),
   spawn_agent: (a) => {
     const p = newPane(a, "agent", a.taskId as string);
     // An ACP agent is sent its opening prompt once its conversation opens.

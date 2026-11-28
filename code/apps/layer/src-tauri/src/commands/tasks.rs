@@ -977,6 +977,9 @@ fn delete_task_inner(state: &AppState, id: String, force: bool, finished: bool) 
     if let Some(dir) = agent_file_dir(state, &task) {
         super::spec_copy::remove_spec(state, &task)?;
         remove_generated(&dir);
+    } else {
+        // Its review, kept in the config folder for want of one (REVW-18).
+        let _ = std::fs::remove_dir_all(super::review::reviews_dir(state, &task));
     }
     let _ = std::fs::remove_dir(&task.root);
 

@@ -11,6 +11,7 @@ import { MessageCenter } from "./components/MessageCenter";
 import { PhoneBadge } from "./components/PhoneSettings";
 import { PrPanel } from "./components/PrPanel";
 import { ReposView } from "./components/ReposView";
+import { ReviewView } from "./components/review/ReviewView";
 import { ReviewsView } from "./components/ReviewsView";
 import { RoutinesView } from "./components/routines/RoutinesView";
 import { Settings } from "./components/Settings";
@@ -32,6 +33,7 @@ import { useLair } from "./lib/henchman-lair";
 import { chatAtWork, isHenchman, waitingCount } from "./lib/lair";
 import { pressKeys } from "./lib/press";
 import { headerTicket } from "./lib/refresh-tickets";
+import { useReviews } from "./lib/reviews";
 import { isRoutineRun, useRoutines } from "./lib/routines";
 import { specProgress, useSpecs } from "./lib/specs";
 import { ticketConnectionScope, trackerOfKey } from "./lib/tracker";
@@ -260,6 +262,13 @@ function TaskMain({ task }: { task: TaskView }) {
   useEffect(() => {
     void loadSpec(task.id).catch(() => {});
   }, [task.id, loadSpec]);
+  // The Review tab's count is the must-fix findings that block a push, or a
+  // dot while a review runs (REVW-1), so the review is read with the task.
+  const review = useReviews((s) => s.byTask[task.id]);
+  const loadReview = useReviews((s) => s.load);
+  useEffect(() => {
+    void loadReview(task.id).catch(() => {});
+  }, [task.id, loadReview]);
 
   const totals = taskTotals(task);
   // What the Diff tab lists by default: files with uncommitted changes. The
@@ -387,6 +396,19 @@ function TaskMain({ task }: { task: TaskView }) {
         <button
           className="ui-tab"
           role="tab"
+          aria-selected={tab === "review"}
+          onClick={() => setTab("review")}
+        >
+          Review
+          {review?.verdict === "reviewing" ? (
+            <span className="ui-live-dot" title="Reviewing" />
+          ) : (
+            review?.verdict === "blocked" && <span className="ui-tab-count">{review.must_fix}</span>
+          )}
+        </button>
+        <button
+          className="ui-tab"
+          role="tab"
           aria-selected={tab === "pr"}
           onClick={() => setTab("pr")}
         >
@@ -411,6 +433,7 @@ function TaskMain({ task }: { task: TaskView }) {
         </div>
         {tab === "spec" && <SpecView task={task} />}
         {tab === "diff" && <DiffView task={task} />}
+        {tab === "review" && <ReviewView task={task} />}
         {tab === "pr" && <PrPanel task={task} onUpdateFromBase={() => setUpdating(true)} />}
       </div>
       {updating && <UpdateFromBase task={task} onClose={() => setUpdating(false)} />}

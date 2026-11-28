@@ -1,0 +1,234 @@
+//! What a review keeps (§30, REVW-18): the record saved as
+//! `.reviews/latest.json`, its findings, and the state the Review tab reads.
+//! What follows from it is `review.rs`.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+// The reviewer's own words (must_fix, should_fix, could_fix), as serde writes them.
+#[allow(clippy::enum_variant_names)]
+pub enum Tier {
+    MustFix,
+    ShouldFix,
+    #[default]
+    CouldFix,
+}
+
+impl Tier {
+    pub(crate) fn rank(self) -> u8 {
+        match self {
+            Tier::MustFix => 3,
+            Tier::ShouldFix => 2,
+            Tier::CouldFix => 1,
+        }
+    }
+}
+
+/// What the verifier made of a finding (REVW-6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Check {
+    Confirmed,
+    Disputed,
+    Rejected,
+    /// The verifier did not answer: shown, and like a disputed one it
+    /// never blocks.
+    #[default]
+    Unverified,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Risk {
+    Low,
+    Medium,
+    High,
+    Critical,
+    #[default]
+    Unknown,
+}
+
+impl Risk {
+    fn rank(self) -> u8 {
+        match self {
+            Risk::Unknown => 0,
+            Risk::Low => 1,
+            Risk::Medium => 2,
+            Risk::High => 3,
+            Risk::Critical => 4,
+        }
+    }
+
+    pub(crate) fn at_least(self, floor: Risk) -> Risk {
+        if floor.rank() > self.rank() {
+            floor
+        } else {
+            self
+        }
+    }
+}
+
+/// Who started a review. Only the user's resets the count of automatic
+/// ones (REVW-12): an agent that asks again and again is a loop too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Trigger {
+    #[default]
+    User,
+    Agent,
+    Push,
+}
+
+/// One thing the review found (REVW-5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ReviewFinding {
+    /// Kept from one review of the task to the next for the same problem
+    /// (REVW-11).
+    pub id: String,
+    /// The repository it is in; None for one across them (S-3).
+    #[serde(default)]
+    pub repo: Option<String>,
+    pub tier: Tier,
+    #[serde(default)]
+    pub category: String,
+    pub title: String,
+    #[serde(default)]
+    pub detail: String,
+    /// Relative to the repository.
+    #[serde(default)]
+    pub file: String,
+    #[serde(default)]
+    pub line: Option<u32>,
+    #[serde(default)]
+    pub quote: String,
+    #[serde(default)]
+    pub requirement: Option<String>,
+    #[serde(default)]
+    pub fix_prompt: String,
+    /// In a file the branch did not change: never blocks.
+    #[serde(default)]
+    pub pre_existing: bool,
+    #[serde(default)]
+    pub check: Check,
+    #[serde(default)]
+    pub check_note: String,
+    #[serde(default)]
+    pub dismissed: bool,
+    /// Not found by the review before this one.
+    #[serde(default)]
+    pub new: bool,
+}
+
+impl ReviewFinding {
+    /// Open and counted: neither dismissed nor there before the branch.
+    pub(crate) fn open(&self) -> bool {
+        !self.dismissed && !self.pre_existing
+    }
+
+    /// What holds the work back: an open, confirmed must-fix (REVW-7).
+    pub(crate) fn blocks(&self) -> bool {
+        self.open() && self.tier == Tier::MustFix && self.check == Check::Confirmed
+    }
+
+    pub(crate) fn place(&self) -> String {
+        match (self.file.is_empty(), self.line) {
+            (true, _) => String::new(),
+            (false, Some(line)) => format!("{}:{line}", self.file),
+            (false, None) => self.file.clone(),
+        }
+    }
+}
+
+/// One repository's part of a review: the commits it covered.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ReviewedRepo {
+    pub checkout_id: String,
+    pub repo: String,
+    /// The branch point.
+    pub from: String,
+    /// The commit reviewed.
+    pub to: String,
+    #[serde(default)]
+    pub files: u32,
+    #[serde(default)]
+    pub added: u32,
+    #[serde(default)]
+    pub removed: u32,
+}
+
+/// A finding the user dismissed, at the tier it had (REVW-8).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Dismissal {
+    pub id: String,
+    pub tier: Tier,
+}
+
+/// A whole review, as `.reviews/latest.json` keeps it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ReviewRecord {
+    pub started_ms: i64,
+    #[serde(default)]
+    pub finished_ms: i64,
+    #[serde(default)]
+    pub trigger: Trigger,
+    /// Automatic reviews in a row, this one included.
+    #[serde(default)]
+    pub auto_runs: u32,
+    #[serde(default)]
+    pub repos: Vec<ReviewedRepo>,
+    #[serde(default)]
+    pub findings: Vec<ReviewFinding>,
+    /// Findings the verifiers disproved.
+    #[serde(default)]
+    pub rejected: u32,
+    /// Titles of the findings before this review that it did not find again.
+    #[serde(default)]
+    pub fixed: Vec<String>,
+    #[serde(default)]
+    pub risk: Risk,
+    #[serde(default)]
+    pub risk_why: Vec<String>,
+    #[serde(default)]
+    pub summary: String,
+    /// A stage that failed; what the others found is kept.
+    #[serde(default)]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub dismissed: Vec<Dismissal>,
+}
+
+/// A review in progress, for the tab and the PR status.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Progress {
+    pub stage: String,
+    pub done: u32,
+    pub total: u32,
+    pub started_ms: i64,
+}
+
+/// A repository whose HEAD moved since it was reviewed (REVW-10).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Stale {
+    pub checkout_id: String,
+    pub repo: String,
+    pub reviewed: String,
+    pub commits_since: u32,
+}
+
+/// What the Review tab shows (REVW-1).
+#[derive(Debug, Clone, Serialize)]
+pub struct ReviewState {
+    /// none, reviewing, failed, stale, blocked, look or clean.
+    pub verdict: String,
+    pub record: Option<ReviewRecord>,
+    pub progress: Option<Progress>,
+    pub stale: Vec<Stale>,
+    /// Repositories with commits no review has seen, for a first review.
+    pub unreviewed: Vec<String>,
+    /// Files with uncommitted changes, which a review does not see.
+    pub uncommitted: u32,
+    pub must_fix: u32,
+    /// The automatic reviews ran out (REVW-12): the next waits for Review.
+    pub held: bool,
+}

@@ -12,6 +12,7 @@ mod landed;
 mod only;
 mod outgoing;
 mod remote;
+mod review;
 mod snapshot;
 mod store;
 mod upkeep;
@@ -23,6 +24,7 @@ pub use remote::{
     clone_at, clone_by_key, forget_origins, github_origin, github_origin_cached, verify_github_push_origin,
     GithubOrigin,
 };
+pub use review::{commits_between, export_tree, patch_between, text_at, touched_between, Touched};
 pub use snapshot::fingerprint;
 pub use store::{
     adopt_worktree, belongs_to, changed_between, copy_local_config, create_store, default_tip, follow_clone_origin,

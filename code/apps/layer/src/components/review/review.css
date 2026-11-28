@@ -1,0 +1,165 @@
+/* The Review tab (§30), after storyboards/review-before-push.html. */
+.rv-view {
+  padding: 20px 24px;
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+}
+.rv-verdict {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rv-verdict h3 {
+  font-size: var(--type-title-size);
+  font-weight: 700;
+}
+.rv-grow {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.rv-meta {
+  color: var(--muted);
+  font-size: var(--type-ui-small-size);
+  margin-top: -12px;
+}
+.rv-meta b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.rv-summary {
+  color: var(--muted);
+  max-width: 88ch;
+  white-space: pre-line;
+}
+.rv-pill {
+  padding: 3px 8px;
+  display: inline-block;
+  white-space: nowrap;
+}
+.rv-since {
+  display: flex;
+  gap: 6px;
+}
+.rv-since .ui-chip,
+.rv-since .ui-status {
+  padding: 4px 9px;
+}
+.rv-sec {
+  display: grid;
+  gap: 2px;
+}
+.rv-row {
+  padding: 0 8px;
+}
+.rv-find {
+  display: grid;
+  grid-template-columns: 92px 1fr auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 40px;
+}
+.rv-what {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rv-what > svg {
+  color: var(--faint);
+  transition: rotate 150ms;
+}
+.rv-what[aria-expanded="true"] > svg {
+  rotate: 90deg;
+}
+.rv-what b {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rv-what span {
+  color: var(--faint);
+  font-size: var(--type-ui-small-size);
+  margin-left: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rv-acts {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.rv-opened {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 4px 14px 14px 8px;
+  display: grid;
+  gap: 10px;
+  margin: 2px 0 4px;
+}
+.rv-code {
+  font-family: var(--font-mono);
+  font-size: var(--type-ui-code-size);
+  line-height: 1.7;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--danger) var(--highlight-tint), var(--panel));
+  padding: 6px 12px;
+  margin-left: 104px;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+.rv-n {
+  color: var(--faint);
+  display: inline-block;
+  width: 40px;
+}
+.rv-why {
+  margin-left: 104px;
+  color: var(--muted);
+  max-width: 88ch;
+}
+.rv-why b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.rv-fix {
+  margin-left: 104px;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--fg) var(--chip-tint), transparent);
+}
+.rv-lbl {
+  color: var(--faint);
+  font-size: var(--type-ui-small-size);
+  white-space: nowrap;
+}
+.rv-folds {
+  display: grid;
+  gap: 10px;
+  padding: 0 8px;
+}
+.rv-fold .ui-disclosure b {
+  color: var(--muted);
+  font-weight: 600;
+}
+.rv-fold .rv-sec {
+  margin-top: 6px;
+}

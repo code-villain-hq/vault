@@ -82,7 +82,7 @@ type Run<'a> = &'a mut RunFn<'a>;
 /// Sonnet without thinking: what a ticket means is a judgement Haiku makes
 /// thinly, and thinking would leave the user watching an empty editor.
 fn how(read: bool) -> Oneshot<'static> {
-    Oneshot { model: "sonnet", read }
+    Oneshot { model: "sonnet", read, ..Oneshot::default() }
 }
 
 fn claude() -> Result<String> {

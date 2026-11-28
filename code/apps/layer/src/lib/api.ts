@@ -1,5 +1,6 @@
 import type { Operation, TrackerKind } from "@layer/types";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { reviewApi } from "./api-review";
 import { specApi } from "./api-spec";
 import type {
   AcpVersion,
@@ -92,6 +93,7 @@ import type { RunLog } from "./types-runs";
 
 export const api = {
   ...specApi,
+  ...reviewApi,
   // projects
   listProjects: () => invoke<Project[]>("list_projects"),
   addProjects: (paths: string[], group?: string | null) =>

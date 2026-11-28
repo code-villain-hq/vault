@@ -1023,9 +1023,9 @@ send feedback to an agent, and finish a merged task.
   focused test (`.only`, `fit`), a conflict marker, a new TODO or FIXME.
   Prose files (`.md`, `.txt`, …) are not read for these, nor is anything
   uncommitted, which a push does not send. It says how many notes on the
-  Diff tab were not yet sent. It is advice, never a
-  gate: with anything flagged, the button reads "Open anyway". A push used
-  to be the first time anyone saw the branch whole.
+  Diff tab were not yet sent, and what Layer's review says (REVW-14). It
+  is advice, never a gate: with anything flagged, the button reads "Open
+  anyway". A push used to be the first time anyone saw the branch whole.
 - **PR-12** When GitHub answers 401, the tab MUST say once that GitHub no
   longer accepts the saved token, with a button to the GitHub page of
   Settings, rather than the same failure under every repo. Other failures
@@ -1084,7 +1084,8 @@ send feedback to an agent, and finish a merged task.
   PR), and the card shows the new state once read again; a refusal, such as
   a token that may read the PR but not change it, is shown on the tab.
   Before, Open PRs opened drafts (PR-1) and only GitHub could take one out
-  of draft.
+  of draft. While Layer's review is not clean, Ready for review asks first
+  (REVW-17).
 - **PR-16** Each open PR's card MUST offer **Comments**. Opening it reads
   only that repository's PR. It shows conversation comments, submitted
   review text, and inline threads with their replies, authors and links
@@ -1617,6 +1618,7 @@ never hold credentials themselves.
 | `task_set_color` | set or clear a local item color (MCP-6) | |
 | `open_prs` | push and open PRs for a task | yes |
 | `finish_task` | finish a landed task: agents, worktrees, covered branches, ticket to done (TASK-18) | yes |
+| `request_review` | start Layer's review of a task's committed work; the result is on its Review tab (REVW-13) | |
 | `pr_images` | offer image files for a repo's open PR, shown there in a section the app owns once the user adds them (PR-13) | |
 | `repo_notes` | a repository's notes, with what changed since each was checked (MEM-5) | |
 | `remember` | keep a lasting fact about a repository, after asking the user (MEM-1) | yes |
@@ -1732,6 +1734,7 @@ Known gaps:
 | Keep awake (the cup in the top bar) | off | STATE-7, PHONE-8 |
 | Code: Always write a spec first | off | every agent is told to write the spec before any code, then wait for your go (SPEC-38), and Start work's "Write a spec first" is on and locked; `set_spec_first` |
 | Code: Default toolset | Kiro | the spec toolset a new task gets unless Start work's pick, or a sub-task's epic, says otherwise (SPEC-28, SPEC-29); `set_default_toolset`, which refuses an id no toolset has |
+| Code: Review again after each push | on | a push Layer makes to a repository with an open PR starts a review (REVW-12) |
 | Code: Custom toolsets | none | the user's own toolsets as the JSON of their manifests, on this Mac only, never shared; one whose `run` steps execute as written (SPEC-27; `set_custom_toolsets`, refused whole when one is not a manifest) |
 | Repos: a repository's spec toolset, Commit spec mode and spec folder | no toolset (the app's), `whole`, `specs` | which toolset Start work starts from for it; what Commit spec puts in it (`whole`, `own`, `none`); and, for Kiro, the folder (SPEC-28, SPEC-35); `set_project_specs`, shared with the team |
 | Browser: sites agents may use | none: this machine's pages only | BRW-3, BRW-11 |
@@ -1904,7 +1907,7 @@ Known gaps:
 | `~/Library/Application Support/eu.codevillain.villain-layer/` | `config.json`: repos, tasks, settings, saved panes, the Slack threads handed to chats (BOT-4). `messages.json`: the message center (MSG-4). `notes.json`: this Mac's copy of the repo notes (MEM-7). `runs.json`: the run log (RUN-5). `limits.json`: each agent plan's limits as last read (LIMIT-4). `postgres/`: the workspace's Postgres, its data, password and binaries (PROF-11). At agent launch also `.mcp.json` (0600), `claude-hooks.json`, `copilot-plugin/`, `opencode-plugin.js` |
 | Keychain, service `eu.codevillain.villain-layer` | one item holding every token, paired phones' included (PHONE-3), the workspace's session on its server (`layer-session`, PROF-16), and the passwords of the browser's saved sign-ins (BRW-18) |
 | `~/.villain-worktrees/` (settable) | task folders, `_chat/` rooms, and `.repos/`: the app's own copy of each repo (REPO-4) |
-| a task folder | the worktrees, `AGENTS.md` and `CLAUDE.md` (task context), `TICKET.md` (PANE-13), `spec/` (the task's spec, SPEC-2: copied to `<config folder>/specs/<task>/` before the task goes, SPEC-3), `.spec-install.json`, the record of what a spec toolset's install wrote (SPEC-30): `.claude/skills/`, `.agents/skills/`, files in `spec/` and whatever its `run` steps made, of which deleting the task removes just those, `.spec-checks/`: the last check of each repository (SPEC-15), `.spec-drafts/`, read only to move an earlier spec (SPEC-17), left in place and taken with the folder, and holding an epic's `sub-tasks.json` (§26), `.mcp.json`, and `.gemini/settings.json`, `PR_DESCRIPTION.md` and `PR_IMAGES.json` (PR-4), `PR_FEEDBACK.md`, and hand-offs too long to type (`CONFLICTS.md`, `REVIEW_COMMENTS.md`, `PR_DRAFT_REQUEST.md`, `FIRST_PROMPT.md`, `CHECKS.md` (LOOP-6), PANE-11) as they come up |
+| a task folder | the worktrees, `AGENTS.md` and `CLAUDE.md` (task context), `TICKET.md` (PANE-13), `spec/` (the task's spec, SPEC-2: copied to `<config folder>/specs/<task>/` before the task goes, SPEC-3), `.spec-install.json`, the record of what a spec toolset's install wrote (SPEC-30): `.claude/skills/`, `.agents/skills/`, files in `spec/` and whatever its `run` steps made, of which deleting the task removes just those, `.spec-checks/`: the last check of each repository (SPEC-15), `.spec-drafts/`, read only to move an earlier spec (SPEC-17), left in place and taken with the folder, and holding an epic's `sub-tasks.json` (§26), `.mcp.json`, and `.gemini/settings.json`, `PR_DESCRIPTION.md` and `PR_IMAGES.json` (PR-4), `PR_FEEDBACK.md`, `.reviews/` (Layer's review, REVW-18), and hand-offs too long to type (`CONFLICTS.md`, `REVIEW_COMMENTS.md`, `PR_DRAFT_REQUEST.md`, `FIRST_PROMPT.md`, `CHECKS.md` (LOOP-6), PANE-11) as they come up |
 | `~/.claude.json` | trust entries for the app's own folders only (PANE-10) |
 | `<config folder>/specs/`, `<config folder>/toolsets/` | `specs/<task>/`: the spec of a deleted task or of a task folder Clean up removed, and `specs/<repository>/<task>/`: the spec of a task with no folder of its own (SPEC-3). `toolsets/<id>/<version>/`: the copy a toolset's install fetched, kept for the next task (SPEC-30) |
 | `<config folder>/browser/` | the browser's own Chrome profile (BRW-1): cookies, sign-ins and storage of the pages opened there |
@@ -2707,7 +2710,7 @@ requirements, then design, then tasks.
   spec and stops for your go; not on an epic's page, where the epic chat is the
   agent. An epic's spec is the same tab on the epic's
   page (§26).
-  The task's tabs MUST be Agents, Spec, Diff and Pull requests, in that order
+  The task's tabs MUST be Agents, Spec, Diff, Review (REVW-1) and Pull requests, in that order
   (`store.ts`, `TABS`; `App.tsx`), and selecting a task opens on Agents; Start
   work with "Write a spec first", and Start work on an epic, open on Spec
   (SPEC-18).
@@ -4767,6 +4770,139 @@ Known gaps:
   Layer is open; one missed while the Mac was off runs when Layer opens.
 - Whether a time was missed because Layer was closed or because the Mac
   slept is not told apart: both are "caught up".
+
+---
+
+## 30. Review before push
+
+Layer reviews a task's work before it goes to GitHub, so a person's review
+has little left to find. A reviewer reads what each repository's branch
+did against the ticket, a fresh verifier tries to disprove each thing it
+found, and what is left shows on the task's **Review** tab, with one
+action: fix it, or push. The same review goes into the pull request, as a
+section of its description and a "Layer review" commit status, and runs
+again after each push while the pull request is open. The reviewer is
+Lennard's design (Layer Review Flow, draft v10); the storyboard is
+`storyboards/review-before-push.html`.
+
+In-app review was taken out twice (REV-10 in 0.5.0, the Diff tab's Review
+until 0.9), both times because it was the diff with notes on top. This
+tab is not that: it leads with the verdict and the next action, and shows
+code only inside a finding.
+
+- **REVW-1** The task's tabs MUST have **Review** between Diff and Pull
+  requests. It leads with one line: the verdict (Blocked, Worth a look,
+  Clean, Out of date, Reviewing, or Not reviewed yet), the commit of each
+  repository it is for, and the one action that state needs: Review (none
+  yet, or out of date), Send the fixes to an agent (blocked), or nothing
+  (clean: Open PRs is on the next tab). Its count is the must-fix findings
+  still open, with the live dot while a review runs.
+- **REVW-2** A review MUST be of committed work only: per repository, the
+  commits since the branch point (`git::baseline`) up to its HEAD when the
+  review starts. A repository with no commits is left out. Uncommitted
+  changes are not reviewed, and the tab says how many files have them, as
+  a push does not send them either.
+- **REVW-3** A review MUST run in three stages, in Lennard's terms: S-1,
+  the ticket's requirements (`TICKET.md` and the spec's requirements, so
+  a missing requirement is a finding); S-2, each repository on its own,
+  with S-1 in its brief; S-3, across the repositories, when more than one
+  has commits, for what only shows between them (an API one side changed
+  and the other still calls the old way). Each stage is one reviewer run.
+- **REVW-4** The reviewer MUST NOT be able to change anything. Each run is
+  a one-shot `claude -p` in a copy of the repository's tree at the
+  reviewed commit (`git archive`, no `.git`), made outside the task
+  folder and deleted after. It may only read (Read, Glob, Grep): no
+  shell, no edits, no web, no subagents, no MCP servers, and the
+  project's own Claude Code settings are not loaded (`--setting-sources
+  user`), so the branch cannot bring a hook. The copy's `.claude/` is
+  removed, and its `CLAUDE.md` and `AGENTS.md` are the branch point's,
+  not the branch's: the work under review does not write the reviewer's
+  instructions.
+- **REVW-5** A finding MUST have a tier (`must_fix` blocks, `should_fix`
+  is worth a look, `could_fix` is shown collapsed), a category
+  (requirement, correctness, security, data, performance, stability,
+  tests, maintainability, contract), a title, evidence (a file and line
+  in the repository, and the lines quoted), the requirement it is about
+  if any, and a `fix_prompt`: one instruction an agent can act on. A
+  finding in a file the branch did not change is pre-existing: it is
+  shown as "was there before" and never blocks.
+- **REVW-6** Every finding MUST be checked by a verifier: a fresh one-shot
+  run in the same read-only copy, told to disprove it. Confirmed findings
+  stay; rejected ones leave (the tab says how many); disputed ones are
+  shown and never block. Verifiers run highest tier first, at most four at
+  a time.
+- **REVW-7** The verdict MUST follow from what is left: Blocked while a
+  confirmed `must_fix` is open, Worth a look while a `should_fix` is,
+  otherwise Clean. Its risk is the reviewer's, but never below a floor
+  Layer works out: high for a migration, a lockfile or manifest change, or
+  a path about auth, payments, secrets or CI; medium past 400 changed
+  lines, or for code changed with no test changed; low otherwise.
+- **REVW-8** A finding MUST be dismissable, with Dismiss. A dismissed
+  finding stays dismissed in later reviews of the task, unless its tier
+  goes up.
+- **REVW-9** Layer MUST type into an agent only on a click: Fix on a
+  finding, or Send the fixes for every open `must_fix`. It goes to the
+  task's agent the user picks (the one in that repository first), through
+  the same hand-off as PR feedback (PR-6). With no agent running, it
+  starts the agent the user picks with the fixes as its first prompt, and
+  the button says so. A finished review never types anything by itself.
+- **REVW-10** A review MUST say when it is out of date: when a
+  repository's HEAD is no longer the commit it reviewed, the verdict is
+  "Out of date: N commits since <sha>", and Review runs it again.
+- **REVW-11** A review MUST build on the one before. The reviewer is given
+  the earlier findings with their ids and keeps an id for the same
+  problem, so a dismissal holds and the tab can say what is new, fixed or
+  still open.
+- **REVW-12** After a push Layer makes (Push, Open PRs) to a repository
+  whose pull request is open, a review MUST start by itself, unless
+  Settings → Code says not to. After five automatic reviews in a row, the
+  next waits for Review, and the tab says why: a builder and a reviewer
+  that disagree must not loop for ever.
+- **REVW-13** An agent MUST be able to ask for a review with
+  `request_review`. It starts one, or says one is already running, and
+  returns at once; the result is the user's, on the Review tab.
+- **REVW-14** Open pull requests MUST say what the review says before it
+  pushes: not reviewed yet, reviewing, out of date, or blocked, each with
+  its repository and count, and then the button reads "Open anyway". It is
+  advice, never a gate, as PR-11 is.
+- **REVW-15** Each pull request of a reviewed task MUST carry the review in
+  its description, between `<!-- layer-review:start -->` and `<!--
+  layer-review:end -->`: its verdict at the commit it reviewed, and the
+  open `must_fix` and `should_fix` findings, each with its file and line.
+  Layer rewrites only that section; the rest of the description is left as
+  written. It is written when Open PRs opens or reuses the pull request,
+  and when a review of a pushed commit finishes.
+- **REVW-16** The head commit of each pull request MUST get a "Layer
+  review" commit status: success "Clean at <sha>", failure "N must fix
+  at <sha>", pending "Reviewing…" while one runs, and pending "Out of
+  date: N commits since <sha>" when the head is not what was reviewed.
+  Whether a team makes it required is its own branch protection.
+- **REVW-17** Ready for review on a draft (PR-15) MUST ask first while the
+  review is not clean, saying what it says, and go ahead on the user's
+  word.
+- **REVW-18** A review MUST be kept in the task folder's `.reviews/`:
+  `latest.json` (the record the tab reads), `report.md` (the same for a
+  person) and `BRIEF.md` (what the reviewer was given). Never in a
+  worktree (DISK-1); deleting the task removes it (DISK-2).
+
+Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
+(stages, verifiers), `commands/review_pr.rs` (description section, commit
+status), `commands/review_tool.rs` (`request_review`), `git/review.rs`
+(the copy and the patch), `components/review/`.
+
+Known gaps:
+- Only Claude Code reviews. Lennard's choice of another CLI than the one
+  that built it (Codex reviewing Claude Code's work), per repository, is
+  not built.
+- The reviewer reads; it runs no tests or commands, so its evidence is
+  always a file and line.
+- A review is not a pane on the Agents tab; its progress shows on the
+  Review tab only.
+- Bitbucket gets no description section or status: Layer has no
+  Bitbucket connection.
+- A push made outside Layer (an agent's own `git push`) starts no review;
+  the tab shows the review out of date.
+- The PR's screenshots (PR-4) are not part of the review.
 
 ---
 

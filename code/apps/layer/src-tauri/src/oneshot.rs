@@ -20,16 +20,24 @@ pub(crate) fn oneshot_haiku(
     // Everything it needs is in the prompt, and nothing in it is worth
     // thinking about first: the thinking block is dead time the reader
     // spends watching a spinner.
-    oneshot(program, cwd, Oneshot { model: "haiku", read: false }, prompt, on_delta)
+    oneshot(program, cwd, Oneshot { model: "haiku", read: false, ..Oneshot::default() }, prompt, on_delta)
 }
 
 /// What a one-shot run may do beyond answering the prompt.
+#[derive(Default)]
 pub(crate) struct Oneshot<'a> {
     /// A model alias `claude --model` takes: "haiku", "sonnet", "opus".
     pub model: &'a str,
     /// Read the files under `cwd` (Read, Glob, Grep). Nothing that writes or
     /// runs is ever allowed.
     pub read: bool,
+    /// Let the model think before it answers. Off for the short jobs a
+    /// reader watches; on for a review (§30), which is all judgement.
+    pub think: bool,
+    /// Load only the user's own Claude Code settings, not those of the
+    /// project in `cwd`: for a folder whose files are not trusted (REVW-4),
+    /// where a `.claude/settings.json` could bring a hook.
+    pub user_settings_only: bool,
 }
 
 /// A one-shot `claude -p` run with no MCP, streamed text deltas.
@@ -74,10 +82,15 @@ pub(crate) fn oneshot(
     if !how.read {
         command.args(["Read", "Glob", "Grep"]);
     }
+    if how.user_settings_only {
+        command.args(["--setting-sources", "user"]);
+    }
     command.current_dir(cwd.as_ref()).env_clear().envs(&env);
-    // No thinking: every caller is a short job whose reader is watching a
-    // spinner, and a thinking block is only dead time before the answer.
-    command.env("MAX_THINKING_TOKENS", "0");
+    // No thinking: every caller but a review is a short job whose reader is
+    // watching a spinner, and a thinking block is only dead time there.
+    if !how.think {
+        command.env("MAX_THINKING_TOKENS", "0");
+    }
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
