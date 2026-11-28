@@ -4825,7 +4825,7 @@ code only inside a finding.
   in the repository, and the lines quoted), the requirement it is about
   if any, and a `fix_prompt`: one instruction an agent can act on. A
   finding in a file the branch did not change is pre-existing: it is
-  shown as "was there before" and never blocks.
+  shown as "was there before" and never blocks, and Fix still sends it.
 - **REVW-6** Every finding MUST be checked by a verifier: a fresh one-shot
   run in the same read-only copy, told to disprove it. Confirmed findings
   stay; rejected ones leave (the tab says how many); disputed ones are

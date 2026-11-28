@@ -302,7 +302,7 @@ export function ReviewView({ task }: { task: TaskView }) {
         )}
         {groups.before.length > 0 && (
           <Fold label="Was there before" note={`${groups.before.length} · doesn't block`}>
-            {groups.before.map((f) => item(f, false, false))}
+            {groups.before.map((f) => item(f))}
           </Fold>
         )}
         {groups.dismissed.length > 0 && (
