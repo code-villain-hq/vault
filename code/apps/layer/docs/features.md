@@ -544,8 +544,13 @@ Each of them can also run as a conversation the app draws, over ACP (§20).
   resume) or over ACP (set before the first prompt, as BOT-12 sets it).
   A Slack thread's chat follows the bot's *Work without asking* instead
   (BOT-12), and the Henchman always starts in it (HEN-2). An agent that
-  offers no `auto` mode keeps its own. Turned off, an agent asks as its
-  own settings say; one already running keeps its mode.
+  offers no `auto` mode keeps its own. Turned off, it MUST start in its
+  Manual mode, which asks before each command and edit
+  (`--permission-mode manual`; over ACP the mode `default`), even where
+  Claude Code's own settings name another: Claude Code, and its ACP
+  adapter from 0.101, start in `auto` when nothing names a mode, so an
+  agent left alone would still not ask. An agent that offers no such mode
+  keeps its own; one already running keeps its mode.
 - **PANE-19** Images dropped on a terminal MUST be saved as ACP-20 saves
   them (up to ten PNG, JPEG, GIF or WebP, 10 MiB each, in `attachments/`
   of the task root or chat room) and their paths pasted at the cursor,
@@ -1358,6 +1363,9 @@ Known gaps:
   merge, and nothing says why.
 - Jira Cloud only: email and API token, REST v3. No Data Center or Server
   personal access tokens.
+- An Atlassian API token with scopes is refused: those work only through
+  `api.atlassian.com/ex/jira/<cloudId>`, and Layer calls the site's own
+  address. Settings → Tickets says to make one without scopes.
 - Rich-text mentions, status and date nodes, and link targets are dropped
   when a description is read.
 - Start work moves the ticket without the confirmation the MCP
@@ -3725,7 +3733,8 @@ mention sent while the app is closed is never seen.
 - **BOT-12** A chat for a Slack thread MUST start in the agent's `auto`
   mode, set before its first prompt, while Settings' *Work without asking*
   is on (the default): the person who asked is in Slack, not at the Mac,
-  and a question would hold the turn until they came back. It applies
+  and a question would hold the turn until they came back. Turned off, it
+  MUST start in the agent's `default` mode instead, as PANE-18 has it. It applies
   each time the chat opens, put back at launch or restarted too. An agent
   that offers no `auto` mode is left in its own; a chat already open keeps
   the mode it has. After it opens, the mode is the user's to change
