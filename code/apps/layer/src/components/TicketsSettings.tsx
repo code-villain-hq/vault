@@ -278,8 +278,7 @@ function JiraSettings() {
           label="API token"
           hint={
             <>
-              Stored in your macOS keychain, never in config files. Use Create API token, not the
-              one with scopes: Layer calls your site's own address, which a scoped token can't use.
+              Stored in your macOS keychain, never in config files. With or without scopes;
               Atlassian ends every token within a year.{" "}
               <a
                 className="ui-link"

@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use super::{http_client, str_at};
 
 mod flow;
+pub mod gateway;
 mod order;
 use crate::config::JiraConfig;
 use crate::error::{Error, Result};
@@ -16,7 +17,11 @@ pub use flow::ProjectStatus;
 pub use order::Order;
 
 pub struct Jira {
+    /// The site: what a person opens, and what links to tickets point at.
     base_url: String,
+    /// Where the API is asked: the site, or Atlassian's address for it when
+    /// the token has scopes (SET-17).
+    api_url: String,
     auth: String,
     client: reqwest::Client,
     /// This site's Epic Link field, when it has one. Ids are allocated per
@@ -47,9 +52,18 @@ pub struct Myself {
 impl Jira {
     pub fn new(cfg: &JiraConfig, token: &str) -> Result<Self> {
         super::require_https(&cfg.base_url, "The Jira site")?;
+        let base_url = cfg.base_url.trim_end_matches('/').to_string();
+        let api_url = match cfg.api_url.as_deref().map(|u| u.trim_end_matches('/')) {
+            Some(u) if !u.is_empty() => {
+                super::require_https(u, "Jira's API address")?;
+                u.to_string()
+            }
+            _ => base_url.clone(),
+        };
         let auth = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", cfg.email, token));
         Ok(Self {
-            base_url: cfg.base_url.trim_end_matches('/').to_string(),
+            base_url,
+            api_url,
             auth: format!("Basic {auth}"),
             client: http_client(),
             epic_field: cfg.epic_field.clone(),
@@ -58,7 +72,7 @@ impl Jira {
 
     fn req(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
         self.client
-            .request(method, format!("{}{path}", self.base_url))
+            .request(method, format!("{}{path}", self.api_url))
             .header("Authorization", &self.auth)
             .header("Accept", "application/json")
     }
@@ -70,20 +84,16 @@ impl Jira {
         // empty with a 200 ("No issues matched your JQL"), a ticket that
         // exists was a 404, and only /myself said 401. This header is the
         // one sign that the credentials were seen and rejected.
-        if res
-            .headers()
-            .get("x-seraph-loginreason")
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| v.contains("FAILED") || v.contains("DENIED"))
-        {
-            return Err(Error::Other(
-                "Jira no longer accepts the saved API token (it may have expired or been revoked). \
-                 Create a new one and enter it in Settings → Tickets."
-                    .into(),
-            ));
+        if seraph_refused(res.headers()) {
+            return Err(token_refused(""));
         }
         let status = res.status();
         let body = res.text().await?;
+        // Atlassian's own address serves nobody anonymously: a token it no
+        // longer takes is a 401, and so is one without the scope a call needs.
+        if status == reqwest::StatusCode::UNAUTHORIZED && self.api_url != self.base_url {
+            return Err(token_refused(&body));
+        }
         if !status.is_success() {
             return Err(Error::Other(format!("Jira {status}: {}", trim(&body))));
         }
@@ -93,9 +103,23 @@ impl Jira {
         Ok(serde_json::from_str(&body)?)
     }
 
-    pub async fn myself(&self) -> Result<Myself> {
-        let v = self.json(self.req(reqwest::Method::GET, "/rest/api/3/myself")).await?;
-        Ok(serde_json::from_value(v)?)
+    /// Who the token belongs to, or what this address said when it refused
+    /// the token: 401, 403, or Jira's login header saying it failed. Only on
+    /// connect, to tell a token for another address from a broken site.
+    async fn whoami(&self) -> Result<std::result::Result<Myself, String>> {
+        let res = self.req(reqwest::Method::GET, "/rest/api/3/myself").send().await?;
+        let status = res.status();
+        let refused = seraph_refused(res.headers())
+            || matches!(status, reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN);
+        let body = res.text().await?;
+        if refused {
+            let said = trim(body.trim());
+            return Ok(Err(if said.is_empty() { status.to_string() } else { format!("{status}: {said}") }));
+        }
+        if !status.is_success() {
+            return Err(Error::Other(format!("Jira {status}: {}", trim(&body))));
+        }
+        Ok(Ok(serde_json::from_str(&body)?))
     }
 
     /// Every issue type this site defines, with its icon inlined.
@@ -137,11 +161,20 @@ impl Jira {
         }
         // Credentials go only to this site. An icon URL is whatever the
         // site says, and on some that is a CDN or another host entirely.
-        let own = reqwest::Url::parse(url)
-            .ok()
+        let icon = reqwest::Url::parse(url).ok();
+        let own = icon
+            .as_ref()
             .zip(reqwest::Url::parse(&self.base_url).ok())
             .is_some_and(|(icon, site)| icon.origin() == site.origin());
-        let mut req = self.client.get(url);
+        // A token with scopes is refused at the site, so the site's own REST
+        // icons are asked of the address that takes it (SET-17).
+        let url = match icon.filter(|i| own && self.api_url != self.base_url && i.path().starts_with("/rest/")) {
+            Some(i) => {
+                format!("{}{}{}", self.api_url, i.path(), i.query().map(|q| format!("?{q}")).unwrap_or_default())
+            }
+            None => url.to_string(),
+        };
+        let mut req = self.client.get(&url);
         if own {
             req = req.header("Authorization", &self.auth);
         }
@@ -540,6 +573,25 @@ fn jira_time(s: &str) -> Option<String> {
         .or_else(|_| chrono::DateTime::parse_from_rfc3339(s))
         .ok()
         .map(|t| t.with_timezone(&chrono::Utc).to_rfc3339())
+}
+
+/// Jira's sign that it saw the credentials and rejected them. Without it, a
+/// token the site no longer accepts is served as an anonymous visitor.
+fn seraph_refused(headers: &reqwest::header::HeaderMap) -> bool {
+    headers
+        .get("x-seraph-loginreason")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("FAILED") || v.contains("DENIED"))
+}
+
+/// SET-4's error, with what Jira said when it said anything.
+fn token_refused(said: &str) -> Error {
+    let said = trim(said.trim());
+    let said = if said.is_empty() { String::new() } else { format!(" Jira said: {said}") };
+    Error::Other(format!(
+        "Jira no longer accepts the saved API token (it may have expired, been revoked, or lack a scope this needs). \
+         Create a new one and enter it in Settings → Tickets.{said}"
+    ))
 }
 
 fn trim(s: &str) -> String {

@@ -342,7 +342,12 @@ pub fn take_held(c: &mut AppConfig, kind: &str, settings: &Value, everything: bo
     let here = match kind {
         "jira" => c.jira.as_mut().map(|j| {
             if everything {
-                j.base_url = s.base_url.unwrap_or_else(|| j.base_url.clone());
+                let base_url = s.base_url.unwrap_or_else(|| j.base_url.clone());
+                // Atlassian's address is for one site's cloudId (SET-17).
+                if base_url != j.base_url {
+                    j.api_url = None;
+                }
+                j.base_url = base_url;
                 j.project_key = s.project_key;
                 j.jql = s.jql;
             }
@@ -584,6 +589,8 @@ mod tests {
         change(&mut cfg, |c| {
             c.jira = Some(JiraConfig {
                 base_url: "https://acme.atlassian.net".into(),
+                // It follows this Mac's token, as the email does (SET-17).
+                api_url: Some("https://api.atlassian.com/ex/jira/acme-cloud-id".into()),
                 email: "me@acme.example".into(),
                 project_key: Some("ACME".into()),
                 ..Default::default()
@@ -594,6 +601,24 @@ mod tests {
         assert_eq!(op["data"]["kind"], "jira");
         assert_eq!(op["data"]["settings"]["project_key"], "ACME");
         assert!(!op.to_string().contains("me@acme.example"));
+        assert!(!op.to_string().contains("acme-cloud-id"));
+    }
+
+    #[test]
+    fn jira_moved_to_another_site_drops_this_mac_s_address_for_the_old_one() {
+        let mut here = AppConfig { jira: Some(acme_jira("me@acme.example")), ..Default::default() };
+        let api = Some("https://api.atlassian.com/ex/jira/acme-cloud-id".to_string());
+        if let Some(j) = here.jira.as_mut() {
+            j.api_url = api.clone();
+        }
+        let (_, same) = connection_settings(&here).remove(0);
+        take_held(&mut here, "jira", &same, true);
+        assert_eq!(here.jira.as_ref().and_then(|j| j.api_url.clone()), api, "the same site keeps it");
+
+        let mut moved = same.clone();
+        moved["base_url"] = json!("https://acme-new.atlassian.net");
+        take_held(&mut here, "jira", &moved, true);
+        assert_eq!(here.jira.and_then(|j| j.api_url), None);
     }
 
     #[test]

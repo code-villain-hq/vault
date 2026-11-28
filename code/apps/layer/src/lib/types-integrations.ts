@@ -7,6 +7,8 @@ import type { TicketFlow } from "./types";
 
 export interface JiraConfig {
   base_url: string;
+  /** Atlassian's address for the site, when the token has scopes (SET-17). */
+  api_url?: string | null;
   email: string;
   project_key: string | null;
   jql: string | null;

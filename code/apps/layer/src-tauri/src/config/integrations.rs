@@ -26,6 +26,12 @@ pub struct JiraConfig {
     pub epic_field: Option<String>,
     /// e.g. https://your-site.atlassian.net
     pub base_url: String,
+    /// Where Jira's API is asked when it is not the site's own address:
+    /// Atlassian's, `https://api.atlassian.com/ex/jira/<cloudId>`, for a
+    /// token with scopes, which the site refuses (SET-17). Found on connect;
+    /// this Mac's own, like the email, since it follows the token.
+    #[serde(default)]
+    pub api_url: Option<String>,
     pub email: String,
     #[serde(default)]
     pub project_key: Option<String>,

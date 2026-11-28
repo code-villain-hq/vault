@@ -81,6 +81,7 @@ pub async fn jira_connect(
         // project key or the JQL reconnects, and cost the choices made.
         flow: before.as_ref().filter(|b| b.base_url == base_url).map(|b| b.flow.clone()).unwrap_or_default(),
         base_url,
+        api_url: None,
         email,
         project_key,
         jql,
@@ -90,8 +91,9 @@ pub async fn jira_connect(
     let was = before.as_ref().map(|j| j.base_url.clone());
     let token = stored_or(secrets::JIRA, &token, "Jira", was.as_deref(), &cfg.base_url)?;
     // Verify before persisting, so a typo never looks like a working setup.
-    let client = Jira::new(&cfg, &token)?;
-    let who = client.myself().await?;
+    // A token with scopes is taken only at Atlassian's address for the site,
+    // which this finds and keeps in `cfg.api_url` (SET-17).
+    let (client, who) = jira::gateway::connect(&mut cfg, &token, jira::gateway::ATLASSIAN).await?;
     // Asked once, here, because the id differs on every site.
     cfg.epic_field = client.epic_link_field().await.ok().flatten();
     secrets::set(secrets::JIRA, &token)?;

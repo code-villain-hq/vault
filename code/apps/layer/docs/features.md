@@ -1363,9 +1363,6 @@ Known gaps:
   merge, and nothing says why.
 - Jira Cloud only: email and API token, REST v3. No Data Center or Server
   personal access tokens.
-- An Atlassian API token with scopes is refused: those work only through
-  `api.atlassian.com/ex/jira/<cloudId>`, and Layer calls the site's own
-  address. Settings → Tickets says to make one without scopes.
 - Rich-text mentions, status and date nodes, and link targets are dropped
   when a description is read.
 - Start work moves the ticket without the confirmation the MCP
@@ -1764,6 +1761,23 @@ Known gaps:
   MUST fail every Jira call with an error that says to enter a new token.
   Jira serves such a request as an anonymous visitor's, so without this
   an empty search, or a 404 for a ticket that exists, looks like an answer.
+  Through Atlassian's API (SET-17) such a token is answered 401, which
+  MUST end in the same error, with what Atlassian said (a scope the token
+  lacks, for one).
+- **SET-17** Connecting Jira MUST accept an Atlassian API token with
+  scopes as well as one without. Such a token works only through
+  Atlassian's API, `https://api.atlassian.com/ex/jira/<cloudId>`, not at
+  the site's own address. So when the site refuses the token (401, 403,
+  or Jira's `X-Seraph-LoginReason` saying it failed), the app MUST ask the
+  site its cloudId (`<site>/_edge/tenant_info`, without the token), and
+  try that address with the same email and token. Whichever accepted the
+  token is where every Jira call goes until the next connect, which
+  starts at the site again. That address is this Mac's own, like the
+  email, never shared with the workspace (§25), and a workspace that moves
+  Jira to another site drops it. Links to tickets (`<site>/browse/<key>`)
+  stay on the site. The token goes only to the site and to that address,
+  and the cloudId is used only when it is letters, digits and `-`. When
+  both refuse the token, the error MUST say so, with what each said.
 
 - **SET-6** Settings' tabs MUST be named for what each does, not the
   product behind it, this Mac's first: Appearance (how it looks),
