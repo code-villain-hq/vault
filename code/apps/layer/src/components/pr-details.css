@@ -49,3 +49,21 @@ summary.pr-thread-heading {
 .pr-thread-body {
   margin-top: 6px;
 }
+/* A pull request card's head: the title takes what is left and wraps in
+   itself; its actions stay one group, at the right or, when narrow, under it. */
+.pr-head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.pr-title {
+  flex: 1 1 320px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pr-acts {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}

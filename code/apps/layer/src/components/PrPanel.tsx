@@ -27,6 +27,7 @@ import { useReadyGate } from "./review/ReadyGate";
 import { TaskPrComments } from "./TaskPrComments";
 import { BusyLabel, Combo, ErrorMessage, Field, Modal, useFailure } from "./ui";
 import { useTaskPrCards } from "./useTaskPrCards";
+import "./pr-details.css";
 
 /**
  * The latest review from each reviewer, which is the one GitHub itself shows.
@@ -581,8 +582,8 @@ function ConnectedPrPanel({ task, onUpdateFromBase }: PrPanelProps) {
         return (
           <div key={key} className="card">
             <div
-              className="row"
-              style={{ flexWrap: "wrap", cursor: foldable ? "pointer" : undefined }}
+              className="row pr-head"
+              style={{ cursor: foldable ? "pointer" : undefined }}
               {...fold}
             >
               {foldable && (
@@ -590,87 +591,88 @@ function ConnectedPrPanel({ task, onUpdateFromBase }: PrPanelProps) {
                   <ChevronIcon />
                 </span>
               )}
-              <h3 style={{ margin: 0, overflowWrap: "anywhere" }}>
+              <h3 className="pr-title">
                 <span style={{ color: "var(--muted)" }}>
                   {row.repo}
                   {row.source ? ` · ${row.source}` : ""}
                 </span>{" "}
                 #{identity.number} {identity.title}
               </h3>
-              <div className="spacer" />
-              {!pr && <span className="muted">Last known pull request</span>}
-              {pr?.draft && <span className="ui-chip">draft</span>}
-              {/* The action a draft waits for; going back is the quiet link under the title. */}
-              {pr?.draft && (
-                <button
-                  className="ui-button"
-                  title="Mark it ready for review on GitHub"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    ready.ask(() => markDraft(row, false));
-                  }}
-                >
-                  Ready for review
-                </button>
-              )}
-              {/* GitHub's own reading of the branch against its base. */}
-              {(pr?.mergeable_state === "dirty" || pr?.mergeable_state === "behind") && (
-                <button
-                  className={`ui-status ${pr.mergeable_state === "dirty" ? "ui-status-danger" : "ui-status-warn"}`}
-                  title={`Bring ${pr.base} into this branch — merge or rebase`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onUpdateFromBase();
-                  }}
-                >
-                  {pr.mergeable_state === "dirty"
-                    ? `conflicts with ${pr.base}`
-                    : `behind ${pr.base}`}
-                </button>
-              )}
-              {pr && row.verdict === "approved" && (
-                <span className="ui-status ui-status-ok">approved</span>
-              )}
-              {pr && row.verdict === "changes_requested" && (
-                <span className="ui-status ui-status-danger">changes requested</span>
-              )}
-              <PrCheckStatus view={checks} refresh={checkRefresh} />
-              {/*
+              <div className="pr-acts">
+                {!pr && <span className="muted">Last known pull request</span>}
+                {pr?.draft && <span className="ui-chip">draft</span>}
+                {/* The action a draft waits for; going back is the quiet link under the title. */}
+                {pr?.draft && (
+                  <button
+                    className="ui-button"
+                    title="Mark it ready for review on GitHub"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      ready.ask(() => markDraft(row, false));
+                    }}
+                  >
+                    Ready for review
+                  </button>
+                )}
+                {/* GitHub's own reading of the branch against its base. */}
+                {(pr?.mergeable_state === "dirty" || pr?.mergeable_state === "behind") && (
+                  <button
+                    className={`ui-status ${pr.mergeable_state === "dirty" ? "ui-status-danger" : "ui-status-warn"}`}
+                    title={`Bring ${pr.base} into this branch — merge or rebase`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onUpdateFromBase();
+                    }}
+                  >
+                    {pr.mergeable_state === "dirty"
+                      ? `conflicts with ${pr.base}`
+                      : `behind ${pr.base}`}
+                  </button>
+                )}
+                {pr && row.verdict === "approved" && (
+                  <span className="ui-status ui-status-ok">approved</span>
+                )}
+                {pr && row.verdict === "changes_requested" && (
+                  <span className="ui-status ui-status-danger">changes requested</span>
+                )}
+                <PrCheckStatus view={checks} refresh={checkRefresh} />
+                {/*
                 On the card, not once for the task: one button for every PR
                 gave no way to tell whose comments its count was.
               */}
-              {pr && (
+                {pr && (
+                  <button
+                    className="ui-button"
+                    title={
+                      row.to_reply > 0
+                        ? `Pick this PR's review threads, comments and failing checks to hand an agent. ${row.to_reply} wait on your reply.`
+                        : "Pick this PR's review threads, comments and failing checks to hand an agent"
+                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setFeedback(prIdentity);
+                    }}
+                  >
+                    Feedback → agent
+                    {toAnswer > 0 && <span className="badge">{toAnswer}</span>}
+                    {row.to_reply > 0 && (
+                      <span className="badge badge-reply">· {row.to_reply} to reply</span>
+                    )}
+                  </button>
+                )}
+                {/* Stopped, or opening the PR would fold the card underneath it. */}
                 <button
-                  className="ui-button"
-                  title={
-                    row.to_reply > 0
-                      ? `Pick this PR's review threads, comments and failing checks to hand an agent. ${row.to_reply} wait on your reply.`
-                      : "Pick this PR's review threads, comments and failing checks to hand an agent"
-                  }
+                  className="ui-button ui-icon-button"
+                  title="Open on GitHub"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setFeedback(prIdentity);
+                    openPr(identity.url);
                   }}
                 >
-                  Feedback → agent
-                  {toAnswer > 0 && <span className="badge">{toAnswer}</span>}
-                  {row.to_reply > 0 && (
-                    <span className="badge badge-reply">· {row.to_reply} to reply</span>
-                  )}
+                  <ExternalIcon />
                 </button>
-              )}
-              {/* Stopped, or opening the PR would fold the card underneath it. */}
-              <button
-                className="ui-button ui-icon-button"
-                title="Open on GitHub"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  openPr(identity.url);
-                }}
-              >
-                <ExternalIcon />
-              </button>
-              <CopyButton text={identity.url} label="Copy link" />
+                <CopyButton text={identity.url} label="Copy link" />
+              </div>
             </div>
             {listingErrors.has(key) && <ErrorMessage>{row.error}</ErrorMessage>}
 
