@@ -23,6 +23,7 @@ import { PrDescriptionField, usePrDescription } from "./PrDescription";
 import { PrFeedback } from "./PrFeedback";
 import { PrImageOffer } from "./PrImageOffer";
 import { PrReadErrors } from "./PrReadErrors";
+import { useReadyGate } from "./review/ReadyGate";
 import { TaskPrComments } from "./TaskPrComments";
 import { BusyLabel, Combo, ErrorMessage, Field, Modal, useFailure } from "./ui";
 import { useTaskPrCards } from "./useTaskPrCards";
@@ -167,6 +168,7 @@ function ConnectedPrPanel({ task, onUpdateFromBase }: PrPanelProps) {
   /** The verified PR whose card opened the feedback picker. */
   const [feedback, setFeedback] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const ready = useReadyGate(task.id);
   /** Which PR cards are expanded, when there are enough to be worth folding. */
   const [cards, setCards] = useState<Record<string, boolean>>({});
   const [showPast, setShowPast] = useState(false);
@@ -605,7 +607,7 @@ function ConnectedPrPanel({ task, onUpdateFromBase }: PrPanelProps) {
                   title="Mark it ready for review on GitHub"
                   onClick={(e) => {
                     e.stopPropagation();
-                    void markDraft(row, false);
+                    ready.ask(() => markDraft(row, false));
                   }}
                 >
                   Ready for review
@@ -822,6 +824,7 @@ function ConnectedPrPanel({ task, onUpdateFromBase }: PrPanelProps) {
           onClose={() => setFeedback(null)}
         />
       )}
+      {ready.dialog}
       {finishing && review === "merged" && (
         <FinishTask task={task} onClose={() => setFinishing(false)} />
       )}

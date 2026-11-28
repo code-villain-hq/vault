@@ -161,6 +161,7 @@ pub fn set_ui_prefs(app: AppHandle, state: State<AppState>, ui: UiPrefs) -> Resu
         system_notifications: ui.system_notifications,
         notify_waiting_agents: ui.notify_waiting_agents,
         keep_awake: ui.keep_awake,
+        review_after_push: ui.review_after_push,
     };
     let before = state.config.read().ui.theme;
     let theme = ui.theme.clone();

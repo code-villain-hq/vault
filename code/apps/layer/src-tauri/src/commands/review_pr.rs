@@ -13,7 +13,7 @@ use crate::integrations::github::StatusState;
 
 use super::github_sources::checkout_client;
 use super::review::{self, short};
-use super::review_record::{Check, ReviewFinding, ReviewRecord, Tier};
+use super::review_record::{Check, ReviewFinding, ReviewRecord, Tier, Trigger};
 use super::AppState;
 
 /// After a review starts or finishes, or Open PRs opens or reuses a PR:
@@ -26,6 +26,58 @@ pub(crate) fn publish_later(app: &AppHandle, task_id: &str) {
             eprintln!("villain-layer: the review of {id} could not reach its pull requests: {e}");
         }
     });
+}
+
+/// After a push Layer made (Push, Open PRs): review again by itself when
+/// Settings allows it, the pushed work is not what was reviewed and a pull
+/// request of the task is open (REVW-12); otherwise carry the review there
+/// as it is, for the new head's status.
+pub(crate) fn after_push_later(app: &AppHandle, task_id: &str) {
+    let (app, id) = (app.clone(), task_id.to_string());
+    tauri::async_runtime::spawn(async move {
+        match review_again(&app, &id).await {
+            Ok(true) => {}
+            Ok(false) => publish_later(&app, &id),
+            Err(e) => eprintln!("villain-layer: the review of {id} could not start after a push: {e}"),
+        }
+    });
+}
+
+/// Whether a review started (and so publishes by itself).
+async fn review_again(app: &AppHandle, task_id: &str) -> Result<bool> {
+    let state = app.state::<AppState>();
+    if !state.config.with(|c| c.ui.review_after_push) {
+        return Ok(false);
+    }
+    let task = state.config.task(task_id)?;
+    let (behind, paths) = {
+        let task = task.clone();
+        super::blocking(app.clone(), move |state| {
+            let r = review::state_of(state, &task);
+            let behind = r.record.is_none() || !r.stale.is_empty() || !r.unreviewed.is_empty();
+            let paths: Vec<String> = state.config.checkouts_of(&task.id).into_iter().map(|c| c.path).collect();
+            Ok((behind, paths))
+        })
+        .await?
+    };
+    if !behind {
+        return Ok(false);
+    }
+    let mut open = false;
+    for path in paths {
+        let Ok((origin, client)) = checkout_client(&state, &path).await else { continue };
+        let (owner, name) = origin.slug();
+        if client.pulls_for_branch(owner, name, &task.branch).await?.iter().any(|p| p.state == "open") {
+            open = true;
+            break;
+        }
+    }
+    if !open {
+        return Ok(false);
+    }
+    let (app, id) = (app.clone(), task_id.to_string());
+    let started = super::off_runtime(move || super::review_run::start(&app, &id, Trigger::Push)).await??;
+    Ok(matches!(started, super::Start::Started | super::Start::Running))
 }
 
 /// One repository of the task, as the review knows it.

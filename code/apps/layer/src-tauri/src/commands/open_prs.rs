@@ -298,9 +298,10 @@ pub async fn github_open_prs(
         }
     }
 
-    // Every PR it opened or pushed to carries the review (REVW-15, REVW-16).
+    // Every PR it opened or pushed to carries the review (REVW-15, REVW-16),
+    // or a new one once it is done (REVW-12).
     if !set.is_empty() {
-        super::review_pr::publish_later(&app, &task_id);
+        super::review_pr::after_push_later(&app, &task_id);
     }
 
     // What was just opened is the sweep's to follow from now (PR-8).

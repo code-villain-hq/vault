@@ -88,6 +88,7 @@ const ui: UiPrefs = {
   agents_read_panes: false,
   agents_auto_mode: true,
   keep_awake: false,
+  review_after_push: true,
 };
 
 const disconnected: Settings = {

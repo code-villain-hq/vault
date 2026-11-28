@@ -505,6 +505,8 @@ export interface UiPrefs {
   agents_auto_mode: boolean;
   /** Keep the Mac from idle sleep while an agent is working (STATE-7). */
   keep_awake: boolean;
+  /** Layer's review starts by itself after a push to a branch with an open PR (REVW-12). */
+  review_after_push: boolean;
 }
 
 export interface Settings extends SpecSettings {

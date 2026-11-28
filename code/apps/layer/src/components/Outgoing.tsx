@@ -1,51 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
-import { useReviews } from "../lib/reviews";
+import { reviewSays, useReviews } from "../lib/reviews";
 import type { RepoOutgoing } from "../lib/types";
-import type { ReviewState } from "../lib/types-review";
 import { useStore, type ReviewNote } from "../store";
 import { ErrorMessage, useFailure } from "./ui";
 
 const NO_NOTES: ReviewNote[] = [];
 
-/** What Layer's review says, as one line with a count, or nothing when it is ready (REVW-14). */
-function reviewLine(r: ReviewState | undefined): { text: string; count: number } | null {
-  if (!r) return null;
-  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
-  switch (r.verdict) {
-    case "none":
-      return r.unreviewed.length > 0
-        ? { text: `Not reviewed yet: ${r.unreviewed.join(", ")}`, count: 1 }
-        : null;
-    case "reviewing":
-      return { text: "Layer's review is still running", count: 1 };
-    case "failed":
-      return { text: "Layer's review failed", count: 1 };
-    case "stale":
-      return {
-        text: `Review out of date: ${r.stale
-          .map((s) => `${s.repo} ${n(s.commits_since, "commit", "commits")} since ${s.reviewed}`)
-          .join(", ")}`,
-        count: 1,
-      };
-    case "blocked": {
-      const per = new Map<string, number>();
-      for (const f of r.record?.findings ?? []) {
-        if (f.tier !== "must_fix" || f.check !== "confirmed" || f.dismissed || f.pre_existing)
-          continue;
-        const repo = f.repo ?? "across repositories";
-        per.set(repo, (per.get(repo) ?? 0) + 1);
-      }
-      const where = [...per].map(([repo, k]) => `${repo} ${k}`).join(", ");
-      return {
-        text: `Layer's review: ${r.must_fix} must fix${where ? ` (${where})` : ""}`,
-        count: r.must_fix,
-      };
-    }
-    default:
-      return null;
-  }
-}
 const KIND_TONE = {
   debug: "ui-status-danger",
   "focused test": "ui-status-danger",
@@ -66,7 +27,7 @@ export function Outgoing({ taskId, onFlags }: { taskId: string; onFlags: (n: num
   const failure = useFailure();
   const { clear, fail } = failure;
   const notes = useStore((s) => s.notes[taskId] ?? NO_NOTES);
-  const review = reviewLine(useReviews((s) => s.byTask[taskId]));
+  const review = reviewSays(useReviews((s) => s.byTask[taskId]));
   const loadReview = useReviews((s) => s.load);
   useEffect(() => {
     void loadReview(taskId).catch(() => {});

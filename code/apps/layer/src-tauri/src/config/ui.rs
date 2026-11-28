@@ -70,6 +70,11 @@ pub struct UiPrefs {
     /// keep the machine up until it ran flat.
     #[serde(default)]
     pub keep_awake: bool,
+    /// Start Layer's review by itself after a push Layer makes to a branch
+    /// with an open pull request (REVW-12). On by default: the PR's review
+    /// section and status otherwise say "out of date" until someone clicks.
+    #[serde(default = "yes")]
+    pub review_after_push: bool,
 }
 
 impl Default for UiPrefs {
@@ -88,6 +93,7 @@ impl Default for UiPrefs {
             agents_read_panes: false,
             agents_auto_mode: true,
             keep_awake: false,
+            review_after_push: true,
         }
     }
 }

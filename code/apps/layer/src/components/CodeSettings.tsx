@@ -5,7 +5,8 @@ import type { GithubSource } from "../lib/types";
 import { useStore } from "../store";
 import { ConnectRow, IN_KEYCHAIN, Theirs, Yours } from "./SharedSettings";
 import { SpecSettings } from "./SpecSettings";
-import { ErrorMessage, Field, useFailure } from "./ui";
+import { ErrorMessage, Field, Switch, useFailure } from "./ui";
+import { useUiPrefs } from "./useUiPrefs";
 
 export function CodeSettings() {
   const sources = useStore((s) => s.settings?.github_sources);
@@ -48,8 +49,29 @@ export function CodeSettings() {
           Add GitHub source
         </button>
       )}
+      <ReviewSettings />
       <SpecSettings />
     </>
+  );
+}
+
+/** Layer's review before push (§30): whether a push starts one (REVW-12). */
+function ReviewSettings() {
+  const { ui, saveUi, failedUnder } = useUiPrefs<"review">();
+  if (!ui) return null;
+  return (
+    <div className="card" style={{ margin: "14px 0" }}>
+      <h3>Review</h3>
+      <div className="switch-list">
+        <Switch
+          label="Review again after each push"
+          detail="When Layer pushes to a branch whose pull request is open, its review starts by itself, and the pull request's status follows it. After five in a row it waits for you to click Review."
+          checked={ui.review_after_push}
+          onChange={(v) => void saveUi({ review_after_push: v }, "review")}
+        />
+      </div>
+      {failedUnder("review")}
+    </div>
   );
 }
 

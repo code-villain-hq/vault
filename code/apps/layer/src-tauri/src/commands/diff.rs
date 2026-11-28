@@ -251,7 +251,12 @@ fn commit_task_inner(state: &AppState, task_id: String, message: String) -> Resu
 /// the whole app until git gave up.
 #[tauri::command]
 pub async fn push_task(app: AppHandle, task_id: String) -> Result<Vec<RepoResult>> {
-    super::blocking(app, move |state| push_task_inner(state, task_id)).await
+    let id = task_id.clone();
+    let results = super::blocking(app.clone(), move |state| push_task_inner(state, task_id)).await?;
+    if results.iter().any(|r| r.ok) {
+        super::review_pr::after_push_later(&app, &id);
+    }
+    Ok(results)
 }
 
 fn push_task_inner(state: &AppState, task_id: String) -> Result<Vec<RepoResult>> {
