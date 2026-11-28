@@ -81,7 +81,7 @@ function AcpPane({
   const failure = useFailure();
   const fail = failure.fail;
   const dropFailure = useFailure();
-  const textSize = useStore((s) => s.settings?.ui.conversation_font_size ?? 14);
+  const textSize = useStore((s) => s.settings?.ui.conversation_font_size ?? 15);
   const keys = useIssueKeys();
   const shown = visible && appActive;
 

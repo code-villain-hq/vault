@@ -1,0 +1,686 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Layer: reading a review</title>
+    <link rel="stylesheet" href="../../../../studio/design/tokens/color.css" />
+    <link rel="stylesheet" href="../../../../studio/design/tokens/type.css" />
+    <link rel="stylesheet" href="../../../../studio/design/tokens/shape.css" />
+    <link rel="stylesheet" href="../../../../studio/design/components.css" />
+    <style>
+      @font-face {
+        font-family: "Atkinson Hyperlegible Next";
+        src: url("../src/design/fonts/atkinson-hyperlegible-next.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Atkinson Hyperlegible Mono";
+        src: url("../src/design/fonts/atkinson-hyperlegible-mono.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Grenze Gotisch";
+        src: url("../src/design/fonts/grenze-gotisch.ttf");
+        font-weight: 100 900;
+      }
+    </style>
+    <style>
+      @layer base {
+        * {
+          box-sizing: border-box;
+          margin: 0;
+          padding: 0;
+        }
+        body {
+          background: var(--surface);
+          color: var(--fg);
+          font-family: var(--font-reading);
+          font-size: var(--type-ui-size);
+          line-height: var(--type-ui-leading);
+          padding: 40px;
+        }
+        ol,
+        ul {
+          list-style: none;
+        }
+        code {
+          font-family: var(--font-mono);
+          font-size: var(--type-ui-code-size);
+        }
+      }
+      .page {
+        width: 1320px;
+        margin: 0 auto;
+        display: grid;
+        gap: 64px;
+      }
+      .page > header h1 {
+        font-family: var(--font-display);
+        font-size: 40px;
+        font-weight: 700;
+        line-height: 1.1;
+      }
+      .page > header p,
+      .step > p {
+        color: var(--muted);
+        font-size: var(--type-body-size);
+        line-height: var(--type-body-leading);
+        margin-top: 6px;
+        max-width: 90ch;
+      }
+      .step {
+        display: grid;
+        gap: 16px;
+      }
+      .step h2 {
+        font-size: var(--type-title-size);
+        font-weight: 700;
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+      }
+      .step h2 .n {
+        color: var(--faint);
+        font-weight: 400;
+      }
+      .choices {
+        color: var(--muted);
+        display: grid;
+        gap: 4px;
+        max-width: 100ch;
+      }
+      .choices b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .choices li {
+        padding-left: 14px;
+        position: relative;
+      }
+      .choices li::before {
+        content: "·";
+        position: absolute;
+        left: 2px;
+        color: var(--faint);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      .label {
+        color: var(--faint);
+        font-size: var(--type-ui-small-size);
+        margin-bottom: 6px;
+      }
+      .label b {
+        color: var(--fg);
+      }
+
+      /* One Review tab, cut out of the window. */
+      .tab {
+        background: var(--panel);
+        color: var(--fg);
+        border-radius: var(--radius-lg);
+        padding: 20px 22px;
+        display: grid;
+        gap: 14px;
+        align-content: start;
+        min-height: 100%;
+      }
+      .verdict {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .verdict h3 {
+        font-size: var(--type-title-size);
+        font-weight: 700;
+      }
+      .verdict .ui-button {
+        margin-left: auto;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        margin-top: -8px;
+      }
+      .meta b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .pill {
+        padding: 3px 8px;
+      }
+
+      /* Today's finding, as the app draws it now. */
+      .old-open {
+        background: var(--surface);
+        border-radius: var(--radius-lg);
+        padding: 10px 14px 14px 10px;
+        display: grid;
+        gap: 10px;
+      }
+      .old-head {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+      }
+      .old-head b {
+        font-weight: 600;
+      }
+      .old-head span {
+        color: var(--faint);
+        font-size: var(--type-ui-small-size);
+      }
+      .old-code {
+        font-family: var(--font-mono);
+        font-size: var(--type-ui-code-size);
+        border-radius: var(--radius-md);
+        background: color-mix(in srgb, var(--danger) var(--highlight-tint), var(--panel));
+        padding: 6px 12px;
+        margin-left: 24px;
+      }
+      .old-why {
+        margin-left: 24px;
+        color: var(--muted);
+      }
+      .old-kept {
+        margin-left: 24px;
+        font-weight: 600;
+      }
+      .old-fix {
+        margin-left: 24px;
+        display: flex;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: var(--radius-md);
+        background: color-mix(in srgb, var(--fg) var(--chip-tint), transparent);
+      }
+      .old-fix .l {
+        color: var(--faint);
+        font-size: var(--type-ui-small-size);
+        white-space: nowrap;
+      }
+
+      /* Proposed: prose at Reading text, in full ink; labels carry the emphasis. */
+      .read {
+        font-size: var(--read-size, 15px);
+        line-height: 1.6;
+        max-width: 72ch;
+      }
+      .new-open {
+        background: var(--surface);
+        border-radius: var(--radius-lg);
+        padding: 12px 16px 16px 14px;
+        display: grid;
+        gap: 14px;
+      }
+      .new-head {
+        display: grid;
+        gap: 2px;
+      }
+      .new-head b {
+        font-weight: 700;
+        font-size: var(--read-size, 15px);
+      }
+      .new-head span {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+      }
+      .new-code {
+        font-family: var(--font-mono);
+        font-size: var(--type-ui-code-size);
+        line-height: 1.7;
+        background: var(--panel);
+        border-left: 3px solid var(--danger);
+        border-radius: var(--radius-sm);
+        padding: 6px 12px;
+      }
+      .new-code .n {
+        color: var(--faint);
+        display: inline-block;
+        width: 32px;
+      }
+      .block {
+        display: grid;
+        gap: 4px;
+      }
+      .block .l {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        font-weight: 600;
+      }
+      .new-fix {
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        background: color-mix(in srgb, var(--fg) var(--chip-tint), transparent);
+      }
+
+      /* Progress. */
+      .steps {
+        display: grid;
+        gap: 2px;
+      }
+      .s {
+        display: grid;
+        grid-template-columns: 18px 1fr auto;
+        gap: 10px;
+        align-items: baseline;
+        padding: 5px 0;
+      }
+      .s .mark {
+        color: var(--faint);
+        text-align: center;
+      }
+      .s.done .mark {
+        color: var(--ok);
+      }
+      .s.done .what {
+        color: var(--muted);
+      }
+      .s.now .what {
+        font-weight: 700;
+      }
+      .s.later .what {
+        color: var(--faint);
+      }
+      .s .t {
+        color: var(--faint);
+        font-size: var(--type-ui-small-size);
+        font-variant-numeric: tabular-nums;
+      }
+      .acts {
+        grid-column: 2 / 4;
+        display: grid;
+        gap: 3px;
+        margin: 6px 0 4px;
+        padding-left: 12px;
+        border-left: 1px solid var(--line);
+      }
+      .acts li {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        display: flex;
+        gap: 8px;
+      }
+      .acts li .v {
+        color: var(--faint);
+        width: 56px;
+        flex: none;
+      }
+      .acts li code {
+        color: var(--fg);
+        font-size: var(--type-ui-small-size);
+      }
+      .acts li:first-child {
+        color: var(--fg);
+      }
+      .cands {
+        grid-column: 2 / 4;
+        display: grid;
+        gap: 6px;
+        margin: 6px 0 4px;
+      }
+      .cand {
+        display: grid;
+        grid-template-columns: 88px 1fr auto;
+        gap: 10px;
+        align-items: baseline;
+      }
+      .cand .tier {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+      }
+      .cand .ans {
+        font-size: var(--type-ui-small-size);
+        color: var(--faint);
+      }
+      .cand .ans.kept {
+        color: var(--status-ok-ink);
+      }
+      .day .tab {
+        color-scheme: light;
+      }
+      .cand .ans.off {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header>
+        <h1>Reading a review</h1>
+        <p>
+          Two things on the Review tab. Its text is hard to read, above all at night. And while a
+          review runs, it shows only a stage and a count, not what it is doing.
+        </p>
+      </header>
+
+      <!-- 1 · Reading -->
+      <section class="step">
+        <h2><span class="n">1</span> Reading what it found</h2>
+        <p>
+          The 14 px in Settings is Terminal and Conversation text. The Review tab follows neither.
+          It sets its long text at 14 px in grey (#9B9B9B on #1B1B1B), and the verifier's note
+          wholly in bold.
+        </p>
+        <ul class="choices">
+          <li>
+            <b>Full ink.</b> The summary, the why, the verifier's note and what Fix sends use
+            <code>--fg</code>, not <code>--muted</code>. Grey stays for labels and places.
+          </li>
+          <li>
+            <b>Reading text.</b> Settings' "Conversation text" becomes "Reading text": agent
+            conversations and the Review tab's long text, 15 px by default (12 to 20). Your 14 is
+            kept. Labels, buttons and chips stay at the interface size.
+          </li>
+          <li>
+            <b>Labels, not bold paragraphs.</b> "Kept by the verifier" and "Fix sends" become small
+            labels above regular text. The title goes on its own line above its place, so neither is
+            cut off.
+          </li>
+          <li>
+            <b>The code line on the panel,</b> with a red bar at its left, not on a red-tinted
+            background.
+          </li>
+        </ul>
+
+        <div class="pair">
+          <div>
+            <div class="label"><b>Today</b> · night</div>
+            <div class="tab">
+              <div class="old-open">
+                <div class="old-head">
+                  <span class="ui-chip pill">Could fix</span>
+                  <b>Test files in @dib/api are no longer type-checked</b>
+                  <span>packages/api/tsconfig.json:8 · tests</span>
+                </div>
+                <div class="old-code">
+                  8 &nbsp; "exclude": ["node_modules", "dist", "src/**/*.test.ts"]
+                </div>
+                <p class="old-why">
+                  The build script is plain `tsc`, which used to type-check the `*.test.ts` files.
+                  Excluding them from the only tsconfig means nothing type-checks them now: vitest
+                  strips types without checking, and the root has no typecheck script.
+                </p>
+                <p class="old-kept">
+                  Kept by the verifier: `packages/api/tsconfig.json` excludes `src/**/*.test.ts`.
+                  The build is plain `tsc`, there is no other tsconfig in `api` or `posthog`.
+                </p>
+                <div class="old-fix">
+                  <span class="l">Fix sends</span>
+                  <span
+                    >Put the test exclusion in a new tsconfig.build.json that extends
+                    tsconfig.json…</span
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="label"><b>Proposed</b> · night</div>
+            <div class="tab">
+              <div class="new-open">
+                <div class="new-head">
+                  <b>Test files in @dib/api are no longer type-checked</b>
+                  <span>Could fix · packages/api/tsconfig.json:8 · tests</span>
+                </div>
+                <div class="new-code">
+                  <span class="n">8</span>"exclude": ["node_modules", "dist", "src/**/*.test.ts"]
+                </div>
+                <p class="read">
+                  The build script is plain <code>tsc</code>, which used to type-check the
+                  <code>*.test.ts</code> files. Excluding them from the only tsconfig means nothing
+                  type-checks them now: vitest strips types without checking, and the root has no
+                  typecheck script.
+                </p>
+                <div class="block">
+                  <span class="l">Kept by the verifier</span>
+                  <p class="read">
+                    <code>packages/api/tsconfig.json</code> excludes <code>src/**/*.test.ts</code>.
+                    The build is plain <code>tsc</code>, there is no other tsconfig in
+                    <code>api</code> or <code>posthog</code>.
+                  </p>
+                </div>
+                <div class="block new-fix">
+                  <span class="l">Fix sends</span>
+                  <p class="read">
+                    Put the test exclusion in a new tsconfig.build.json that extends tsconfig.json…
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pair day">
+          <div>
+            <div class="label"><b>Today</b> · day</div>
+            <div class="tab" data-theme="day">
+              <div class="old-open">
+                <div class="old-head">
+                  <span class="ui-chip pill">Could fix</span>
+                  <b>Test files in @dib/api are no longer type-checked</b>
+                  <span>packages/api/tsconfig.json:8 · tests</span>
+                </div>
+                <div class="old-code">
+                  8 &nbsp; "exclude": ["node_modules", "dist", "src/**/*.test.ts"]
+                </div>
+                <p class="old-why">
+                  The build script is plain `tsc`, which used to type-check the `*.test.ts` files.
+                  Excluding them from the only tsconfig means nothing type-checks them now.
+                </p>
+                <p class="old-kept">
+                  Kept by the verifier: `packages/api/tsconfig.json` excludes `src/**/*.test.ts`.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="label"><b>Proposed</b> · day</div>
+            <div class="tab" data-theme="day">
+              <div class="new-open">
+                <div class="new-head">
+                  <b>Test files in @dib/api are no longer type-checked</b>
+                  <span>Could fix · packages/api/tsconfig.json:8 · tests</span>
+                </div>
+                <div class="new-code">
+                  <span class="n">8</span>"exclude": ["node_modules", "dist", "src/**/*.test.ts"]
+                </div>
+                <p class="read">
+                  The build script is plain <code>tsc</code>, which used to type-check the
+                  <code>*.test.ts</code> files. Excluding them from the only tsconfig means nothing
+                  type-checks them now.
+                </p>
+                <div class="block">
+                  <span class="l">Kept by the verifier</span>
+                  <p class="read">
+                    <code>packages/api/tsconfig.json</code> excludes <code>src/**/*.test.ts</code>.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2 · Progress -->
+      <section class="step">
+        <h2><span class="n">2</span> While it reviews</h2>
+        <p>
+          Today a running review says "Reviewing · 0 of 1 · started just now" and nothing more until
+          it ends, which can take minutes. The reviewer already reports each file it reads and each
+          search it makes. Layer ignores those reports today.
+        </p>
+        <ul class="choices">
+          <li>
+            <b>Steps, with times.</b> Copying the branch, Reading the ticket, Reviewing each
+            repository, Across repositories (only with more than one), Checking findings. Done, now
+            or later, each with how long it took.
+          </li>
+          <li>
+            <b>What it is doing now.</b> Under the current step, its last five actions, newest on
+            top: Read a file, Searched for a word, Listed files. They are not kept after the review.
+          </li>
+          <li>
+            <b>Findings as they are checked.</b> While checking, each finding the reviewer raised is
+            listed with its tier. Each one changes to kept, disputed or dropped as its verifier
+            answers.
+          </li>
+          <li>
+            <b>Same on the Pull requests tab's line</b> and the PR's status: the step's name only
+            ("Reviewing customer-portal", "Checking 3 of 4"), never the actions.
+          </li>
+        </ul>
+
+        <div class="pair">
+          <div>
+            <div class="label"><b>Today</b> · night</div>
+            <div class="tab">
+              <div class="verdict">
+                <span class="ui-live-dot"></span>
+                <h3>Reviewing</h3>
+              </div>
+              <div class="meta">Reviewing · 0 of 1 · started just now</div>
+            </div>
+          </div>
+          <div>
+            <div class="label"><b>Proposed</b> · night, reviewing</div>
+            <div class="tab">
+              <div class="verdict">
+                <span class="ui-live-dot"></span>
+                <h3>Reviewing</h3>
+              </div>
+              <div class="meta">At <b>customer-portal 650c4e7</b> · started 2 min ago</div>
+              <ol class="steps">
+                <li class="s done">
+                  <span class="mark">✓</span><span class="what">Copying the branch</span
+                  ><span class="t">2 s</span>
+                </li>
+                <li class="s done">
+                  <span class="mark">✓</span><span class="what">Reading the ticket DT-22614</span
+                  ><span class="t">14 s</span>
+                </li>
+                <li class="s now">
+                  <span class="mark"><span class="ui-live-dot"></span></span>
+                  <span class="what">Reviewing customer-portal</span
+                  ><span class="t">1 min 40 s</span>
+                  <ul class="acts">
+                    <li>
+                      <span class="v">Read</span><code>packages/api/src/services/index.ts</code>
+                    </li>
+                    <li>
+                      <span class="v">Searched</span><code>"getTravelDocuments"</code>&nbsp;in
+                      <code>apps/</code>
+                    </li>
+                    <li><span class="v">Read</span><code>packages/api/tsconfig.json</code></li>
+                    <li><span class="v">Listed</span><code>packages/posthog/**/*.ts</code></li>
+                    <li><span class="v">Searched</span><code>"chunkHotelOfferKeys"</code></li>
+                  </ul>
+                </li>
+                <li class="s later">
+                  <span class="mark">○</span><span class="what">Checking findings</span
+                  ><span class="t"></span>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="pair">
+          <div>
+            <div class="label"><b>Proposed</b> · night, checking</div>
+            <div class="tab">
+              <div class="verdict">
+                <span class="ui-live-dot"></span>
+                <h3>Reviewing</h3>
+              </div>
+              <div class="meta">At <b>customer-portal 650c4e7</b> · started 4 min ago</div>
+              <ol class="steps">
+                <li class="s done">
+                  <span class="mark">✓</span><span class="what">Copying the branch</span
+                  ><span class="t">2 s</span>
+                </li>
+                <li class="s done">
+                  <span class="mark">✓</span><span class="what">Reading the ticket DT-22614</span
+                  ><span class="t">14 s</span>
+                </li>
+                <li class="s done">
+                  <span class="mark">✓</span
+                  ><span class="what">Reviewing customer-portal · 4 findings</span
+                  ><span class="t">3 min 2 s</span>
+                </li>
+                <li class="s now">
+                  <span class="mark"><span class="ui-live-dot"></span></span>
+                  <span class="what">Checking findings · 2 of 4</span><span class="t">41 s</span>
+                  <div class="cands">
+                    <div class="cand">
+                      <span class="tier">Must fix</span
+                      ><span>The federation module still imports TravelDocumentDTO</span
+                      ><span class="ans off">dropped</span>
+                    </div>
+                    <div class="cand">
+                      <span class="tier">Could fix</span
+                      ><span>Test files in @dib/api are no longer type-checked</span
+                      ><span class="ans kept">kept</span>
+                    </div>
+                    <div class="cand">
+                      <span class="tier">Should fix</span
+                      ><span>The airlines cache is never cleared after getAll goes</span
+                      ><span class="ans">checking…</span>
+                    </div>
+                    <div class="cand">
+                      <span class="tier">Could fix</span
+                      ><span>HOTEL_OFFERS_ID_BATCH_SIZE is still documented</span
+                      ><span class="ans">checking…</span>
+                    </div>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+          <div class="day">
+            <div class="label"><b>Proposed</b> · day, reviewing</div>
+            <div class="tab" data-theme="day">
+              <div class="verdict">
+                <span class="ui-live-dot"></span>
+                <h3>Reviewing</h3>
+              </div>
+              <div class="meta">At <b>customer-portal 650c4e7</b> · started 2 min ago</div>
+              <ol class="steps">
+                <li class="s done">
+                  <span class="mark">✓</span><span class="what">Copying the branch</span
+                  ><span class="t">2 s</span>
+                </li>
+                <li class="s done">
+                  <span class="mark">✓</span><span class="what">Reading the ticket DT-22614</span
+                  ><span class="t">14 s</span>
+                </li>
+                <li class="s now">
+                  <span class="mark"><span class="ui-live-dot"></span></span>
+                  <span class="what">Reviewing customer-portal</span
+                  ><span class="t">1 min 40 s</span>
+                  <ul class="acts">
+                    <li>
+                      <span class="v">Read</span><code>packages/api/src/services/index.ts</code>
+                    </li>
+                    <li>
+                      <span class="v">Searched</span><code>"getTravelDocuments"</code>&nbsp;in
+                      <code>apps/</code>
+                    </li>
+                    <li><span class="v">Read</span><code>packages/api/tsconfig.json</code></li>
+                  </ul>
+                </li>
+                <li class="s later">
+                  <span class="mark">○</span><span class="what">Checking findings</span
+                  ><span class="t"></span>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

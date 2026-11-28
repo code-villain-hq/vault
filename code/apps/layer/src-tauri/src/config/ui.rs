@@ -22,8 +22,8 @@ pub struct UiPrefs {
     #[serde(default = "crate::theme::night", deserialize_with = "crate::theme::saved_name")]
     pub theme: String,
     pub terminal_font_size: u16,
-    /// The text of an agent's conversation over ACP (ACP-15), which is the
-    /// app's own page and not a terminal, so neither of the others.
+    /// Reading text: an agent's conversation over ACP (ACP-15), which is the
+    /// app's own page and not a terminal, and a review's sentences (REVW-19).
     pub conversation_font_size: u16,
     /// Put back the panes that were open when the app last closed, resuming
     /// each agent's conversation where its CLI can.
@@ -83,7 +83,7 @@ impl Default for UiPrefs {
             scale: 1.0,
             theme: crate::theme::night(),
             terminal_font_size: 13,
-            conversation_font_size: 14,
+            conversation_font_size: 15,
             restore_panes: true,
             pane_limit: crate::pty::PANE_LIMIT,
             trust_agent_dirs: true,

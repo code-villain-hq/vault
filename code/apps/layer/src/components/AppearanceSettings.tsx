@@ -56,8 +56,8 @@ export function AppearanceSettings() {
         error={failedUnder("terminal-text")}
       />
       <TextSize
-        label="Conversation text"
-        hint="Agents running as a conversation. Open ones change at once."
+        label="Reading text"
+        hint="Agents running as a conversation, and what a review says on the Review tab. Open ones change at once."
         value={ui.conversation_font_size}
         onChange={(v) => slideUi({ conversation_font_size: v }, "conversation-text")}
         error={failedUnder("conversation-text")}

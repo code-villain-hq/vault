@@ -78,7 +78,7 @@ const ui: UiPrefs = {
   scale: 1,
   theme: "night",
   terminal_font_size: 13,
-  conversation_font_size: 14,
+  conversation_font_size: 15,
   restore_panes: true,
   pane_limit: 32,
   trust_agent_dirs: true,

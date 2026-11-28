@@ -33,9 +33,14 @@
   color: var(--fg);
   font-weight: 600;
 }
+/* What a review says in sentences (REVW-19): full ink, at Reading text. */
+.rv-read {
+  color: var(--fg);
+  font-size: var(--read-text);
+  line-height: 1.6;
+  max-width: 72ch;
+}
 .rv-summary {
-  color: var(--muted);
-  max-width: 88ch;
   white-space: pre-line;
 }
 .rv-pill {
@@ -99,6 +104,27 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Opened, a finding shows its whole title, its place on the line under it. */
+.rv-opened .rv-find {
+  align-items: start;
+  padding-top: 8px;
+}
+.rv-opened .rv-what {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  column-gap: 6px;
+  align-items: baseline;
+}
+.rv-opened .rv-what b {
+  white-space: normal;
+  font-size: var(--read-text);
+}
+.rv-opened .rv-what span {
+  grid-column: 2;
+  margin-left: 0;
+  white-space: normal;
+  color: var(--muted);
+}
 .rv-acts {
   display: flex;
   gap: 6px;
@@ -112,12 +138,14 @@
   gap: 10px;
   margin: 2px 0 4px;
 }
+/* On the panel with a red edge: a red-tinted ground was hard to read at night. */
 .rv-code {
   font-family: var(--font-mono);
   font-size: var(--type-ui-code-size);
   line-height: 1.7;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--danger) var(--highlight-tint), var(--panel));
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--danger);
+  background: var(--panel);
   padding: 6px 12px;
   margin-left: 104px;
   white-space: pre-wrap;
@@ -130,26 +158,18 @@
 }
 .rv-why {
   margin-left: 104px;
-  color: var(--muted);
-  max-width: 88ch;
-}
-.rv-why b {
-  color: var(--fg);
-  font-weight: 600;
+  display: grid;
+  gap: 4px;
 }
 .rv-fix {
-  margin-left: 104px;
-  display: flex;
-  gap: 10px;
-  align-items: baseline;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--fg) var(--chip-tint), transparent);
 }
 .rv-lbl {
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--type-ui-small-size);
-  white-space: nowrap;
+  font-weight: 600;
 }
 .rv-folds {
   display: grid;

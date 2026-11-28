@@ -17,14 +17,15 @@ export function place(f: Finding): string {
   return [at, about].filter(Boolean).join(" · ");
 }
 
-function checkLine(f: Finding): string | null {
+/** What the verifier said, as a label and the note under it (REVW-19). */
+function checkLine(f: Finding): { label: string; note: string } | null {
   switch (f.check) {
     case "confirmed":
-      return `Kept by the verifier${f.check_note ? `: ${f.check_note}` : "."}`;
+      return { label: "Kept by the verifier", note: f.check_note };
     case "disputed":
-      return `Disputed by the verifier, so it doesn't block${f.check_note ? `: ${f.check_note}` : "."}`;
+      return { label: "Disputed by the verifier, so it doesn't block", note: f.check_note };
     case "unverified":
-      return "Not verified: the verifier did not answer. It doesn't block.";
+      return { label: "Not verified", note: "The verifier did not answer. It doesn't block." };
     default:
       return null;
   }
@@ -95,16 +96,17 @@ export function ReviewFinding({
           ))}
         </pre>
       )}
-      {f.detail && <p className="rv-why">{f.detail}</p>}
+      {f.detail && <p className="rv-why rv-read">{f.detail}</p>}
       {kept && (
-        <p className="rv-why">
-          <b>{kept}</b>
-        </p>
+        <div className="rv-why">
+          <span className="rv-lbl">{kept.label}</span>
+          {kept.note && <p className="rv-read">{kept.note}</p>}
+        </div>
       )}
       {f.fix_prompt && (
-        <div className="rv-fix">
+        <div className="rv-why rv-fix">
           <span className="rv-lbl">Fix sends</span>
-          <span>{f.fix_prompt}</span>
+          <p className="rv-read">{f.fix_prompt}</p>
         </div>
       )}
     </div>

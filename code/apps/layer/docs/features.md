@@ -1717,7 +1717,7 @@ Known gaps:
 | Appearance: Theme | Nightshade Night | Nightshade Night or Day, another theme, or Match the Mac (SET-5) |
 | Appearance: Interface scale | 100% | 80–160% |
 | Appearance: Terminal text | 13px | 9–24px |
-| Appearance: Conversation text | 14px | 9–24px, an agent over ACP (ACP-15) |
+| Appearance: Reading text | 15px | 9–24px, an agent over ACP (ACP-15) and the Review tab's long text (REVW-19) |
 | Notifications: New reviews and tickets | on | banners while the window is away (NOTE-*); the message center keeps them either way (MSG-2) |
 | Notifications: Agents waiting on you | on | banners and the dock count; the message center keeps them either way (MSG-2) |
 | Notifications: Slack | — | once the bot is connected: the channel, four switches (BOT-15, NOTE-5) |
@@ -3163,7 +3163,7 @@ count and banner treats it like any other.
   usage-limit notice (STATE-6), read from the error's message; it clears
   when the agent next works.
 - **ACP-15** A conversation's text MUST have a size of its own (Settings
-  → Conversation text, 9–24px), as a terminal's has, apart from the
+  → Reading text, 9–24px), as a terminal's has, apart from the
   interface scale: the conversation and the message box follow it, every
   part in proportion, and open panes change at once. The bar under the
   message box (mode, model, usage) is the app's chrome and does not.
@@ -4884,6 +4884,13 @@ code only inside a finding.
   `latest.json` (the record the tab reads), `report.md` (the same for a
   person) and `BRIEF.md` (what the reviewer was given). Never in a
   worktree (DISK-1); deleting the task removes it (DISK-2).
+- **REVW-19** What a review says in sentences MUST be easy to read, at
+  night too: the summary, why a finding matters, the verifier's note and
+  what Fix sends are in full ink at Settings → Reading text (ACP-15), at
+  most 72 characters wide. Labels ("Kept by the verifier", "Fix sends"),
+  places and buttons stay at the interface size, and the labels stand
+  above their text rather than making it bold. An opened finding shows its
+  whole title, with its place on the line under it.
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
 (stages, verifiers), `commands/review_pr.rs` (description section, commit

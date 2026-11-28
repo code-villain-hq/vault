@@ -706,7 +706,7 @@ mod tests {
         assert!(!cfg.ui.restore_panes);
         assert_eq!(cfg.ui.terminal_font_size, UiPrefs::default().terminal_font_size);
         // Saved before conversations had a text size of their own (ACP-15).
-        assert_eq!(cfg.ui.conversation_font_size, 14);
+        assert_eq!(cfg.ui.conversation_font_size, UiPrefs::default().conversation_font_size);
         // Saved before there was a choice of theme: the studio's (SET-5).
         assert_eq!(cfg.ui.theme, "night");
     }
