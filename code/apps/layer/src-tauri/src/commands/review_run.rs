@@ -467,6 +467,7 @@ pub(crate) fn start(app: &AppHandle, task_id: &str, trigger: Trigger) -> Result<
         }
     };
     review::changed(app, task_id);
+    super::review_pr::publish_later(app, task_id);
     let (app, id) = (app.clone(), task_id.to_string());
     std::thread::spawn(move || {
         let mut record = finish(&app, &id, &inputs, &dir, &task);

@@ -1,7 +1,245 @@
-//! Layer's review in the pull request (REVW-15, REVW-16): filled in by the
-//! next piece of work. Until then a finished review stays on the tab.
+//! Layer's review in the pull request (REVW-15, REVW-16). The tab is where
+//! the user acts on a review; this is where a reviewer on GitHub sees it:
+//! a section of each open PR's description and a status on its head. Only
+//! GitHub's: a Bitbucket repository keeps its review on the tab.
 
-use tauri::AppHandle;
+use std::path::{Path, PathBuf};
 
-/// After a review finishes: carry it into the task's open pull requests.
-pub(crate) fn publish_later(_app: &AppHandle, _task_id: &str) {}
+use tauri::{AppHandle, Manager};
+
+use crate::error::Result;
+use crate::git;
+use crate::integrations::github::StatusState;
+
+use super::github_sources::checkout_client;
+use super::review::{self, short};
+use super::review_record::{Check, ReviewFinding, ReviewRecord, Tier};
+use super::AppState;
+
+/// After a review starts or finishes, or Open PRs opens or reuses a PR:
+/// carry the review into the task's open pull requests, off to the side.
+/// A failure is written to the log; the tab still has the review.
+pub(crate) fn publish_later(app: &AppHandle, task_id: &str) {
+    let (app, id) = (app.clone(), task_id.to_string());
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = publish(&app, &id).await {
+            eprintln!("villain-layer: the review of {id} could not reach its pull requests: {e}");
+        }
+    });
+}
+
+/// One repository of the task, as the review knows it.
+struct Part {
+    path: PathBuf,
+    repo: String,
+    /// The commit its review covered, if the last review covered it.
+    reviewed: Option<String>,
+}
+
+async fn publish(app: &AppHandle, task_id: &str) -> Result<()> {
+    let state = app.state::<AppState>();
+    let task = state.config.task(task_id)?;
+    let (record, running, parts) = {
+        let task = task.clone();
+        super::blocking(app.clone(), move |state| {
+            let record = review::load(&review::reviews_dir(state, &task));
+            let parts = state
+                .config
+                .checkouts_of(&task.id)
+                .into_iter()
+                .map(|c| Part {
+                    path: PathBuf::from(&c.path),
+                    repo: state.config.project(&c.project_id).map(|p| p.name).unwrap_or_default(),
+                    reviewed: record
+                        .as_ref()
+                        .and_then(|r| r.repos.iter().find(|x| x.checkout_id == c.id))
+                        .map(|x| x.to.clone()),
+                })
+                .collect::<Vec<_>>();
+            Ok((record, review::progress_of(&task.id).is_some(), parts))
+        })
+        .await?
+    };
+    for part in parts {
+        // A repository the review never covered gets nothing; neither does
+        // one whose origin is not on GitHub.
+        let Some(reviewed) = part.reviewed.clone().or_else(|| running.then(String::new)) else { continue };
+        let Ok((origin, client)) = checkout_client(&state, &part.path.to_string_lossy()).await else { continue };
+        let (owner, name) = origin.slug();
+        let prs = client.pulls_for_branch(owner, name, &task.branch).await?;
+        let Some(pr) = prs.into_iter().find(|p| p.state == "open") else { continue };
+        let since = if reviewed.is_empty() || pr.head_sha == reviewed {
+            0
+        } else {
+            let (dir, from, to) = (part.path.clone(), reviewed.clone(), pr.head_sha.clone());
+            super::off_runtime(move || git::commits_between(Path::new(&dir), &from, &to)).await?
+        };
+        if let Some(record) = record.as_ref().filter(|_| !reviewed.is_empty()) {
+            client.put_review_section(owner, name, pr.number, &section(record, &part.repo, &reviewed)).await?;
+        }
+        let (status, words) = status(record.as_ref(), &part.repo, &reviewed, &pr.head_sha, since, running);
+        client.set_review_status(owner, name, &pr.head_sha, status, &words).await?;
+    }
+    Ok(())
+}
+
+/// Whether a finding belongs on `repo`'s pull request: one in it, or one
+/// across the task's repositories.
+fn on(f: &ReviewFinding, repo: &str) -> bool {
+    f.repo.as_deref().is_none_or(|r| r == repo)
+}
+
+/// What the description says (REVW-15): the verdict at the reviewed commit,
+/// then each open must-fix and should-fix with its place.
+fn section(record: &ReviewRecord, repo: &str, reviewed: &str) -> String {
+    let shown: Vec<&ReviewFinding> = record
+        .findings
+        .iter()
+        .filter(|f| on(f, repo) && f.open() && f.tier != Tier::CouldFix && f.check != Check::Rejected)
+        .collect();
+    let must = shown.iter().filter(|f| f.blocks()).count();
+    let look = shown.len() - must;
+    let verdict = match (must, look) {
+        (0, 0) => "clean".to_string(),
+        (0, n) => format!("nothing must be fixed, {n} worth a look"),
+        (m, 0) => format!("{m} must fix"),
+        (m, n) => format!("{m} must fix, {n} worth a look"),
+    };
+    let mut out = format!("**Layer's review** at `{}`: {verdict}.", short(reviewed));
+    if record.error.is_some() {
+        out.push_str(" Part of it failed; the review in Layer says which.");
+    }
+    for f in shown {
+        let tier = if f.blocks() {
+            "Must fix"
+        } else if f.tier == Tier::MustFix {
+            "Must fix, disputed"
+        } else {
+            "Worth a look"
+        };
+        let place = f.place();
+        let at = if place.is_empty() { String::new() } else { format!(" (`{place}`)") };
+        out.push_str(&format!("\n- {tier}: {}{at}", f.title.replace('\n', " ")));
+    }
+    out
+}
+
+/// The head commit's status (REVW-16).
+fn status(
+    record: Option<&ReviewRecord>,
+    repo: &str,
+    reviewed: &str,
+    head: &str,
+    since: u32,
+    running: bool,
+) -> (StatusState, String) {
+    if running {
+        return (StatusState::Pending, "Reviewing…".into());
+    }
+    let Some(record) = record else { return (StatusState::Pending, "Not reviewed yet".into()) };
+    if head != reviewed {
+        let commits = match since {
+            0 => String::new(),
+            1 => "1 commit ".into(),
+            n => format!("{n} commits "),
+        };
+        return (StatusState::Pending, format!("Out of date: {commits}since {}", short(reviewed)));
+    }
+    match record.findings.iter().filter(|f| on(f, repo) && f.blocks()).count() {
+        0 => (StatusState::Success, format!("Clean at {}", short(reviewed))),
+        n => (StatusState::Failure, format!("{n} must fix at {}", short(reviewed))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const AT: &str = "4a1c9e0b7d2f";
+
+    fn finding(id: &str, repo: Option<&str>, tier: Tier, check: Check) -> ReviewFinding {
+        ReviewFinding {
+            id: id.into(),
+            repo: repo.map(Into::into),
+            tier,
+            check,
+            title: format!("Finding {id}"),
+            file: "src/auth/session.ts".into(),
+            line: Some(88),
+            ..Default::default()
+        }
+    }
+
+    fn record(findings: Vec<ReviewFinding>) -> ReviewRecord {
+        ReviewRecord { findings, ..Default::default() }
+    }
+
+    #[test]
+    fn the_description_lists_what_must_be_fixed_in_this_repository_and_across_them() {
+        let r = record(vec![
+            finding("R1", Some("api"), Tier::MustFix, Check::Confirmed),
+            finding("R2", Some("web"), Tier::MustFix, Check::Confirmed),
+            finding("R3", None, Tier::ShouldFix, Check::Confirmed),
+            finding("R4", Some("api"), Tier::CouldFix, Check::Confirmed),
+        ]);
+
+        let text = section(&r, "api", AT);
+
+        assert_eq!(
+            text,
+            "**Layer's review** at `4a1c9e0`: 1 must fix, 1 worth a look.\n\
+             - Must fix: Finding R1 (`src/auth/session.ts:88`)\n\
+             - Worth a look: Finding R3 (`src/auth/session.ts:88`)"
+        );
+    }
+
+    #[test]
+    fn dismissed_and_earlier_findings_stay_out_of_the_description() {
+        let mut gone = finding("R1", Some("api"), Tier::MustFix, Check::Confirmed);
+        gone.dismissed = true;
+        let mut before = finding("R2", Some("api"), Tier::ShouldFix, Check::Confirmed);
+        before.pre_existing = true;
+
+        assert_eq!(section(&record(vec![gone, before]), "api", AT), "**Layer's review** at `4a1c9e0`: clean.");
+    }
+
+    #[test]
+    fn a_disputed_must_fix_is_shown_but_does_not_fail_the_status() {
+        let r = record(vec![finding("R1", Some("api"), Tier::MustFix, Check::Disputed)]);
+
+        assert!(section(&r, "api", AT).contains("- Must fix, disputed: Finding R1"));
+        assert_eq!(status(Some(&r), "api", AT, AT, 0, false), (StatusState::Success, "Clean at 4a1c9e0".into()));
+    }
+
+    #[test]
+    fn the_status_fails_on_a_confirmed_must_fix_at_the_reviewed_commit() {
+        let r = record(vec![
+            finding("R1", Some("api"), Tier::MustFix, Check::Confirmed),
+            finding("R2", None, Tier::MustFix, Check::Confirmed),
+            finding("R3", Some("web"), Tier::MustFix, Check::Confirmed),
+        ]);
+
+        assert_eq!(status(Some(&r), "api", AT, AT, 0, false), (StatusState::Failure, "2 must fix at 4a1c9e0".into()));
+    }
+
+    #[test]
+    fn a_head_past_the_reviewed_commit_is_out_of_date_not_clean() {
+        let r = record(vec![]);
+
+        assert_eq!(
+            status(Some(&r), "api", AT, "b7d22f81aa", 3, false),
+            (StatusState::Pending, "Out of date: 3 commits since 4a1c9e0".into())
+        );
+        assert_eq!(
+            status(Some(&r), "api", AT, "b7d22f81aa", 0, false),
+            (StatusState::Pending, "Out of date: since 4a1c9e0".into())
+        );
+    }
+
+    #[test]
+    fn a_running_review_is_pending_whatever_the_last_one_said() {
+        let r = record(vec![finding("R1", Some("api"), Tier::MustFix, Check::Confirmed)]);
+
+        assert_eq!(status(Some(&r), "api", AT, AT, 0, true), (StatusState::Pending, "Reviewing…".into()));
+    }
+}

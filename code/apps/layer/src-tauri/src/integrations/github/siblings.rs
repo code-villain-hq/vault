@@ -48,10 +48,16 @@ pub fn with_siblings(body: &str, others: &[&Sibling], ticket: Option<&str>) -> S
     };
     let list: Vec<String> = others.iter().map(|o| format!("- {}: {}", o.repo, o.url)).collect();
     let section = format!("{START}\n---\n{lead}\n{}\n{END}", list.join("\n"));
+    with_section(body, START, END, &section)
+}
 
-    let own = match body.find(START) {
+/// `body` with the part between `start` and `end` replaced by `section`
+/// (which carries both markers), or `section` added at the end when it has
+/// none. What the author wrote around it is left as written.
+pub(super) fn with_section(body: &str, start: &str, end: &str, section: &str) -> String {
+    let own = match body.find(start) {
         Some(at) => {
-            let after = body[at..].find(END).map(|e| at + e + END.len()).unwrap_or(body.len());
+            let after = body[at..].find(end).map(|e| at + e + end.len()).unwrap_or(body.len());
             let (before, rest) = (body[..at].trim_end(), body[after..].trim_start());
             [before, rest].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join("\n\n")
         }
@@ -59,7 +65,7 @@ pub fn with_siblings(body: &str, others: &[&Sibling], ticket: Option<&str>) -> S
     };
     let own = own.trim_end();
     if own.is_empty() {
-        section
+        section.to_string()
     } else {
         format!("{own}\n\n{section}")
     }
