@@ -221,6 +221,7 @@
   color: var(--faint);
   font-size: var(--type-ui-small-size);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .rv-reads {
   grid-column: 2/4;
