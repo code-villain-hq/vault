@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Layer: review before push</title>
+<link rel="stylesheet" href="../../../../studio/design/tokens/color.css">
+<link rel="stylesheet" href="../../../../studio/design/tokens/type.css">
+<link rel="stylesheet" href="../../../../studio/design/tokens/shape.css">
+<link rel="stylesheet" href="../../../../studio/design/components.css">
+<style>
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("../src/design/fonts/atkinson-hyperlegible-next.ttf"); font-weight: 200 800; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; src: url("../src/design/fonts/atkinson-hyperlegible-mono.ttf"); font-weight: 200 800; }
+@font-face { font-family: "Grenze Gotisch"; src: url("../src/design/fonts/grenze-gotisch.ttf"); font-weight: 100 900; }
+</style>
+<style>
+@layer base {
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--surface); color: var(--fg); font-family: var(--font-reading); font-size: var(--type-ui-size); line-height: var(--type-ui-leading); padding: 40px; }
+  ol, ul { list-style: none; }
+  code { font-family: var(--font-mono); font-size: var(--type-ui-code-size); }
+}
+.page { width: 1180px; margin: 0 auto; display: grid; gap: 64px; }
+.page > header h1 { font-family: var(--font-display); font-size: 40px; font-weight: 700; line-height: 1.1; }
+.page > header p { color: var(--muted); font-size: var(--type-body-size); line-height: var(--type-body-leading); margin-top: 6px; max-width: 80ch; }
+.step { display: grid; gap: 14px; }
+.step h2 { font-size: var(--type-title-size); font-weight: 700; display: flex; gap: 10px; align-items: baseline; }
+.step h2 .n { color: var(--faint); font-weight: 400; }
+.step > p { color: var(--muted); max-width: 88ch; }
+.choices { color: var(--muted); max-width: 96ch; display: grid; gap: 2px; }
+.choices b { color: var(--fg); font-weight: 600; }
+.choices li { padding-left: 14px; position: relative; }
+.choices li::before { content: "·"; position: absolute; left: 2px; color: var(--faint); }
+.mode { display: grid; gap: 8px; }
+.mode-label { color: var(--faint); font-size: var(--type-ui-small-size); }
+
+/* Layer's window: a full-width top bar with the views as tabs, Work's task list on the left. */
+.win { display: grid; grid-template-columns: 232px 1fr; grid-template-rows: 48px auto; background: var(--bg); color: var(--fg); border-radius: 12px; overflow: hidden; }
+.bar { grid-column: 1 / 3; display: flex; align-items: center; padding: 0 12px 0 16px; }
+.lights { display: flex; gap: 8px; width: 216px; }
+.lights span { width: 12px; height: 12px; border-radius: 50%; background: color-mix(in srgb, var(--fg) 16%, transparent); }
+.bar .ui-tabs { height: 48px; }
+.bar .ui-tab { min-height: 48px; }
+.bar .tools { margin-left: auto; display: flex; gap: 4px; }
+.bar .tools span { width: 28px; height: 28px; border-radius: var(--radius-md); display: grid; place-items: center; color: var(--muted); }
+.tasks { padding: 4px 8px 12px; display: flex; flex-direction: column; gap: 1px; }
+.tasks .group { color: var(--faint); font-size: var(--type-ui-small-size); padding: 12px 8px 4px; }
+.tasks .ui-row { display: grid; gap: 1px; padding: 6px 8px; }
+.tasks .ui-row b { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tasks .ui-row.is-selected b { font-weight: 700; }
+.tasks .ui-row span { color: var(--faint); font-size: var(--type-ui-small-size); display: flex; gap: 6px; align-items: center; }
+.content { background: var(--panel); border-radius: var(--radius-lg); margin: 0 8px 8px 0; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+.thead { padding: 16px 24px 0; display: grid; gap: 8px; }
+.thead .title { display: flex; align-items: baseline; gap: 10px; }
+.thead .title b { font-size: var(--type-title-size); font-weight: 700; }
+.thead .title .key { color: var(--muted); font-size: var(--type-ui-small-size); }
+.thead .chips { display: flex; gap: 6px; align-items: center; }
+.thead .chips .ui-chip, .thead .chips .ui-status { padding: 4px 9px; }
+.thead .chips .grow { margin-left: auto; }
+.task-tabs { padding: 0 24px; margin-top: 6px; }
+.tc { padding: 20px 24px 20px; display: grid; gap: 18px; align-content: start; overflow: hidden; min-height: 0; }
+
+/* The Review tab. */
+.verdict { display: flex; align-items: center; gap: 12px; }
+.verdict h3 { font-size: var(--type-title-size); font-weight: 700; }
+.verdict .grow { margin-left: auto; display: flex; gap: 8px; }
+.meta { color: var(--muted); font-size: var(--type-ui-small-size); margin-top: -12px; }
+.meta b { color: var(--fg); font-weight: 600; }
+.pill { padding: 3px 8px; display: inline-block; white-space: nowrap; }
+.sec { display: grid; gap: 2px; }
+.sec .label { color: var(--faint); font-size: var(--type-ui-small-size); padding: 0 8px 4px; display: flex; gap: 6px; align-items: center; }
+.find { display: grid; grid-template-columns: 76px 1fr auto; gap: 12px; align-items: center; min-height: 40px; padding: 0 8px; }
+.find .what b { font-weight: 600; }
+.find .what span { color: var(--faint); font-size: var(--type-ui-small-size); margin-left: 8px; }
+.find .acts { display: flex; gap: 6px; align-items: center; }
+.opened { background: var(--surface); border-radius: var(--radius-lg); padding: 10px 14px 14px; display: grid; gap: 10px; margin: 2px 0 4px; }
+.opened .find { padding: 0; }
+.code { font-family: var(--font-mono); font-size: var(--type-ui-code-size); line-height: 1.7; border-radius: var(--radius-md); background: var(--panel); padding: 6px 0; margin-left: 88px; }
+.code div { padding: 0 12px; white-space: pre; }
+.code .n { color: var(--faint); display: inline-block; width: 32px; }
+.code .hit { background: color-mix(in srgb, var(--danger) var(--highlight-tint), transparent); }
+.why { margin-left: 88px; display: grid; gap: 6px; color: var(--muted); }
+.why b { color: var(--fg); font-weight: 600; }
+.fix { margin-left: 88px; display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--fg) var(--chip-tint), transparent); }
+.fix .lbl { color: var(--faint); font-size: var(--type-ui-small-size); white-space: nowrap; }
+.fix .grow { margin-left: auto; }
+.folds { display: flex; gap: 22px; padding: 0 8px; flex-wrap: wrap; }
+.folds .ui-disclosure b { color: var(--muted); font-weight: 600; }
+.stages { display: grid; gap: 2px; }
+.stage { display: grid; grid-template-columns: 18px 160px 1fr; gap: 10px; align-items: center; height: 34px; padding: 0 8px; }
+.stage .st { color: var(--faint); font-size: var(--type-ui-small-size); }
+.stage.now b { font-weight: 700; }
+.mark { width: 14px; height: 14px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; }
+.mark.ok { background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--status-ok-ink); }
+.mark.no { background: color-mix(in srgb, var(--danger) 22%, transparent); color: var(--status-danger-ink); }
+.mark.wait { border: 1.5px solid color-mix(in srgb, var(--fg) 25%, transparent); }
+.reqs { display: grid; gap: 1px; }
+.req { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; height: 32px; padding: 0 8px; }
+.req span { color: var(--faint); font-size: var(--type-ui-small-size); font-family: var(--font-mono); }
+.checks { display: flex; gap: 6px; padding: 0 8px; flex-wrap: wrap; }
+.checks .ui-status { padding: 4px 9px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.since { display: flex; gap: 6px; }
+.since .ui-chip, .since .ui-status { padding: 4px 9px; }
+
+/* The desk: dialogs side by side, before and after. */
+.desk { position: relative; height: 470px; border-radius: 12px; overflow: hidden; background: var(--bg); color: var(--fg); }
+.ghost { position: absolute; inset: 28px 40px -20px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 4%, var(--bg)); }
+.slots { position: absolute; inset: 40px 0 auto; display: flex; justify-content: center; gap: 28px; }
+.slot { display: grid; gap: 8px; width: 500px; align-content: start; }
+.slot .mode-label { padding-left: 4px; }
+.dlg { padding: 18px 20px; display: grid; gap: 14px; }
+.dlg h4 { font-size: var(--type-label-size); font-weight: 700; }
+.repo { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: center; height: 30px; }
+.tick { width: 16px; height: 16px; border-radius: 4px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+.repo span { color: var(--faint); font-size: var(--type-ui-small-size); }
+.note { border-radius: var(--radius-md); padding: 10px 12px; display: grid; gap: 4px; }
+.note b { font-weight: 700; }
+.note p { color: var(--fg); opacity: 0.85; }
+.dfoot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+.dfoot .left { margin-right: auto; color: var(--muted); font-size: var(--type-ui-small-size); display: flex; gap: 8px; align-items: center; }
+.switch { width: 26px; height: 16px; border-radius: 8px; background: var(--primary); position: relative; }
+.switch::after { content: ""; position: absolute; right: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--on-primary); }
+
+/* The pull request, drawn in our colours: source and how it renders. */
+.prpage { display: grid; grid-template-columns: 430px 1fr; gap: 0; border-radius: 12px; overflow: hidden; background: var(--bg); color: var(--fg); }
+.src { padding: 20px 22px; font-family: var(--font-mono); font-size: 12px; line-height: 1.65; color: var(--muted); white-space: pre-wrap; overflow: hidden; }
+.src .mk { color: var(--faint); }
+.src .own { color: var(--fg); }
+.rendered { background: var(--panel); margin: 8px 8px 8px 0; border-radius: var(--radius-lg); padding: 22px 28px; display: grid; gap: 12px; align-content: start; overflow: hidden; }
+.rendered h5 { font-size: var(--type-label-size); font-weight: 700; }
+.rendered .lines { display: grid; gap: 8px; }
+.rendered .lines i { display: block; height: 9px; border-radius: 5px; background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.rule { height: 1px; background: var(--line); margin: 4px 0; }
+.rv { display: grid; gap: 10px; }
+.rv .head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.rv .head .ui-status, .rv .head .ui-chip { padding: 4px 9px; }
+.rv ul { display: grid; gap: 3px; color: var(--muted); }
+.rv ul li b { color: var(--fg); font-weight: 600; }
+.rv details summary { cursor: default; font-weight: 600; list-style: none; display: flex; gap: 6px; align-items: center; }
+.rv details summary .c { color: var(--faint); font-weight: 400; }
+.rv table { border-collapse: collapse; margin-top: 6px; width: 100%; font-size: var(--type-ui-small-size); }
+.rv td { border-top: 1px solid var(--line); padding: 5px 8px 5px 0; vertical-align: top; }
+.rv td:last-child { color: var(--faint); font-family: var(--font-mono); }
+.shots { display: flex; gap: 10px; }
+.shots div { width: 150px; height: 86px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--fg) 6%, transparent); display: grid; place-items: end start; padding: 6px 8px; color: var(--faint); font-size: 11px; }
+.statusbox { display: grid; gap: 2px; border-radius: var(--radius-md); background: var(--surface); padding: 6px; }
+.statusrow { display: grid; grid-template-columns: 14px 150px 1fr; gap: 10px; align-items: center; height: 28px; padding: 0 6px; font-size: var(--type-ui-small-size); }
+.statusrow span { color: var(--faint); }
+
+/* Pull requests tab. */
+.prrow { background: var(--surface); border-radius: var(--radius-lg); padding: 12px 14px; display: grid; gap: 10px; }
+.prrow .top { display: flex; align-items: center; gap: 10px; }
+.prrow .top b { font-weight: 700; }
+.prrow .top .num { color: var(--faint); }
+.prrow .top .grow { margin-left: auto; display: flex; gap: 6px; }
+.prrow .line { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.prrow .line .ui-status, .prrow .line .ui-chip { padding: 3px 8px; }
+.prrow .line .grow { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <h1>Review before push</h1>
+    <p>One task, DT-482 "Partial refunds", in two repos (api, web). The builder agent says it's done. A reviewer agent checks the work in Layer before anything is pushed, the builder fixes what it finds, and the review goes with the pull request as its description and a status. The reviewer is Lennard's draft v10, unchanged: the ticket stage, a stage per repo, the cross-repo stage, a verifier per finding, a fix instruction per finding. Only when it runs and where it shows are new.</p>
+  </header>
+
+  <!-- 1 -->
+  <section class="step">
+    <h2><span class="n">1</span>The builder says it's done. The review starts.</h2>
+    <p>The builder agent calls <code>request_review</code>, or you press Review. Layer notes each repo's commit and starts the reviewer in a scratch copy, so the builder's worktree is never touched. A new tab, Review, sits between Diff and Pull requests: what you look at, then what you check, then what you ship.</p>
+    <div class="shot" data-tab="review" data-review="live">
+      <div class="verdict">
+        <span class="ui-live-dot"></span><h3>Reviewing</h3>
+        <div class="grow"><button class="ui-button">Watch in Agents</button><button class="ui-button">Stop</button></div>
+      </div>
+      <p class="meta">At <b>api 3f2a91c</b> · <b>web 8be07d1</b> · Codex reviews, Claude Code built it · started 2 min ago</p>
+      <div class="stages">
+        <div class="stage"><span class="mark ok">✓</span><b>Ticket DT-482</b><span class="st">4 requirements read · 1 not met</span></div>
+        <div class="stage"><span class="mark ok">✓</span><b>web</b><span class="st">build, test, lint ran · nothing found</span></div>
+        <div class="stage now"><span class="ui-live-dot" style="margin-left:4px"></span><b>api</b><span class="st">verifying 3 findings, highest first</span></div>
+        <div class="stage"><span class="mark wait"></span><b>Across repos</b><span class="st">waits for api</span></div>
+      </div>
+    </div>
+    <ul class="choices">
+      <li><b>The reviewer runs as a pane in Agents</b>, like any agent, so you can watch it. It has no push, commit, web or GitHub token (Lennard's sandbox).</li>
+      <li><b>A different CLI reviews than built it</b> by default (Codex here, Claude Code built it). Settings → Code picks it per repo.</li>
+      <li>The task's row in the list shows a live dot while the review runs. Nothing else moves.</li>
+    </ul>
+  </section>
+
+  <!-- 2 -->
+  <section class="step">
+    <h2><span class="n">2</span>The review leads with what to do.</h2>
+    <p>The tab opens on the verdict and one action. Must-fix findings are listed. One is open here: its code, why it was kept (the verifier tried to disprove it and couldn't), and the one instruction that goes to the builder. Everything that doesn't block is folded. The diff only shows inside a finding, so the tab never turns into "the diff with notes on top" again (REV-10, DIFF-6).</p>
+    <div class="shot" data-tab="review" data-review="2">
+      <div class="verdict">
+        <h3>2 to fix before you push</h3>
+        <span class="ui-status ui-status-warn pill">Risk medium</span>
+        <div class="grow"><button class="ui-button ui-button-primary">Send both fixes to Claude</button></div>
+      </div>
+      <p class="meta">At <b>api 3f2a91c</b> · <b>web 8be07d1</b> · 4 min ago · risk: a migration, 212 lines, no test for the email</p>
+      <div class="sec">
+        <div class="opened">
+          <div class="find"><span class="ui-status ui-status-danger pill">Must fix</span><span class="what"><b>Partial refund rounds down a cent</b><span>api/src/refunds/partial.ts:88 · correctness</span></span><span class="acts"><button class="ui-button">Fix</button></span></div>
+          <div class="code"><div><span class="n">87</span>  const share = amount / order.total;</div><div class="hit"><span class="n">88</span>  return Math.floor(order.paid * share);</div><div><span class="n">89</span>}</div></div>
+          <div class="why"><span><b>Kept by the verifier:</b> <code>bun test refunds</code> with a 25.00 refund of 99.99 gives 24.99.</span></div>
+          <div class="fix"><span class="lbl">Fix sends</span><span>Round the refund share to the nearest cent with <code>roundHalfEven</code>, and add a test for 25.00 of 99.99.</span></div>
+        </div>
+        <div class="find ui-row"><span class="ui-status ui-status-danger pill">Must fix</span><span class="what"><b>Refund email shows the full amount</b><span>web/emails/refund.tsx:31 · requirement 3</span></span><span class="acts"><button class="ui-button">Fix</button></span></div>
+      </div>
+      <div class="folds">
+        <button class="ui-disclosure" aria-expanded="false"><i class="chev"></i><b>Worth a look</b>&nbsp;1</button>
+        <button class="ui-disclosure" aria-expanded="false"><i class="chev"></i><b>Disputed</b>&nbsp;1 · doesn't block</button>
+        <button class="ui-disclosure" aria-expanded="false"><i class="chev"></i><b>Ticket DT-482</b>&nbsp;3 of 4 met</button>
+        <button class="ui-disclosure" aria-expanded="false"><i class="chev"></i><b>Checks</b>&nbsp;build, 412 tests, lint passed</button>
+        <button class="ui-disclosure" aria-expanded="false"><i class="chev"></i><b>Across repos</b>&nbsp;the refund API and its caller agree</button>
+      </div>
+    </div>
+    <ul class="choices">
+      <li><b>Fix and Send both type into the builder's pane only when you click.</b> Layer never types into an agent on its own (Lennard's rule).</li>
+      <li><b>Worth a look</b> (should fix) and <b>Disputed</b> never block. Dismissing one keeps it dismissed in later reviews unless the code gets worse.</li>
+      <li>A finding on code the task didn't change is marked <b>was there before</b> and never blocks.</li>
+    </ul>
+  </section>
+
+  <!-- 3 -->
+  <section class="step">
+    <h2><span class="n">3</span>Fixed, reviewed again: ready to push.</h2>
+    <p>The builder commits the fixes. The review is now out of date, so Layer runs it again by itself, on what changed since 3f2a91c. Earlier findings keep their IDs, so the tab can say what happened to each. When it's clean, the one action is Open pull requests.</p>
+    <div class="shot" data-tab="review" data-review="ok">
+      <div class="verdict">
+        <h3>Ready to push</h3>
+        <span class="ui-status ui-status-warn pill">Risk medium</span>
+        <div class="grow"><button class="ui-button ui-button-primary">Open pull requests</button></div>
+      </div>
+      <p class="meta">At <b>api a41c2e7</b> · <b>web 2d90f13</b> · just now · second review of 5 before Layer asks</p>
+      <div class="since">
+        <span class="ui-status ui-status-ok">2 fixed</span><span class="ui-chip">nothing new</span><span class="ui-chip">1 disputed, still open</span>
+      </div>
+      <div class="sec">
+        <div class="label">Ticket DT-482 · 4 of 4 met</div>
+        <div class="reqs">
+          <div class="req"><span class="mark ok">✓</span>Refund part of an order from the booking page<span>web/booking/Refund.tsx:12</span></div>
+          <div class="req"><span class="mark ok">✓</span>The amount can't exceed what's left to refund<span>api/src/refunds/partial.ts:61 · test</span></div>
+          <div class="req"><span class="mark ok">✓</span>The email states the partial amount<span>web/emails/refund.tsx:31</span></div>
+          <div class="req"><span class="mark ok">✓</span>Finance export lists each partial refund<span>api/export/finance.ts:140</span></div>
+        </div>
+      </div>
+      <div class="two">
+        <div class="sec">
+          <div class="label">Checks it ran</div>
+          <div class="checks">
+            <span class="ui-status ui-status-ok">api build</span><span class="ui-status ui-status-ok">api 414 tests</span><span class="ui-status ui-status-ok">web build</span><span class="ui-status ui-status-ok">web lint</span><span class="ui-status ui-status-ok">migration up and down</span>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="label">Disputed · doesn't block</div>
+          <div class="find ui-row" style="grid-template-columns: 76px 1fr auto"><span class="ui-chip pill">Disputed</span><span class="what"><b>Export may be slow for 10k refunds</b></span><span class="acts"><button class="ui-button">Dismiss</button></span></div>
+        </div>
+      </div>
+    </div>
+    <ul class="choices">
+      <li><b>Re-reviews run by themselves</b> after a commit, up to 5 per task; then Layer asks before the next (Lennard's limit).</li>
+      <li>Requirements come from the ticket, read as data: comments and invisible characters stripped.</li>
+    </ul>
+  </section>
+
+  <!-- 4 -->
+  <section class="step">
+    <h2><span class="n">4</span>Open pull requests takes the review with it.</h2>
+    <p>The dialog you know (PR-1), with one more line: what the review says, and what it'll add to each PR. Left, a clean review. Right, a review with must-fix findings left: the gate is soft, so you can still open the PRs, and the PRs say the review wasn't clean.</p>
+    <div class="desk-shot">
+      <div class="ghost"></div>
+      <div class="slots">
+        <div class="slot">
+          <span class="mode-label">Clean</span>
+          <div class="ui-dialog dlg">
+            <h4>Open pull requests</h4>
+            <div>
+              <div class="repo"><span class="tick">✓</span>api<span>→ main · 6 commits</span></div>
+              <div class="repo"><span class="tick">✓</span>web<span>→ main · 3 commits</span></div>
+            </div>
+            <div class="note ui-tint-ok"><b>Review: clean at these commits</b><p>Each PR gets the review in its description and a "Layer review" status.</p></div>
+            <div class="dfoot"><span class="left"><span class="switch"></span>Draft</span><button class="ui-button">Cancel</button><button class="ui-button ui-button-primary">Open 2 PRs</button></div>
+          </div>
+        </div>
+        <div class="slot">
+          <span class="mode-label">Not clean</span>
+          <div class="ui-dialog dlg">
+            <h4>Open pull requests</h4>
+            <div>
+              <div class="repo"><span class="tick">✓</span>api<span>→ main · 5 commits</span></div>
+              <div class="repo"><span class="tick">✓</span>web<span>→ main · 3 commits</span></div>
+            </div>
+            <div class="note ui-tint-danger"><b>2 must-fix findings are open</b><p>The PRs will say so, and their "Layer review" status fails.</p></div>
+            <div class="dfoot"><span class="left"><span class="switch"></span>Draft</span><button class="ui-button">Back to the review</button><button class="ui-button ui-button-danger">Open anyway</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="choices">
+      <li><b>Soft gate first.</b> Lennard's hard gate (only an override in the app, cleared by the next push) can come later, as a setting.</li>
+      <li>A task with no review at all says "Not reviewed" here, with Review now as the primary button.</li>
+    </ul>
+  </section>
+
+  <!-- 5 -->
+  <section class="step">
+    <h2><span class="n">5</span>In the PR: a section in the description, and a status.</h2>
+    <p>Left, the description as Layer writes it; right, how GitHub or Bitbucket shows it (drawn in our colours). Your own text stays on top. Layer writes only between its two hidden markers and replaces that part on each review, so nobody's edits are lost and the PR never fills up with comments. Below it, the commit status a team can require.</p>
+    <div class="pr-shot">
+      <div class="src"><span class="own">## What
+Partial refunds from the booking page.
+Fixes DT-482
+
+## How to try it
+…</span>
+
+<span class="mk">&lt;!-- layer-review:start --&gt;</span>
+## Layer review
+**Clean** · Risk medium · api `a41c2e7`, with web#311 at `2d90f13`
+
+Found and fixed before push: 2
+- Partial refund rounded down a cent
+- Refund email showed the full amount
+
+&lt;details&gt;&lt;summary&gt;Ticket DT-482: 4 of 4 met&lt;/summary&gt;
+| Requirement | Where |
+| … | … |
+&lt;/details&gt;
+
+Checks: api build, 414 tests, migration up/down
+Disputed, doesn't block: export may be slow for 10k refunds
+
+Codex reviewed, Claude Code built · Layer 0.19
+<span class="mk">&lt;!-- layer-review:end --&gt;</span></div>
+      <div class="rendered">
+        <h5>What</h5>
+        <div class="lines"><i style="width:62%"></i></div>
+        <h5>How to try it</h5>
+        <div class="lines"><i style="width:80%"></i><i style="width:48%"></i></div>
+        <div class="rule"></div>
+        <div class="rv">
+          <h5>Layer review</h5>
+          <div class="head"><span class="ui-status ui-status-ok">Clean</span><span class="ui-status ui-status-warn">Risk medium</span><span class="ui-chip">api a41c2e7</span><span class="ui-chip">with web#311 at 2d90f13</span></div>
+          <div><b>Found and fixed before push: 2</b>
+            <ul><li>Partial refund rounded down a cent</li><li>Refund email showed the full amount</li></ul>
+          </div>
+          <details open><summary>▾ Ticket DT-482 <span class="c">4 of 4 met</span></summary>
+            <table>
+              <tr><td>Refund part of an order from the booking page</td><td>web/booking/Refund.tsx:12</td></tr>
+              <tr><td>The amount can't exceed what's left to refund</td><td>api/…/partial.ts:61</td></tr>
+              <tr><td>The email states the partial amount</td><td>web/emails/refund.tsx:31</td></tr>
+              <tr><td>Finance export lists each partial refund</td><td>api/export/finance.ts:140</td></tr>
+            </table>
+          </details>
+          <ul><li><b>Checks:</b> api build, 414 tests, migration up and down</li><li><b>Disputed, doesn't block:</b> export may be slow for 10k refunds</li></ul>
+          <div class="shots"><div>Refund dialog · night</div><div>Refund dialog · day</div></div>
+        </div>
+        <div class="statusbox">
+          <div class="statusrow"><span class="mark ok">✓</span><b>Layer review</b><span>Clean at a41c2e7</span></div>
+          <div class="statusrow"><span class="mark ok">✓</span><b>ci / test</b><span>Passed in 4m 12s</span></div>
+        </div>
+      </div>
+    </div>
+    <ul class="choices">
+      <li><b>The full report stays in the task</b> (<code>.reviews/</code>, never committed). The PR gets the summary.</li>
+      <li>Screenshots come from Layer's browser and go up as PR images (PR-4's offer), only for a change that shows.</li>
+      <li><b>It vouches for itself:</b> it ran on the author's Mac. The commit numbers and the status going out of date on a push keep it honest, not tamper-proof.</li>
+    </ul>
+  </section>
+
+  <!-- 6 -->
+  <section class="step">
+    <h2><span class="n">6</span>After a push to the open PR.</h2>
+    <p>Lennard asks for a change; the builder pushes one commit. The PR's "Layer review" status goes to out of date at once, Layer reviews the new commit, and rewrites its section and the status. A draft's Ready for review waits for the review, softly, as Open pull requests did.</p>
+    <div class="shot" data-tab="pr">
+      <div class="prrow">
+        <div class="top"><b>api</b><span class="num">#1287 · draft</span><span class="ui-chip pill">Changes asked by Lennard</span><div class="grow"><button class="ui-button">Feedback → agent</button></div></div>
+        <div class="line"><span class="ui-status ui-status-ok">CI passed</span><span class="ui-live-dot"></span><span>Layer review: reviewing 1 new commit since a41c2e7</span><div class="grow"><button class="ui-button" disabled>Ready for review</button><span style="color:var(--faint);font-size:var(--type-ui-small-size)">after the review</span></div></div>
+      </div>
+      <div class="prrow">
+        <div class="top"><b>web</b><span class="num">#311 · draft</span><div class="grow"></div></div>
+        <div class="line"><span class="ui-status ui-status-ok">CI passed</span><span class="ui-status ui-status-ok">Layer review clean</span><span>at 2d90f13, nothing new</span><div class="grow"><button class="ui-button ui-button-primary">Ready for review</button></div></div>
+      </div>
+      <div class="sec" style="margin-top:6px">
+        <div class="label">In the PR meanwhile</div>
+        <div class="statusbox" style="max-width:520px">
+          <div class="statusrow"><span class="mark wait"></span><b>Layer review</b><span>Out of date: 1 commit since a41c2e7</span></div>
+          <div class="statusrow"><span class="mark ok">✓</span><b>ci / test</b><span>Passed in 4m 05s</span></div>
+        </div>
+      </div>
+    </div>
+    <ul class="choices">
+      <li><b>Each PR's section names the other repos' PRs</b>, so a reviewer of api sees web was reviewed in the same run.</li>
+      <li>Bitbucket gets the same: a description section and a build status. Only the API calls differ.</li>
+      <li>Open: whether a team may make "Layer review" a required status. That's branch protection, the team's call, not Layer's.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+// Each shot is drawn twice, night then day, inside the shared window.
+const CHEV = '<svg width="12" height="12" viewBox="0 0 12 12"><path d="M4.5 3l3 3-3 3" stroke="currentColor" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const views = ["Henchman", "Work", "Tickets", "Reviews", "Chat", "Routines", "Usage", "Repos"];
+const reviewCount = { live: '<span class="ui-live-dot"></span>', 2: '<span class="ui-tab-count">2</span>', ok: "" };
+function frame(inner, tab, review) {
+  const t = (id, label, extra = "") =>
+    `<button class="ui-tab" role="tab" aria-selected="${tab === id}">${label}${extra}</button>`;
+  const rowDot = review === "live" ? '<span class="ui-live-dot"></span>' : "";
+  return `<div class="win">
+    <div class="bar"><div class="lights"><span></span><span></span><span></span></div>
+      <div class="ui-tabs" role="tablist">${views.map((v) => `<button class="ui-tab" aria-selected="${v === "Work"}">${v}${v === "Reviews" ? '<span class="ui-tab-count">3 · 2</span>' : ""}</button>`).join("")}</div>
+      <div class="tools"><span>◐</span><span>✉</span><span>⚙</span></div></div>
+    <nav class="tasks">
+      <div class="group">Tasks</div>
+      <div class="ui-row is-selected"><b>Partial refunds</b><span>DT-482 · api, web ${rowDot}</span></div>
+      <div class="ui-row"><b>Hotel search filters</b><span>DT-477 · web</span></div>
+      <div class="ui-row"><b>Invoice PDF fonts</b><span>DT-490 · api</span></div>
+      <div class="group">In review</div>
+      <div class="ui-row"><b>Booking export</b><span>DT-461 · api</span></div>
+    </nav>
+    <section class="content">
+      <div class="thead">
+        <div class="title"><b>Partial refunds</b><span class="key">DT-482 ↗</span><span class="ui-status ui-status-info pill">In Progress</span></div>
+        <div class="chips"><span class="ui-chip">api</span><span class="ui-chip">web</span><span class="grow"></span><span class="ui-chip">↑${tab === "pr" ? 0 : 9}</span><button class="ui-button">Update from base</button></div>
+      </div>
+      <div class="ui-tabs task-tabs" role="tablist">
+        ${t("agents", "Agents", `<span class="ui-tab-count">${review === "live" ? 2 : 1}</span>`)}${t("spec", "Spec")}${t("diff", "Diff", '<span class="ui-tab-count">7</span>')}${t("review", "Review", reviewCount[review] ?? "")}${t("pr", "Pull requests", '<span class="ui-tab-count">2</span>')}
+      </div>
+      <div class="tc">${inner}</div>
+    </section></div>`;
+}
+function pair(build) {
+  const wrap = document.createElement("div");
+  wrap.style.display = "grid";
+  wrap.style.gap = "20px";
+  for (const mode of ["night", "day"]) {
+    const m = document.createElement("div");
+    m.className = "mode";
+    m.innerHTML = `<span class="mode-label">${mode === "night" ? "Night" : "Day"}</span>`;
+    const holder = document.createElement("div");
+    holder.dataset.theme = mode;
+    holder.innerHTML = build();
+    m.append(holder);
+    wrap.append(m);
+  }
+  return wrap;
+}
+// ?step=N shows only that step, for a screenshot of one.
+const only = new URLSearchParams(location.search).get("step");
+if (only) document.querySelectorAll(".page > header, .step").forEach((el, i) => { if (i !== Number(only)) el.remove(); });
+document.querySelectorAll(".chev").forEach((c) => (c.outerHTML = CHEV));
+document.querySelectorAll(".shot").forEach((s) => {
+  const inner = s.innerHTML, tab = s.dataset.tab, review = s.dataset.review ?? "ok";
+  s.replaceWith(pair(() => frame(inner, tab, review)));
+});
+document.querySelectorAll(".desk-shot").forEach((s) => {
+  const inner = s.innerHTML;
+  s.replaceWith(pair(() => `<div class="desk">${inner}</div>`));
+});
+document.querySelectorAll(".pr-shot").forEach((s) => {
+  const inner = s.innerHTML;
+  s.replaceWith(pair(() => `<div class="prpage">${inner}</div>`));
+});
+</script>
+</body>
+</html>
