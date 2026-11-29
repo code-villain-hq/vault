@@ -2,9 +2,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { offerDraft } from "../../lib/acpPool";
 import { api } from "../../lib/api";
 import { paneName } from "../../lib/derive";
-import { useReviews } from "../../lib/reviews";
+import { answeredFixed, fixParts, useReviews } from "../../lib/reviews";
 import type { PaneInfo, TaskView } from "../../lib/types";
-import type { AgentAnswer, ReviewFinding as Finding, ReviewState } from "../../lib/types-review";
+import type {
+  AgentAnswer,
+  ReviewFinding as Finding,
+  ReviewRecord,
+  ReviewState,
+} from "../../lib/types-review";
 import { useStore } from "../../store";
 import { AgentTargetFields, useAgentTarget } from "../AgentTarget";
 import { Ago } from "../Ago";
@@ -57,19 +62,76 @@ function heading(s: ReviewState): string {
   }
 }
 
-/** Findings by where they go on the tab. */
+/** Findings by where they go on the tab. One the agent answered fixed leaves its list (REVW-23). */
 function sorted(findings: Finding[]) {
   const live = findings.filter((f) => !f.dismissed);
-  const ours = live.filter((f) => !f.pre_existing);
+  const waiting = live.filter((f) => !answeredFixed(f));
+  const ours = waiting.filter((f) => !f.pre_existing);
   const kept = ours.filter((f) => f.check === "confirmed");
   return {
     mustFix: kept.filter((f) => f.tier === "must_fix"),
     look: kept.filter((f) => f.tier === "should_fix"),
+    checked: live.filter(answeredFixed),
     disputed: ours.filter((f) => f.check !== "confirmed" && f.tier !== "could_fix"),
     could: ours.filter((f) => f.tier === "could_fix"),
-    before: live.filter((f) => f.pre_existing),
+    before: waiting.filter((f) => f.pre_existing),
     dismissed: findings.filter((f) => f.dismissed),
   };
+}
+
+/** Past this many, the bar is three parts, not one mark per finding. */
+const MARKS = 24;
+
+/**
+ * The tab's count said again in words, over a bar of three parts (REVW-24):
+ * the only place a review counts what is fixed.
+ */
+function Progress({ record }: { record: ReviewRecord }) {
+  const { gone, claimed, todo } = fixParts(record);
+  const all = gone + claimed + todo;
+  if (all === 0) return null;
+  const parts: [string, number][] = [
+    ["rv-gone", gone],
+    ["rv-claim", claimed],
+    ["", todo],
+  ];
+  return (
+    <div className="rv-progress">
+      <b className="rv-progress-head">
+        {gone + claimed} of {all} fixed
+      </b>
+      <div className="rv-bar-parts" aria-hidden>
+        {all <= MARKS
+          ? parts.flatMap(([cls, n]) =>
+              Array.from({ length: n }, (_, i) => <i key={`${cls}${i}`} className={cls} />),
+            )
+          : parts.map(([cls, n]) => n > 0 && <i key={cls} className={cls} style={{ flex: n }} />)}
+      </div>
+      <div className="rv-legend">
+        {gone > 0 && (
+          <span className="rv-gone" title={record.fixed.join("\n") || undefined}>
+            {gone} gone in a later review
+          </span>
+        )}
+        {claimed > 0 && (
+          <span className="rv-claim">{claimed} fixed by the agent, Review checks it</span>
+        )}
+        {todo > 0 && <span>{todo} to do</span>}
+        {record.rejected > 0 && (
+          <em title="The verifiers checked these and disproved them">
+            {record.rejected} disproved
+          </em>
+        )}
+        {record.agreed.length > 0 && (
+          <em
+            title={`The agent disputed these, and the verifiers agreed:\n${record.agreed.join("\n")}`}
+          >
+            {record.agreed.length} agreed with the agent
+          </em>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function Fold({
@@ -331,7 +393,7 @@ export function ReviewView({ task }: { task: TaskView }) {
   );
 
   const p = state.progress;
-  const newCount = record?.findings.filter((f) => f.new && !f.dismissed).length ?? 0;
+  const todo = [...groups.mustFix, ...groups.look];
 
   return (
     <div className="rv-view">
@@ -417,33 +479,7 @@ export function ReviewView({ task }: { task: TaskView }) {
         </p>
       )}
 
-      {record &&
-        (record.fixed.length > 0 ||
-          newCount > 0 ||
-          record.rejected > 0 ||
-          record.agreed.length > 0) && (
-          <div className="rv-since">
-            {record.fixed.length > 0 && (
-              <span className="ui-status ui-status-ok" title={record.fixed.join("\n")}>
-                {record.fixed.length} fixed
-              </span>
-            )}
-            {newCount > 0 && <span className="ui-chip">{newCount} new</span>}
-            {record.rejected > 0 && (
-              <span className="ui-chip" title="The verifiers checked these and disproved them">
-                {record.rejected} disproved
-              </span>
-            )}
-            {record.agreed.length > 0 && (
-              <span
-                className="ui-chip"
-                title={`The agent disputed these, and the verifiers agreed:\n${record.agreed.join("\n")}`}
-              >
-                {record.agreed.length} agreed with the agent
-              </span>
-            )}
-          </div>
-        )}
+      {record && state.verdict !== "reviewing" && <Progress record={record} />}
 
       <ReviewSummary record={record} />
 
@@ -451,20 +487,28 @@ export function ReviewView({ task }: { task: TaskView }) {
         <PickHead picked={picks.picked} main={picks.main} onPick={setPicks} actions={pickActions} />
       )}
 
-      {groups.mustFix.length > 0 && (
-        <div className="rv-sec">{groups.mustFix.map((f, i) => item(f, i === 0))}</div>
+      {/* What is still to do stands open, never folded (REVW-24). */}
+      {todo.length > 0 && (
+        <>
+          <p className="rv-sechead">
+            <b>To do</b> · {todo.length}
+          </p>
+          <div className="rv-sec">
+            {todo.map((f, i) => item(f, i === 0 && f.tier === "must_fix"))}
+          </div>
+        </>
       )}
 
-      {state.verdict === "look" && groups.look.length > 0 && (
-        <div className="rv-sec">{groups.look.map((f) => item(f))}</div>
+      {groups.checked.length > 0 && (
+        <>
+          <p className="rv-sechead">
+            <b>Fixed, not checked yet</b> · {groups.checked.length}
+          </p>
+          <div className="rv-sec rv-checked">{groups.checked.map((f) => item(f))}</div>
+        </>
       )}
 
       <div className="rv-folds">
-        {state.verdict !== "look" && groups.look.length > 0 && (
-          <Fold label="Worth a look" note={String(groups.look.length)}>
-            {groups.look.map((f) => item(f))}
-          </Fold>
-        )}
         {groups.disputed.length > 0 && (
           <Fold
             key={state.verdict === "look" && groups.look.length === 0 ? "about" : "aside"}

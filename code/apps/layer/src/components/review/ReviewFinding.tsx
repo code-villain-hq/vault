@@ -69,15 +69,6 @@ function Says({ a, name }: { a: AgentAnswer; name: string }) {
   );
 }
 
-/** An agent's answer on a closed row (REVW-23). */
-function answerChip(a: AgentAnswer) {
-  return a.answer === "fixed" ? (
-    <span className="rv-ans-chip rv-ans-fixed">Fixed in {a.commit}</span>
-  ) : (
-    <span className="rv-ans-chip rv-ans-dispute">Agent disputes</span>
-  );
-}
-
 /** The reviewer's own words for what an agent should do. */
 export function reviewersFix(f: Finding): string {
   return f.fix_prompt || f.detail;
@@ -151,9 +142,16 @@ export function ReviewFinding({
   const [before, setBefore] = useState(false);
   const answer = f.dismissed ? null : f.answer;
   const disputes = answer?.answer === "disputes";
+  // Answered fixed: the next review checks it, so it has nothing to dismiss (REVW-23).
+  const fixedIn = answer?.answer === "fixed" ? answer.commit : null;
   const tier = TIER[f.tier];
+  const pill = fixedIn !== null ? { label: "Fixed", cls: "ui-status ui-status-ok" } : tier;
   const marks = [f.new && "new", f.pre_existing && "was there before"].filter(Boolean).join(" · ");
-  const dismiss = (
+  const where =
+    fixedIn !== null
+      ? `in ${fixedIn} · was ${tier.label.toLowerCase()}`
+      : `${place(f)}${marks ? ` · ${marks}` : ""}`;
+  const dismiss = fixedIn === null && (
     <button className="ui-button" disabled={busy} onClick={onDismiss}>
       {f.dismissed ? "Restore" : disputes ? "Agree and dismiss" : "Dismiss"}
     </button>
@@ -172,7 +170,7 @@ export function ReviewFinding({
         ) : (
           <span />
         ))}
-      <span className={`${tier.cls} rv-pill`}>{tier.label}</span>
+      <span className={`${pill.cls} rv-pill`}>{pill.label}</span>
       <button
         type="button"
         className="rv-what"
@@ -181,16 +179,13 @@ export function ReviewFinding({
       >
         <ChevronIcon size={14} />
         <b>{f.title}</b>
-        <span>
-          {place(f)}
-          {marks && ` · ${marks}`}
-        </span>
+        <span>{where}</span>
       </button>
       {/* Opened, the actions stand under what they send. */}
       {!open && (
         <span className="rv-acts">
-          {answer ? (
-            answerChip(answer)
+          {fixedIn !== null ? null : answer ? (
+            <span className="rv-ans-chip rv-ans-dispute">Agent disputes</span>
           ) : sentTo && !f.dismissed ? (
             <span className="rv-sent" title={`Sent to ${sentTo}`}>
               Sent

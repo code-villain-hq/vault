@@ -103,13 +103,66 @@
   display: inline-block;
   white-space: nowrap;
 }
-.rv-since {
-  display: flex;
-  gap: 6px;
+/* The one fixed count, in words over a bar (REVW-24). */
+.rv-progress {
+  display: grid;
+  gap: 7px;
 }
-.rv-since .ui-chip,
-.rv-since .ui-status {
-  padding: 4px 9px;
+.rv-progress-head {
+  font-weight: 600;
+}
+.rv-bar-parts {
+  display: flex;
+  gap: 3px;
+  height: 6px;
+  max-width: 420px;
+}
+.rv-bar-parts i {
+  flex: 1;
+  border-radius: var(--radius-sm);
+  background: var(--line);
+}
+.rv-bar-parts i.rv-gone,
+.rv-legend .rv-gone::before {
+  background: var(--status-ok-ink);
+}
+.rv-bar-parts i.rv-claim,
+.rv-legend .rv-claim::before {
+  background: repeating-linear-gradient(135deg, var(--status-ok-ink) 0 2px, transparent 2px 4px);
+  box-shadow: inset 0 0 0 1px var(--status-ok-ink);
+}
+.rv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--muted);
+  font-size: var(--read-small);
+}
+.rv-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-sm);
+  margin-right: 6px;
+  vertical-align: -1px;
+  background: var(--line);
+}
+.rv-legend em {
+  font-style: normal;
+  color: var(--faint);
+}
+.rv-sechead {
+  margin: 4px 0 -4px;
+  color: var(--muted);
+  font-size: var(--read-small);
+}
+.rv-sechead b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.rv-checked .rv-what b {
+  color: var(--muted);
 }
 .rv-sec {
   display: grid;
@@ -487,13 +540,6 @@
 .rv-ans-dispute {
   color: var(--status-warn-ink);
   font-weight: 600;
-}
-.rv-ans-fixed {
-  color: var(--muted);
-}
-.rv-ans-fixed::before {
-  content: "✓ ";
-  color: var(--status-ok-ink);
 }
 .rv-says {
   display: grid;

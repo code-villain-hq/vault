@@ -4809,7 +4809,8 @@ code only inside a finding.
   repository it is for, and the one action that state needs: Review (none
   yet, or out of date), Send the fixes to an agent (blocked), or Pull
   requests →, which goes to the next tab (clean). Worth a look offers Pull
-  requests → too, quieter, and opens its findings rather than folding them.
+  requests → too, quieter. Findings still to fix stand open, never folded
+  (REVW-24).
   Every finished review offers Review again beside its action. Its count is
   the must-fix findings still open, with the live dot while a review runs.
 - **REVW-2** A review MUST be of committed work only: per repository, the
@@ -4962,10 +4963,14 @@ code only inside a finding.
   review, so they outlast a restart, and a new review starts with none. On
   the tab: the line under the verdict counts them ("fixed 1 finding in
   c91e4f2, disputes 1"; "without a commit" when nothing was fixed) in place
-  of REVW-22's, and asks for Review again while a dispute is open; a row
-  says Fixed in its commit, or Agent disputes, in place of Sent; opened,
-  the agent's answer stands under what's wrong, Dismiss reads Agree and
-  dismiss, and Send again reads Send back. A dispute never clears a
+  of REVW-22's, and asks for Review again while a dispute is open. A
+  finding answered fixed leaves its list for "Fixed, not checked yet",
+  under what is still to do: a green Fixed in place of its tier, "in
+  <commit> · was <tier>" beside its title, and no Dismiss, since the next
+  review either no longer finds it or puts it back. A disputed row says
+  Agent disputes in place of Sent; opened, the agent's answer stands under
+  what's wrong, Dismiss reads Agree and dismiss, and Send again reads Send
+  back. A dispute never clears a
   finding: the next review gives the verifier of the same finding the
   agent's reason, as a claim to check and never an instruction. Disproved,
   it is counted as "agreed with the agent", apart from the disproved ones;
@@ -4977,7 +4982,14 @@ code only inside a finding.
   finding is fixed when the agent answered it fixed (REVW-23), or when a
   later review no longer finds it; the count carries across reviews, so
   1/5 can become 3/5. It is green when everything is fixed, and not shown
-  when nothing was asked.
+  when nothing was asked. The tab's count is the only fixed count: under
+  the verdict it is said again in words ("6 of 8 fixed") over a bar of
+  three parts, "N gone in a later review", "N fixed by the agent, Review
+  checks it" and "N to do", with how many the verifiers disproved or
+  agreed with the agent on beside them (REVW-6, REVW-23). What is still to
+  do, must fix and worth a look, stands open under "To do"; a finding new
+  in this review says new on its own row, and nothing counts the new ones
+  apart.
 - **REVW-25** The reviewer MUST be given the review guidance a repository
   wrote for other review tools, as it was at the branch point (REVW-4):
   `.github/copilot-instructions.md`; each

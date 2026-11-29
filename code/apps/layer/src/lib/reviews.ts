@@ -86,11 +86,23 @@ export function wantsWork(f: ReviewFinding): boolean {
 
 /**
  * How far the fixing is, as the Review tab counts it (REVW-24): of what the
- * task's reviews asked to have fixed, how much is. Fixed is gone in a later
- * review, or answered fixed with a commit in this one.
+ * task's reviews asked to have fixed, what a later review no longer found,
+ * what the agent answered fixed with a commit in this one (to be checked by
+ * the next), and what is still to do.
  */
-export function fixedCount(r: ReviewRecord): { fixed: number; all: number } {
+export function fixParts(r: ReviewRecord): { gone: number; claimed: number; todo: number } {
   const open = r.findings.filter(wantsWork);
-  const answered = open.filter((f) => f.answer?.answer === "fixed").length;
-  return { fixed: r.fixed_total + answered, all: r.fixed_total + open.length };
+  const claimed = open.filter(answeredFixed).length;
+  return { gone: r.fixed_total, claimed, todo: open.length - claimed };
+}
+
+/** The tab's count: fixed of all (REVW-24). */
+export function fixedCount(r: ReviewRecord): { fixed: number; all: number } {
+  const { gone, claimed, todo } = fixParts(r);
+  return { fixed: gone + claimed, all: gone + claimed + todo };
+}
+
+/** The agent answered it fixed, and the next review has not checked it yet (REVW-23). */
+export function answeredFixed(f: ReviewFinding): boolean {
+  return !f.dismissed && f.answer?.answer === "fixed";
 }

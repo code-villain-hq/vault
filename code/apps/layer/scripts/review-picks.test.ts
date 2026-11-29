@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { picksOf } from "../src/components/review/picks";
-import { fixedCount } from "../src/lib/reviews";
+import { fixedCount, fixParts } from "../src/lib/reviews";
 import type { ReviewFinding, ReviewRecord } from "../src/lib/types-review";
 
 function finding(id: string, over: Partial<ReviewFinding> = {}): ReviewFinding {
@@ -78,5 +78,17 @@ describe("the Review tab's fixed count", () => {
       fixed_total: 0,
     } as unknown as ReviewRecord;
     expect(fixedCount(r)).toEqual({ fixed: 0, all: 1 });
+  });
+
+  test("splits into gone in a later review, fixed by the agent and still to do", () => {
+    expect(fixParts(record)).toEqual({ gone: 2, claimed: 1, todo: 3 });
+  });
+
+  test("a dismissed finding the agent answered fixed is counted nowhere", () => {
+    const r = {
+      findings: [finding("A", { answer: fixedAnswer, dismissed: true })],
+      fixed_total: 0,
+    } as unknown as ReviewRecord;
+    expect(fixParts(r)).toEqual({ gone: 0, claimed: 0, todo: 0 });
   });
 });
