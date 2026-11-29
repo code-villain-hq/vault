@@ -4825,7 +4825,9 @@ code only inside a finding.
   user`), so the branch cannot bring a hook. The copy's `.claude/` is
   removed, and its `CLAUDE.md` and `AGENTS.md` are the branch point's,
   not the branch's: the work under review does not write the reviewer's
-  instructions.
+  instructions. The reviewer and each verifier are told which files those
+  are, and to judge them by the patch, so a change the branch makes to one
+  is not reported as missing.
 - **REVW-5** A finding MUST have a tier (`must_fix` blocks, `should_fix`
   is worth a look, `could_fix` is shown collapsed), a category
   (requirement, correctness, security, data, performance, stability,

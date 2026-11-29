@@ -182,10 +182,12 @@ fn folder_names(repos: &[RepoInput]) -> Vec<String> {
 }
 
 /// The copy of a repository at its reviewed commit, with nothing the branch
-/// wrote that would instruct the reviewer (REVW-4).
-fn make_copy(r: &RepoInput, into: &Path) -> Result<()> {
+/// wrote that would instruct the reviewer (REVW-4). Returns the instruction
+/// files it holds back at the branch point, which the reviewer is told of.
+fn make_copy(r: &RepoInput, into: &Path) -> Result<Vec<String>> {
     git::export_tree(&r.dir, &r.to, into)?;
     let _ = std::fs::remove_dir_all(into.join(".claude"));
+    let mut held = Vec::new();
     for t in &r.touched {
         let name = t.path.rsplit('/').next().unwrap_or_default();
         if t.path.starts_with(".claude/") || t.path.contains("/.claude/") {
@@ -201,6 +203,7 @@ fn make_copy(r: &RepoInput, into: &Path) -> Result<()> {
                 let _ = std::fs::remove_file(&at);
             }
         }
+        held.push(t.path.clone());
     }
     // A `.claude/` deeper down, which Claude Code would also read.
     for t in &r.touched {
@@ -208,7 +211,7 @@ fn make_copy(r: &RepoInput, into: &Path) -> Result<()> {
             let _ = std::fs::remove_dir_all(into.join(&t.path[..i + 8]));
         }
     }
-    Ok(())
+    Ok(held)
 }
 
 /// Ids for what a review found: the earlier one's for the same problem,
@@ -255,13 +258,19 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
     report.start(COPYING);
     let names = folder_names(&inputs.repos);
     let mut copies: Vec<Option<PathBuf>> = Vec::new();
+    // Per repository, the files its copy holds at the branch point.
+    let mut held: Vec<Vec<String>> = Vec::new();
     for (r, name) in inputs.repos.iter().zip(&names) {
         let into = work.join(name);
         match make_copy(r, &into) {
-            Ok(()) => copies.push(Some(into)),
+            Ok(files) => {
+                copies.push(Some(into));
+                held.push(files);
+            }
             Err(e) => {
                 errors.push(format!("{}: could not copy the commit: {e}", r.repo));
                 copies.push(None);
+                held.push(Vec::new());
             }
         }
     }
@@ -292,7 +301,8 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
             .iter()
             .zip(&copies)
             .zip(&names)
-            .filter_map(|((r, copy), name)| {
+            .zip(&held)
+            .filter_map(|(((r, copy), name), held)| {
                 let copy = copy.as_ref()?;
                 let brief = &brief;
                 Some((
@@ -305,6 +315,7 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
                             &inputs.branch,
                             brief,
                             &r.patch,
+                            held,
                             &prompts::earlier_of(earlier, Some(&r.repo)),
                         );
                         let said = |a: Action| report.action(&step, a);
@@ -347,12 +358,16 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
         .filter(|((_, c), _)| c.is_some())
         .map(|((r, _), name)| (name.clone(), r.patch.clone()))
         .collect();
+    // From the folder that holds every copy, each held file is under its copy's.
+    let held_in_work: Vec<String> =
+        names.iter().zip(&held).flat_map(|(name, files)| files.iter().map(move |f| format!("{name}/{f}"))).collect();
     if reviewed.len() > 1 {
         report.start(ACROSS);
         let prompt = prompts::cross_prompt(
             &inputs.branch,
             &brief,
             &reviewed,
+            &held_in_work,
             &prompts::earlier_of(earlier, None).into_iter().filter(|f| f.repo.is_none()).collect::<Vec<_>>(),
         );
         let said = |a: Action| report.action(ACROSS, a);
@@ -390,7 +405,8 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
             None => false,
         };
     }
-    verify(&mut findings, &inputs.repos, &copies, work, &brief, runner, report);
+    let held = Held { per_repo: &held, in_work: &held_in_work };
+    verify(&mut findings, &inputs.repos, &copies, &held, work, &brief, runner, report);
 
     record.rejected = findings.iter().filter(|f| f.check == Check::Rejected).count() as u32;
     findings.retain(|f| f.check != Check::Rejected);
@@ -430,11 +446,20 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
     (record, brief)
 }
 
+/// The instruction files the copies hold at the branch point: per
+/// repository, and as seen from the folder that holds them all.
+struct Held<'a> {
+    per_repo: &'a [Vec<String>],
+    in_work: &'a [String],
+}
+
 /// A verifier for each finding, highest tier first, `VERIFIERS` at a time.
+#[allow(clippy::too_many_arguments)] // one call site; a struct would only rename them
 fn verify(
     findings: &mut [ReviewFinding],
     repos: &[RepoInput],
     copies: &[Option<PathBuf>],
+    held: &Held,
     work: &Path,
     brief: &str,
     runner: &Runner,
@@ -460,19 +485,19 @@ fn verify(
                         let n = next.fetch_add(1, Ordering::SeqCst);
                         let Some(&i) = order.get(n) else { break };
                         let f = &snapshot[i];
-                        let cwd = f
+                        let at = f
                             .repo
                             .as_ref()
                             .and_then(|name| repos.iter().position(|r| &r.repo == name))
-                            .and_then(|k| copies[k].clone())
-                            .unwrap_or_else(|| work.to_path_buf());
+                            .and_then(|k| Some((copies[k].clone()?, held.per_repo[k].as_slice())));
+                        let (cwd, held) = at.unwrap_or_else(|| (work.to_path_buf(), held.in_work));
                         // The verifiers' reads are many and short; only their answers show.
                         let quiet = |_: Action| {};
-                        let (check, note) = match runner(&cwd, Model::Verify, &prompts::verify_prompt(f, brief), &quiet)
-                        {
-                            Ok(answer) => prompts::parse_verdict(&answer),
-                            Err(_) => (Check::Unverified, String::new()),
-                        };
+                        let (check, note) =
+                            match runner(&cwd, Model::Verify, &prompts::verify_prompt(f, brief, held), &quiet) {
+                                Ok(answer) => prompts::parse_verdict(&answer),
+                                Err(_) => (Check::Unverified, String::new()),
+                            };
                         report.checked(n, check);
                         out.push((i, check, note));
                     }

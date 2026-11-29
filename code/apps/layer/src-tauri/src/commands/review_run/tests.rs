@@ -85,6 +85,34 @@ mod cases {
         assert_eq!(record.repos[0].files, 3);
     }
 
+    /// A review of DT-22801 reported that a nested AGENTS.md "still names"
+    /// the old class: the copy held its text from before the branch, and
+    /// nothing said so, so the reviewer and its verifier both believed it.
+    #[test]
+    fn the_reviewer_and_its_verifiers_are_told_which_files_hold_the_branch_points_text() {
+        let r = repo("api");
+        let work = r.dir.with_extension("work");
+        let prompts = Mutex::new(Vec::new());
+        let runner = |_: &Path, model: Model, prompt: &str, _: &dyn Fn(Action)| -> Result<String> {
+            prompts.lock().unwrap().push((model, prompt.to_string()));
+            match model {
+                Model::Verify => Ok(r#"{"verdict": "confirmed", "note": "Read it."}"#.into()),
+                Model::Review if prompt.contains("<patch>") => Ok(r#"{"summary": "Fine.", "risk": "low", "findings": [
+                     {"tier": "must_fix", "category": "maintainability", "title": "CLAUDE.md is stale", "file": "CLAUDE.md", "line": 1}
+                    ]}"#
+                .into()),
+                Model::Review => Ok("REQ-1: Refunds round half up.".into()),
+            }
+        };
+        run(&inputs(vec![r], None), &work, &runner, &Quiet);
+        let prompts = prompts.into_inner().unwrap();
+        let review = prompts.iter().find(|(m, p)| *m == Model::Review && p.contains("<patch>")).unwrap();
+        let verify = prompts.iter().find(|(m, _)| *m == Model::Verify).unwrap();
+        for (_, p) in [review, verify] {
+            assert!(p.contains("as they were before the branch: `CLAUDE.md`"), "{p}");
+        }
+    }
+
     #[test]
     fn every_finding_is_verified_and_the_disproved_ones_leave() {
         let r = repo("api");
