@@ -2,18 +2,21 @@
 //! repository's problems are.
 
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
-use super::{blocking, grafana_client, AppState};
-use crate::config::SignalSource;
+use super::{blocking, grafana_client, issue_link, posthog_client, AppState};
+use crate::config::{SignalKind, SignalSource};
 use crate::error::{Error, Result};
-use crate::signals::{self, counts, decide, read, Problem, Release, Signals, State, DAY_MS, FINE_MS, HOUR_MS};
+use crate::integrations::posthog::project_id;
+use crate::mcp::{arg, str_prop, tool};
+use crate::signals::posthog::property_ok;
+use crate::signals::{self, counts, decide, read, Problem, Release, Signals, Stack, State, DAY_MS, FINE_MS, HOUR_MS};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SignalsView {
-    /// Grafana is connected (Settings → Logs).
+    /// Grafana or PostHog is connected (Settings → Logs).
     pub connected: bool,
     /// The repositories that say nowhere where their problems are (SIG-14).
     pub unset: Vec<String>,
@@ -27,6 +30,7 @@ pub struct SourceView {
     pub repo: String,
     pub repo_name: String,
     pub environment: String,
+    pub kind: SignalKind,
     pub read_at: Option<i64>,
     pub error: Option<String>,
     pub failures: u32,
@@ -37,6 +41,7 @@ pub struct SourceView {
 #[serde(rename_all = "camelCase")]
 pub struct ProblemView {
     pub id: String,
+    pub source: SignalKind,
     pub repo: String,
     pub repo_name: String,
     pub environment: String,
@@ -44,8 +49,11 @@ pub struct ProblemView {
     pub state: State,
     pub first_seen: i64,
     pub last_seen: i64,
-    /// Lines in the view's range; "at least" when `more`.
+    /// Lines, or PostHog's exceptions, in the view's range; "at least"
+    /// when `more`.
     pub count: u32,
+    /// People it happened to in the range (PostHog only).
+    pub people: Option<u32>,
     pub more: bool,
     /// The range in buckets of `step` milliseconds, oldest first.
     pub buckets: Vec<u32>,
@@ -57,7 +65,9 @@ pub struct ProblemView {
     /// Its repository's releases in the range, for the chart (SIG-9).
     pub releases: Vec<Release>,
     pub lines: Vec<LineView>,
-    pub explore: Option<String>,
+    pub stack: Option<Stack>,
+    /// The problem in PostHog, or its query in Grafana Explore.
+    pub link: Option<String>,
     /// Its source cannot be read now: why, and since when it last could.
     pub source_error: Option<String>,
     pub read_at: Option<i64>,
@@ -91,14 +101,24 @@ pub async fn signals_view(app: AppHandle, range: String) -> Result<SignalsView> 
 }
 
 fn view(state: &AppState, signals: &Signals, range: i64, now: i64) -> SignalsView {
-    let (projects, grafana) = state.config.with(|c| (c.projects.clone(), c.grafana.clone()));
+    let (projects, grafana, posthog) =
+        state.config.with(|c| (c.projects.clone(), c.grafana.clone(), c.posthog.clone()));
     let name = |id: &str| projects.iter().find(|p| p.id == id).map(|p| p.name.clone()).unwrap_or_default();
-    let selector = |p: &Problem| {
+    let source_of = |p: &Problem| {
         projects
             .iter()
             .find(|r| r.id == p.repo)
             .and_then(|r| r.signals.iter().find(|s| s.environment == p.environment))
-            .map(|s| s.selector.clone())
+            .cloned()
+    };
+    let link = |p: &Problem| {
+        let src = source_of(p)?;
+        match p.source {
+            SignalKind::Loki => grafana.as_ref().and_then(|g| {
+                explore_link(&g.base_url, g.datasource.as_deref(), &src.selector, p.needle.as_deref(), range)
+            }),
+            SignalKind::Posthog => Some(issue_link(&posthog.as_ref()?.host, src.project.as_deref()?, &p.key)),
+        }
     };
     let kept = signals.kept.lock();
     let sources: Vec<SourceView> = kept
@@ -108,6 +128,7 @@ fn view(state: &AppState, signals: &Signals, range: i64, now: i64) -> SignalsVie
             repo: s.repo.clone(),
             repo_name: name(&s.repo),
             environment: s.environment.clone(),
+            kind: s.kind,
             read_at: s.read_at,
             error: s.error.clone(),
             failures: s.failures,
@@ -125,6 +146,7 @@ fn view(state: &AppState, signals: &Signals, range: i64, now: i64) -> SignalsVie
             let source = kept.sources.iter().find(|s| s.repo == p.repo && s.environment == p.environment);
             ProblemView {
                 id: p.id.clone(),
+                source: p.source,
                 repo: p.repo.clone(),
                 repo_name: name(&p.repo),
                 environment: p.environment.clone(),
@@ -133,6 +155,7 @@ fn view(state: &AppState, signals: &Signals, range: i64, now: i64) -> SignalsVie
                 first_seen: p.first_seen,
                 last_seen: p.last_seen,
                 count,
+                people: p.people.map(|n| n.within(range)),
                 more: source.is_some_and(|s| s.more),
                 buckets,
                 step: if range <= HOUR_MS { FINE_MS } else { HOUR_MS },
@@ -146,9 +169,8 @@ fn view(state: &AppState, signals: &Signals, range: i64, now: i64) -> SignalsVie
                     .iter()
                     .map(|l| LineView { time: l.time_ns / 1_000_000, line: l.line.clone(), labels: l.labels.clone() })
                     .collect(),
-                explore: grafana.as_ref().zip(selector(p)).and_then(|(g, sel)| {
-                    explore_link(&g.base_url, g.datasource.as_deref(), &sel, p.needle.as_deref(), range)
-                }),
+                stack: p.stack.clone(),
+                link: link(p),
                 source_error: source.and_then(|s| s.error.clone()),
                 read_at: source.and_then(|s| s.read_at),
             }
@@ -156,7 +178,7 @@ fn view(state: &AppState, signals: &Signals, range: i64, now: i64) -> SignalsVie
         .collect();
     problems.sort_by_key(|p| std::cmp::Reverse(p.last_seen));
     let unset = projects.iter().filter(|p| p.signals.is_empty()).map(|p| p.name.clone()).collect();
-    SignalsView { connected: grafana.is_some(), unset, sources, problems }
+    SignalsView { connected: grafana.is_some() || posthog.is_some(), unset, sources, problems }
 }
 
 /// The problem's lines in Grafana Explore, for the view's range.
@@ -209,17 +231,32 @@ pub async fn signal_dismiss(app: AppHandle, id: String, dismissed: bool) -> Resu
 }
 
 /// Say where a repository's problems are, per environment (SIG-3). Each
-/// selector is checked against the site's labels before anything is
-/// saved, so one that matches no stream is never kept.
+/// selector is checked against the site's labels, and each PostHog project
+/// against the ones the key can read, before anything is saved, so one
+/// that matches nothing is never kept.
 #[tauri::command]
 pub async fn set_signal_sources(app: AppHandle, project_id: String, sources: Vec<SignalSource>) -> Result<()> {
     let sources = tidy(sources)?;
-    if !sources.is_empty() {
-        let state = app.state::<AppState>();
+    let state = app.state::<AppState>();
+    let from_posthog: Vec<&SignalSource> = sources.iter().filter(|s| s.kind == SignalKind::Posthog).collect();
+    if !from_posthog.is_empty() {
+        let readable = posthog_client(&state)?.projects().await?;
+        for s in from_posthog {
+            let id = s.project.as_deref().unwrap_or_default();
+            if !readable.iter().any(|p| p.id == id) {
+                return Err(Error::Other(format!(
+                    "{}: the PostHog key cannot read project {id}. Choose one of its projects.",
+                    s.environment
+                )));
+            }
+        }
+    }
+    let loki: Vec<&SignalSource> = sources.iter().filter(|s| s.kind == SignalKind::Loki).collect();
+    if !loki.is_empty() {
         let (client, cfg) = grafana_client(&state)?;
         let uid = signals::run::datasource(&client, cfg.datasource).await?;
         let to = chrono::Utc::now().timestamp_millis() * 1_000_000;
-        for s in &sources {
+        for s in loki {
             let selector = stream_selector(&s.selector);
             let labels = client.labels(&uid, None, Some(selector), to - 7 * DAY_MS * 1_000_000, to).await?;
             if labels.is_empty() {
@@ -242,27 +279,66 @@ pub async fn set_signal_sources(app: AppHandle, project_id: String, sources: Vec
     .await
 }
 
-/// Environments named once each, with a selector each.
+/// Environments named once each, each with what its kind needs.
 fn tidy(sources: Vec<SignalSource>) -> Result<Vec<SignalSource>> {
     let mut out: Vec<SignalSource> = Vec::new();
+    let some = |v: Option<String>| v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     for s in sources {
         let environment = s.environment.trim().to_string();
         let selector = s.selector.trim().to_string();
-        if environment.is_empty() && selector.is_empty() {
+        let (project, property, value) = (some(s.project), some(s.property), s.value);
+        let blank = selector.is_empty() && project.is_none() && property.is_none();
+        if environment.is_empty() && blank {
             continue;
         }
         if environment.is_empty() {
             return Err(Error::Other(format!("Name the environment {selector} is for.")));
         }
-        if !selector.starts_with('{') || !selector.contains('}') {
-            return Err(Error::Other(format!(
-                "{environment}: a stream selector starts with {{ and names labels, like {{app=\"api\"}}."
-            )));
-        }
         if out.iter().any(|o| o.environment == environment) {
             return Err(Error::Other(format!("{environment} is named twice.")));
         }
-        out.push(SignalSource { environment, selector });
+        let source = match s.kind {
+            SignalKind::Loki => {
+                if !selector.starts_with('{') || !selector.contains('}') {
+                    return Err(Error::Other(format!(
+                        "{environment}: a stream selector starts with {{ and names labels, like {{app=\"api\"}}."
+                    )));
+                }
+                SignalSource {
+                    environment,
+                    kind: SignalKind::Loki,
+                    selector,
+                    project: None,
+                    property: None,
+                    value: None,
+                }
+            }
+            SignalKind::Posthog => {
+                let project =
+                    project.ok_or_else(|| Error::Other(format!("{environment}: choose a PostHog project.")))?;
+                project_id(&project)?;
+                let value = property.as_ref().and(value);
+                if let Some(p) = &property {
+                    if !property_ok(p) {
+                        return Err(Error::Other(format!(
+                            "{environment}: an event property is letters, digits, _ and $, like $app or service; {p} is not one."
+                        )));
+                    }
+                    if value.is_none() {
+                        return Err(Error::Other(format!("{environment}: give the value {p} has for this service.")));
+                    }
+                }
+                SignalSource {
+                    environment,
+                    kind: SignalKind::Posthog,
+                    selector: String::new(),
+                    project: Some(project),
+                    property,
+                    value,
+                }
+            }
+        };
+        out.push(source);
     }
     Ok(out)
 }
@@ -273,12 +349,102 @@ fn stream_selector(query: &str) -> &str {
     q.find('}').map_or(q, |end| &q[..=end])
 }
 
+pub fn signals_owns(name: &str) -> bool {
+    matches!(name, "signals_list" | "signal_get")
+}
+
+pub fn signals_tools() -> Vec<Value> {
+    let range = str_prop("1h, 24h or 7d: the counts' range. Default 24h");
+    vec![
+        tool(
+            "signals_list",
+            "The production problems Layer's Signals view shows: errors from PostHog's error \
+             tracking and from Loki, per repository and environment, with where each stands \
+             (release: started after a release; spiking; new; known; dismissed), how often it \
+             happened in the range, and its link. The sources that cannot be read say why. Reads only.",
+            json!({ "range": range }),
+            vec![],
+        ),
+        tool(
+            "signal_get",
+            "One problem from signals_list, by its id: everything signals_list says, its counts \
+             in buckets, its newest stack trace (PostHog: frames innermost first, in_app marks the \
+             service's own code) or its newest log lines (Loki). For more of a PostHog issue, \
+             posthog_issue; for more lines, grafana_logs. Reads only.",
+            json!({ "id": str_prop("The problem's id from signals_list"), "range": range }),
+            vec!["id"],
+        ),
+    ]
+}
+
+pub async fn signals_call(app: &AppHandle, name: &str, args: Value) -> Result<Value> {
+    let range = range_ms(arg(&args, "range").unwrap_or("24h"));
+    let id = arg(&args, "id").map(str::to_string);
+    let name = name.to_string();
+    let signals = app.clone();
+    blocking(app.clone(), move |state| {
+        let mut v = view(state, &signals.state::<Signals>(), range, chrono::Utc::now().timestamp_millis());
+        match name.as_str() {
+            "signals_list" => {
+                for p in &mut v.problems {
+                    p.lines.clear();
+                    p.stack = None;
+                    p.buckets.clear();
+                }
+                Ok(json!({ "sources": v.sources, "problems": v.problems, "unset": v.unset }))
+            }
+            _ => {
+                let id = id.ok_or_else(|| Error::Other("give the problem's id from signals_list".into()))?;
+                let p = v.problems.into_iter().find(|p| p.id == id).ok_or_else(|| {
+                    Error::NotFound(format!("problem {id} (it may be quiet for longer than the range)"))
+                })?;
+                Ok(serde_json::to_value(p)?)
+            }
+        }
+    })
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn src(environment: &str, selector: &str) -> SignalSource {
-        SignalSource { environment: environment.into(), selector: selector.into() }
+        SignalSource {
+            environment: environment.into(),
+            kind: SignalKind::Loki,
+            selector: selector.into(),
+            project: None,
+            property: None,
+            value: None,
+        }
+    }
+
+    fn posthog(environment: &str, project: &str, property: Option<&str>, value: Option<&str>) -> SignalSource {
+        SignalSource {
+            environment: environment.into(),
+            kind: SignalKind::Posthog,
+            selector: String::new(),
+            project: Some(project.into()),
+            property: property.map(str::to_string),
+            value: value.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn a_posthog_source_needs_a_project_and_a_property_needs_its_value() {
+        let got = tidy(vec![posthog("production", " 12 ", Some(" $app "), Some("api"))]).expect("tidy");
+        assert_eq!(got, vec![posthog("production", "12", Some("$app"), Some("api"))]);
+        assert!(tidy(vec![posthog("production", "", None, None)]).is_err());
+        assert!(tidy(vec![posthog("production", "../1", None, None)]).is_err());
+        assert!(tidy(vec![posthog("production", "12", Some("app"), None)]).is_err());
+        assert!(tidy(vec![posthog("production", "12", Some("a b"), Some("x"))]).is_err());
+    }
+
+    #[test]
+    fn a_value_without_a_property_is_dropped() {
+        let got = tidy(vec![posthog("production", "12", None, Some("api"))]).expect("tidy");
+        assert_eq!(got, vec![posthog("production", "12", None, None)]);
     }
 
     #[test]

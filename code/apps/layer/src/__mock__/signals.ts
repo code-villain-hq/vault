@@ -1,12 +1,20 @@
 import { emit } from "@tauri-apps/api/event";
 import type { Project, Settings } from "../lib/types";
-import type { SignalProblem, SignalSource, SignalState, SignalsView } from "../lib/types-signals";
+import type {
+  SignalKind,
+  SignalProblem,
+  SignalSource,
+  SignalStack,
+  SignalState,
+  SignalsView,
+} from "../lib/types-signals";
 
 /**
  * Signals (§31) for the mock harness. `?signals=on` connects Grafana and
- * gives api and web a Loki source with problems in every state;
- * `?signals=none` connects it with no source set; `?signals=quiet` has
- * sources and nothing wrong. Without it Grafana is not connected.
+ * PostHog, gives api a Loki source and web a PostHog one, with problems in
+ * every state; `?signals=none` connects them with no source set;
+ * `?signals=quiet` has sources and nothing wrong. Without it neither is
+ * connected.
  */
 
 const HOUR = 3_600_000;
@@ -25,7 +33,23 @@ interface Fixture {
   release?: string;
   timesUsual?: number;
   lines: string[];
+  /** PostHog's: people per hour, and its newest stack. */
+  people?: number;
+  stack?: SignalStack;
 }
+
+/** PostHog's projects in the mock (SIG-3). */
+export const POSTHOG_PROJECTS = [
+  { id: "12345", name: "Acme Web" },
+  { id: "12346", name: "Acme Admin" },
+];
+
+const frame = (fn: string, file: string, line: number, inApp: boolean) => ({
+  function: fn,
+  file,
+  line,
+  inApp,
+});
 
 const FIXTURES: Fixture[] = [
   {
@@ -62,7 +86,19 @@ const FIXTURES: Fixture[] = [
     first: 9 * 24,
     rate: (h) => (h < 1 ? 140 : h < 3 ? 40 : 15),
     timesUsual: 9,
-    lines: ["ERROR RateLimitError from the hotel supplier API (429), retry in 12 s"],
+    lines: [],
+    people: 31,
+    stack: {
+      kind: "RateLimitError",
+      message: "Hotel supplier API answered 429 Too Many Requests",
+      frames: [
+        frame("fetchJson", "node_modules/ky/distribution/core/Ky.js", 208, false),
+        frame("Ky._retry", "node_modules/ky/distribution/core/Ky.js", 161, false),
+        frame("searchHotels", "src/lib/supplier.ts", 88, true),
+        frame("loadResults", "src/routes/search/+page.ts", 31, true),
+        frame("load", "node_modules/@sveltejs/kit/src/runtime/client/client.js", 492, false),
+      ],
+    },
   },
   {
     id: "a3",
@@ -82,7 +118,16 @@ const FIXTURES: Fixture[] = [
     state: "known",
     first: 20 * 24,
     rate: (h) => (h % 5 === 0 ? 2 : 0),
-    lines: ["ERROR Unhandled rejection: session expired while refreshing the cart"],
+    lines: [],
+    people: 2,
+    stack: {
+      kind: "Error",
+      message: "session expired while refreshing the cart",
+      frames: [
+        frame("refreshCart", "src/lib/cart.ts", 142, true),
+        frame("", "src/lib/cart.ts", 120, true),
+      ],
+    },
   },
   {
     id: "w3",
@@ -92,9 +137,13 @@ const FIXTURES: Fixture[] = [
     state: "dismissed",
     first: 30 * 24,
     rate: () => 1,
-    lines: ["error Failed to load font 7f3a9c21.woff2"],
+    lines: [],
+    people: 1,
   },
 ];
+
+/** The web repository's problems are PostHog's in the mock; the rest are Loki's. */
+const sourceOf = (f: Fixture): SignalKind => (f.repo === "p-web" ? "posthog" : "loki");
 
 export function seedSignals(world: { projects: Project[]; settings: Settings }) {
   const mode = new URLSearchParams(location.search).get("signals");
@@ -104,6 +153,8 @@ export function seedSignals(world: { projects: Project[]; settings: Settings }) 
     base_url: "https://acme.grafana.net",
     datasource: "grafanacloud-logs",
   };
+  world.settings.posthog_connected = true;
+  world.settings.posthog = { host: "https://eu.posthog.com" };
   if (mode === "none") return;
   for (const p of world.projects) {
     if (p.id === "p-api")
@@ -111,7 +162,8 @@ export function seedSignals(world: { projects: Project[]; settings: Settings }) 
         { environment: "production", selector: '{app="api", env="production"}' },
         { environment: "staging", selector: '{app="api", env="staging"}' },
       ];
-    if (p.id === "p-web") p.signals = [{ environment: "production", selector: '{app="web"}' }];
+    if (p.id === "p-web")
+      p.signals = [{ environment: "production", kind: "posthog", selector: "", project: "12345" }];
   }
 }
 
@@ -137,8 +189,10 @@ export function signalAnswers(world: { projects: Project[]; settings: Settings }
       state = dismissed.get(f.id) ? "dismissed" : f.state === "dismissed" ? "known" : f.state;
     if (state === "new" && now - firstSeen > range) state = "known";
     const releaseAt = now - 1.1 * HOUR;
+    const source = sourceOf(f);
     return {
       id: f.id,
+      source,
       repo: f.repo,
       repoName: name(f.repo),
       environment: f.environment,
@@ -161,7 +215,12 @@ export function signalAnswers(world: { projects: Project[]; settings: Settings }
         line,
         labels: { app: name(f.repo), env: f.environment, level: "error" },
       })),
-      explore: `https://acme.grafana.net/explore?schemaVersion=1&panes=${encodeURIComponent("{}")}`,
+      people: f.people === undefined ? null : Math.min(count, f.people),
+      stack: f.stack ?? null,
+      link:
+        source === "posthog"
+          ? `https://eu.posthog.com/project/12345/error-tracking/0193${f.id}`
+          : `https://acme.grafana.net/explore?schemaVersion=1&panes=${encodeURIComponent("{}")}`,
       sourceError: null,
       readAt,
     };
@@ -176,6 +235,7 @@ export function signalAnswers(world: { projects: Project[]; settings: Settings }
           repo: p.id,
           repoName: p.name,
           environment: s.environment,
+          kind: s.kind ?? "loki",
           readAt,
           error: null,
           failures: 0,
@@ -187,7 +247,7 @@ export function signalAnswers(world: { projects: Project[]; settings: Settings }
           .find((p) => p.id === f.repo)
           ?.signals?.some((s) => s.environment === f.environment);
       return {
-        connected: !!world.settings.grafana_connected,
+        connected: !!world.settings.grafana_connected || !!world.settings.posthog_connected,
         unset: world.projects.filter((p) => !p.signals?.length).map((p) => p.name),
         sources,
         problems:
@@ -210,10 +270,17 @@ export function signalAnswers(world: { projects: Project[]; settings: Settings }
       return null;
     },
     set_signal_sources: (a: Record<string, unknown>) => {
-      const sources = (a.sources as SignalSource[]).filter((s) => s.environment || s.selector);
-      const bad = sources.find((s) => !s.selector.trim().startsWith("{"));
-      if (bad)
-        throw `${bad.environment}: a stream selector starts with { and names labels, like {app="api"}.`;
+      const sources = (a.sources as SignalSource[]).filter(
+        (s) => s.environment || s.selector || s.project,
+      );
+      for (const s of sources) {
+        if (s.kind === "posthog") {
+          if (!POSTHOG_PROJECTS.some((p) => p.id === s.project))
+            throw `${s.environment}: choose the PostHog project its errors are in.`;
+          if (s.property && !s.value) throw `${s.environment}: give ${s.property} a value.`;
+        } else if (!s.selector.trim().startsWith("{"))
+          throw `${s.environment}: a stream selector starts with { and names labels, like {app="api"}.`;
+      }
       const p = world.projects.find((x) => x.id === a.projectId);
       if (p) p.signals = sources;
       setTimeout(() => void emit("signals:changed"), 300);

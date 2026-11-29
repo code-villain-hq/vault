@@ -102,8 +102,7 @@ pub fn merge(
                 fine: Default::default(),
                 history_from: None,
                 lines: Vec::new(),
-                dismissed_at: None,
-                back_from_dismissed: false,
+                ..Problem::default()
             }
         });
         if p.dismissed_at.is_some() && at - p.last_seen >= 7 * super::DAY_MS {
@@ -129,7 +128,7 @@ pub fn merge(
 }
 
 /// Keep the `MAX_PROBLEMS` seen last of one repository's environment.
-fn cap(kept: &mut Kept, repo: &str, environment: &str) -> bool {
+pub(super) fn cap(kept: &mut Kept, repo: &str, environment: &str) -> bool {
     let mut mine: Vec<(i64, String)> = kept
         .problems
         .values()

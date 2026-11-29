@@ -2,10 +2,12 @@
 //! from their logs by the backend and kept in `signals.json` beside
 //! `config.json`, so the view has something to show before the first read.
 //!
-//! Loki is the one source so far. `group.rs` says which lines are one
-//! problem, `read.rs` reads them, and `decide` says where each stands.
+//! Two sources: Loki, whose lines `group.rs` makes into problems and
+//! `read.rs` reads, and PostHog, whose own issues are the problems
+//! (`posthog.rs`). `decide` says where each stands.
 
 pub mod group;
+pub mod posthog;
 pub mod read;
 pub mod run;
 
@@ -14,6 +16,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+pub use crate::config::SignalKind;
 
 pub const HOUR_MS: i64 = 3_600_000;
 pub const DAY_MS: i64 = 24 * HOUR_MS;
@@ -29,10 +33,13 @@ pub const HISTORY_MS: i64 = 8 * DAY_MS;
 /// A problem quiet this long is forgotten.
 const FORGET_MS: i64 = 14 * DAY_MS;
 
-/// One problem: one group of lines in one repository and environment.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// One problem: one group of lines, or one PostHog issue, in one
+/// repository and environment.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Problem {
     pub id: String,
+    #[serde(default)]
+    pub source: SignalKind,
     /// The project it belongs to, by id.
     pub repo: String,
     pub environment: String,
@@ -62,6 +69,52 @@ pub struct Problem {
     /// It was dismissed, and spiked or came back after 7 quiet days (SIG-11).
     #[serde(default)]
     pub back_from_dismissed: bool,
+    /// How many people it happened to (PostHog only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub people: Option<People>,
+    /// Its newest stack trace (PostHog only, SIG-9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack: Option<Stack>,
+}
+
+/// People it happened to in each of the view's ranges. Counts of distinct
+/// people do not add up across hours, so each range is asked for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct People {
+    pub hour: u32,
+    pub day: u32,
+    pub week: u32,
+}
+
+impl People {
+    pub fn within(&self, range_ms: i64) -> u32 {
+        match range_ms {
+            r if r <= HOUR_MS => self.hour,
+            r if r <= DAY_MS => self.day,
+            _ => self.week,
+        }
+    }
+}
+
+/// An exception's type, message and frames, the innermost call first.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stack {
+    pub kind: String,
+    pub message: String,
+    pub frames: Vec<Frame>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Frame {
+    pub function: String,
+    pub file: String,
+    #[serde(default)]
+    pub line: Option<u32>,
+    /// In the repository's own code, as PostHog says.
+    #[serde(default)]
+    pub in_app: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -78,6 +131,8 @@ pub struct Line {
 pub struct SourceRead {
     pub repo: String,
     pub environment: String,
+    #[serde(default)]
+    pub kind: SignalKind,
     /// Read up to here, epoch nanoseconds: the next read starts there.
     #[serde(default)]
     pub read_to_ns: i64,
@@ -272,8 +327,7 @@ mod tests {
             fine: BTreeMap::new(),
             history_from: Some(NOW - HISTORY_MS),
             lines: vec![],
-            dismissed_at: None,
-            back_from_dismissed: false,
+            ..Problem::default()
         }
     }
 

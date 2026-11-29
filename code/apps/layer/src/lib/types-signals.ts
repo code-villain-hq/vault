@@ -3,11 +3,37 @@
  * `signals.rs`. Times are epoch milliseconds.
  */
 
+/** Where Signals reads problems from (SIG-2). */
+export type SignalKind = "loki" | "posthog";
+
 /** Where one environment of a repository logs its problems (SIG-3). */
 export interface SignalSource {
   environment: string;
-  /** A Loki stream selector; with a `|`, the whole query. */
+  /** Loki when left out, as in config written before PostHog. */
+  kind?: SignalKind;
+  /** A Loki stream selector; with a `|`, the whole query. Empty for PostHog. */
   selector: string;
+  /** PostHog: the project's id. */
+  project?: string | null;
+  /** PostHog: an event property that tells this environment apart, and its value. */
+  property?: string | null;
+  value?: string | null;
+}
+
+/** A PostHog stack trace (SIG-9), innermost frame first. */
+export interface SignalFrame {
+  /** Empty when PostHog names none. */
+  function: string;
+  file: string;
+  line: number | null;
+  /** The service's own code, not a library's. */
+  inApp: boolean;
+}
+
+export interface SignalStack {
+  kind: string;
+  message: string;
+  frames: SignalFrame[];
 }
 
 /** Where a problem stands (SIG-6), in the order it is decided. */
@@ -46,13 +72,20 @@ export interface SignalProblem {
   backFromDismissed: boolean;
   releases: SignalRelease[];
   lines: SignalLine[];
-  explore: string | null;
+  source: SignalKind;
+  /** PostHog: how many people it happened to in the view's range. */
+  people: number | null;
+  /** PostHog: its newest exception's stack trace. */
+  stack: SignalStack | null;
+  /** Its page where it is kept: Grafana Explore for Loki, the issue in PostHog. */
+  link: string | null;
   sourceError: string | null;
   readAt: number | null;
 }
 
 export interface SignalSourceRead {
   repo: string;
+  kind: SignalKind;
   repoName: string;
   environment: string;
   readAt: number | null;
@@ -62,7 +95,7 @@ export interface SignalSourceRead {
 }
 
 export interface SignalsView {
-  /** Grafana is connected (Settings → Logs). */
+  /** Grafana or PostHog is connected (Settings → Logs). */
   connected: boolean;
   /** Repositories that say nowhere where their problems are (SIG-14). */
   unset: string[];

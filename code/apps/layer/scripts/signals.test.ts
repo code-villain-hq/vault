@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
   countWords,
+  frameWords,
   hotFrom,
   investigatePrompt,
+  ownFrame,
   sourceWords,
   squeeze,
   standingWords,
@@ -34,7 +36,10 @@ const problem = (over: Partial<SignalProblem> = {}): SignalProblem => ({
   backFromDismissed: false,
   releases: [],
   lines: [],
-  explore: null,
+  source: "loki",
+  people: null,
+  stack: null,
+  link: null,
   sourceError: null,
   readAt: NOW - MIN,
   ...over,
@@ -56,6 +61,15 @@ describe("how often it happened (SIG-7)", () => {
   test("one line is a line, and a capped read says at least", () => {
     expect(countWords(problem({ count: 1 }))).toBe("1 log line");
     expect(countWords(problem({ count: 1200, more: true }))).toBe("at least 1,200 log lines");
+  });
+
+  test("PostHog's say times and to how many people", () => {
+    expect(countWords(problem({ source: "posthog", count: 48, people: 12 }))).toBe(
+      "48 times to 12 people",
+    );
+    expect(countWords(problem({ source: "posthog", count: 1, people: 1 }))).toBe(
+      "1 time to 1 person",
+    );
   });
 });
 
@@ -87,9 +101,13 @@ describe("where a problem stands (SIG-7)", () => {
 
 describe("a source that cannot be read (SIG-5)", () => {
   test("says nothing while it reads, and since when once it fails", () => {
-    expect(sourceWords(null, NOW)).toBeNull();
-    expect(sourceWords("403", null)).toBe("Loki: can't read it yet. 403");
-    expect(sourceWords("403", NOW)).toMatch(/^Loki: can't read since \d\d:\d\d\. 403$/);
+    expect(sourceWords("loki", null, NOW)).toBeNull();
+    expect(sourceWords("loki", "403", null)).toBe("Loki: can't read it yet. 403");
+    expect(sourceWords("loki", "403", NOW)).toMatch(/^Loki: can't read since \d\d:\d\d\. 403$/);
+  });
+
+  test("names the source it is", () => {
+    expect(sourceWords("posthog", "429", null)).toBe("PostHog: can't read it yet. 429");
   });
 });
 
@@ -131,7 +149,7 @@ describe("Investigate's first prompt (SIG-10)", () => {
       labels: {},
     }));
     const prompt = investigatePrompt(
-      problem({ lines, explore: "https://acme.grafana.net/explore" }),
+      problem({ lines, link: "https://acme.grafana.net/explore" }),
       "last 24 hours",
       NOW,
     );
@@ -148,5 +166,50 @@ describe("Investigate's first prompt (SIG-10)", () => {
     const prompt = investigatePrompt(problem(), "last hour", NOW);
     expect(prompt).not.toContain("Grafana:");
     expect(prompt).not.toContain("\n\n\n");
+  });
+});
+
+const STACK = {
+  kind: "RateLimitError",
+  message: "429 Too Many Requests",
+  frames: [
+    { function: "fetchJson", file: "node_modules/ky/core.js", line: 208, inApp: false },
+    { function: "searchHotels", file: "src/lib/supplier.ts", line: 88, inApp: true },
+    { function: "", file: "src/routes/search.ts", line: null, inApp: true },
+  ],
+};
+
+describe("a PostHog stack trace (SIG-9)", () => {
+  test("the frame to look at is the innermost in the service's own code", () => {
+    expect(ownFrame(STACK.frames)).toBe(1);
+    expect(ownFrame([STACK.frames[0]])).toBe(-1);
+  });
+
+  test("a frame reads as its function and where it is, or anonymous", () => {
+    expect(frameWords(STACK.frames[1])).toBe("searchHotels (src/lib/supplier.ts:88)");
+    expect(frameWords(STACK.frames[2])).toBe("<anonymous> (src/routes/search.ts)");
+  });
+
+  test("Investigate carries PostHog's link, the tools and the stack with its own frame marked", () => {
+    const prompt = investigatePrompt(
+      problem({
+        source: "posthog",
+        people: 3,
+        stack: STACK,
+        link: "https://eu.posthog.com/project/1/error-tracking/abc",
+      }),
+      "last 24 hours",
+      NOW,
+    );
+    expect(prompt).toStartWith("Look into this production problem from PostHog");
+    expect(prompt).toContain("12 times to 3 people in the last 24 hours");
+    expect(prompt).toContain(
+      "Its issue in PostHog: https://eu.posthog.com/project/1/error-tracking/abc",
+    );
+    expect(prompt).toContain("signal_get (id x) and posthog_issue");
+    expect(prompt).toContain("RateLimitError: 429 Too Many Requests");
+    expect(prompt).toContain("→ searchHotels (src/lib/supplier.ts:88)");
+    expect(prompt).toContain("  fetchJson (node_modules/ky/core.js:208) [library]");
+    expect(prompt).not.toContain("grafana_logs");
   });
 });

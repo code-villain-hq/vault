@@ -714,7 +714,9 @@ const CEILINGS: Record<string, number> = {
   // commands/tracker_tools.rs, which brought it back to 944. The routine
   // tools (§29) and set_base joining the spec tools' dispatch took it to 963.
   // The GitHub source of a ticket a task is linked to (PR-19) took it to 971.
-  "src-tauri/src/mcp.rs": 975,
+  // PostHog's and Signals' tools (SIG-13), defined in their own files, only
+  // joining the list and the dispatch, took it to 979.
+  "src-tauri/src/mcp.rs": 980,
   // Sub-task tickets read through the tracker each epic is linked to (PR-19)
   // took these to 601 and 602.
   "src-tauri/src/commands/epics.rs": 610,
@@ -794,13 +796,16 @@ const features = existsSync("docs/features.md") ? read("docs/features.md") : "";
 const architecture = existsSync("docs/architecture.md") ? read("docs/architecture.md") : "";
 
 // Every file that defines MCP tools: the browser's are kept with the browser,
-// Grafana's with the rest of Grafana, S3's with the rest of S3.
+// Grafana's with the rest of Grafana, S3's with the rest of S3, PostHog's
+// and Signals' with theirs.
 for (const file of [
   "src-tauri/src/mcp.rs",
   "src-tauri/src/mcp/details.rs",
   "src-tauri/src/browser/tools.rs",
   "src-tauri/src/commands/grafana.rs",
   "src-tauri/src/commands/s3_logs.rs",
+  "src-tauri/src/commands/posthog.rs",
+  "src-tauri/src/commands/signals.rs",
   "src-tauri/src/commands/finish_tool.rs",
   "src-tauri/src/commands/epic_tools.rs",
   "src-tauri/src/commands/henchman_tools.rs",

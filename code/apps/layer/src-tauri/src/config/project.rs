@@ -80,14 +80,35 @@ pub struct Project {
     pub signals: Vec<SignalSource>,
 }
 
-/// One environment of a repository, and the Loki stream selector its
-/// lines are in (SIG-3). A selector with a pipeline (`|`) is a whole
-/// query, and its lines are taken as errors as they come.
+/// One environment of a repository, and where its problems are (SIG-3):
+/// a Loki stream selector, or a PostHog project with, optionally, an
+/// event property and value that pick this service out of a shared one.
+/// A selector with a pipeline (`|`) is a whole query, and its lines are
+/// taken as errors as they come.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SignalSource {
     pub environment: String,
+    #[serde(default)]
+    pub kind: SignalKind,
+    #[serde(default)]
     pub selector: String,
+    /// The PostHog project, by id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub property: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+}
+
+/// Where a source's problems come from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SignalKind {
+    #[default]
+    Loki,
+    Posthog,
 }
 
 impl Project {

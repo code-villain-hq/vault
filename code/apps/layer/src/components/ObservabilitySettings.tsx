@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { GrafanaDatasource } from "../lib/types";
 import { useStore } from "../store";
+import { PosthogSource } from "./PosthogSettings";
 import { S3LogSources } from "./S3LogSources";
 import {
   ChangeRow,
@@ -18,7 +19,8 @@ import { ErrorMessage, Field, useFailure } from "./ui";
 
 /**
  * Settings → Logs: where agents read your services' logs (§23):
- * Grafana's Loki, and logs kept in S3, each a card of its own.
+ * Grafana's Loki, PostHog's errors (§31) and logs kept in S3, each a card
+ * of its own.
  */
 export function ObservabilitySettings() {
   return (
@@ -28,6 +30,7 @@ export function ObservabilitySettings() {
         and nothing is changed where the logs are kept.
       </p>
       <GrafanaSource />
+      <PosthogSource />
       <S3LogSources />
     </>
   );

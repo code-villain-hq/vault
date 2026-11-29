@@ -553,7 +553,7 @@ export const api = {
   setSpecFirst: (on: boolean) => invoke<void>("set_spec_first", { on }),
   setWorktreeRoot: (path: string | null) => invoke<void>("set_worktree_root", { path }),
   setUiPrefs: (ui: UiPrefs) => invoke<void>("set_ui_prefs", { ui }),
-  disconnect: (which: "jira" | "github" | "slack" | "grafana", source?: string) =>
+  disconnect: (which: "jira" | "github" | "slack" | "grafana" | "posthog", source?: string) =>
     invoke<void>("disconnect", { which, source }),
   cursorIdeInstalled: () => invoke<boolean>("cursor_ide_installed"),
   openInCursor: (path: string) => invoke<void>("open_in_cursor", { path }),

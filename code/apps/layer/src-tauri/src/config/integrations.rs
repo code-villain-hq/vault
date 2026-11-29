@@ -227,6 +227,15 @@ pub struct GrafanaConfig {
     pub datasource: Option<String>,
 }
 
+/// The PostHog that Signals reads exceptions from (SIG-2). Its personal API
+/// key is in the keychain; its projects are asked of it, not kept.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PosthogConfig {
+    /// The app's address: https://us.posthog.com, https://eu.posthog.com,
+    /// or a self-hosted one.
+    pub host: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -9,7 +9,7 @@ use serde::Serialize;
 use tauri::Emitter;
 use tauri::{AppHandle, Runtime, State};
 
-use crate::config::{GrafanaConfig, JiraConfig, SlackBotConfig, SlackConfig, TrackerKind, UiPrefs};
+use crate::config::{GrafanaConfig, JiraConfig, PosthogConfig, SlackBotConfig, SlackConfig, TrackerKind, UiPrefs};
 use crate::error::{Error, Result};
 use crate::secrets;
 use crate::shellenv;
@@ -33,6 +33,7 @@ pub struct Settings {
     pub github_issue_source: Option<String>,
     pub slack: Option<SlackConfig>,
     pub grafana: Option<GrafanaConfig>,
+    pub posthog: Option<PosthogConfig>,
     pub slack_bot: Option<SlackBotConfig>,
     /// The models each ACP agent last offered, for the bot's (BOT-17).
     pub agent_models: std::collections::HashMap<String, Vec<crate::config::ModelChoice>>,
@@ -61,6 +62,7 @@ pub struct Settings {
     pub github_connected: bool,
     pub slack_connected: bool,
     pub grafana_connected: bool,
+    pub posthog_connected: bool,
     /// Logs in S3 agents read (OBS-9).
     pub log_sources: Vec<crate::config::LogSource>,
     /// What each source's queries scanned today, in bytes, by id (OBS-14).
@@ -106,6 +108,7 @@ pub fn get_settings(state: State<AppState>) -> Settings {
         github_issue_source: c.github_issue_host().map(str::to_string),
         slack_connected: super::notifications(&c).is_some(),
         grafana_connected: c.grafana.is_some(),
+        posthog_connected: c.posthog.is_some(),
         log_sources: c.log_sources.clone(),
         log_scanned_today: super::scanned_today(),
         phone_open: c.phone.tailscale || c.phone.home,
@@ -125,6 +128,7 @@ pub fn get_settings(state: State<AppState>) -> Settings {
         jira: c.jira,
         slack: c.slack,
         grafana: c.grafana,
+        posthog: c.posthog,
         slack_bot: c.slack_bot,
         agent_models: c.agent_models,
         henchman_on: !c.henchman.off,
@@ -308,6 +312,10 @@ fn disconnect_inner(state: &AppState, which: &str, source: Option<&str>) -> Resu
         "grafana" => {
             secrets::delete(secrets::GRAFANA)?;
             state.config.update(|c| c.grafana = None)
+        }
+        "posthog" => {
+            secrets::delete(secrets::POSTHOG)?;
+            state.config.update(|c| c.posthog = None)
         }
         "slack" => super::disconnect_bot(state),
         other => Err(Error::NotFound(format!("integration {other}"))),

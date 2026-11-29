@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { readOneOf, write } from "../../lib/persist";
-import { sourceWords } from "../../lib/signal-words";
+import { SOURCE_NAMES, sourceWords } from "../../lib/signal-words";
 import { NEEDS_A_LOOK, needsALook, useSignals } from "../../lib/signals";
 import { ago } from "../../lib/time";
 import {
@@ -17,7 +17,7 @@ import "./signals.css";
 
 const TABS = ["look", "known", "dismissed"] as const;
 type Tab = (typeof TABS)[number];
-const GROUPS = ["state", "repo"] as const;
+const GROUPS = ["state", "repo", "source"] as const;
 type Group = (typeof GROUPS)[number];
 
 /**
@@ -57,13 +57,21 @@ export function SignalsView() {
           heading: name,
           problems: shown.filter((p) => p.repoName === name),
         }))
-      : tab === "look"
-        ? NEEDS_A_LOOK.map((n) => ({
-            id: n.state,
-            heading: n.heading,
-            problems: look.filter((p) => p.state === n.state),
-          })).filter((s) => s.problems.length > 0)
-        : [{ id: tab, heading: "", problems: shown }];
+      : group === "source"
+        ? (["posthog", "loki"] as const)
+            .map((kind) => ({
+              id: `source:${kind}`,
+              heading: SOURCE_NAMES[kind],
+              problems: shown.filter((p) => p.source === kind),
+            }))
+            .filter((s) => s.problems.length > 0)
+        : tab === "look"
+          ? NEEDS_A_LOOK.map((n) => ({
+              id: n.state,
+              heading: n.heading,
+              problems: look.filter((p) => p.state === n.state),
+            })).filter((s) => s.problems.length > 0)
+          : [{ id: tab, heading: "", problems: shown }];
   const broken = view.sources.filter((s) => s.error);
 
   return (
@@ -76,6 +84,7 @@ export function SignalsView() {
             [
               ["state", "Where it stands"],
               ["repo", "Repository"],
+              ["source", "Source"],
             ] as const
           ).map(([g, label]) => (
             <button
@@ -138,7 +147,7 @@ export function SignalsView() {
       {error && <p className="review-note warn">{error}</p>}
       {broken.map((s) => (
         <p key={`${s.repo}:${s.environment}`} className="review-note warn">
-          {s.repoName} · {s.environment}: {sourceWords(s.error, s.readAt)}
+          {s.repoName} · {s.environment}: {sourceWords(s.kind, s.error, s.readAt)}
         </p>
       ))}
       {view.sources.some((s) => s.more) && (
@@ -203,7 +212,7 @@ function whyEmpty(view: View) {
   if (!view.connected)
     return (
       <Empty title="No logs connected">
-        <p>Connect Grafana to see the errors your repositories' services log.</p>
+        <p>Connect Grafana or PostHog to see the errors your repositories' services log.</p>
         <button
           type="button"
           className="ui-button ui-button-primary"
@@ -217,7 +226,7 @@ function whyEmpty(view: View) {
     return (
       <Empty title="No repository says where its problems are">
         <p>
-          Give each repository a Loki stream selector per environment in Repos
+          Give each repository a Loki stream selector or a PostHog project per environment in Repos
           {view.unset.length > 0 && <>: {view.unset.join(", ")}</>}.
         </p>
         <button

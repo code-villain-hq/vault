@@ -7,6 +7,7 @@ import type {
   JiraConfig,
   LogSource,
   ModelChoice,
+  PosthogConfig,
   SlackBotConfig,
   SlackConfig,
 } from "./types-integrations";
@@ -520,6 +521,8 @@ export interface Settings extends SpecSettings {
   github_issue_source: string | null;
   slack: SlackConfig | null;
   grafana: GrafanaConfig | null;
+  /** Kept on this Mac only: not shared through the workspace. */
+  posthog: PosthogConfig | null;
   slack_bot: SlackBotConfig | null;
   /** The models each ACP agent last offered, by agent id (BOT-17). */
   agent_models: Record<string, ModelChoice[]>;
@@ -539,6 +542,7 @@ export interface Settings extends SpecSettings {
   github_connected: boolean;
   slack_connected: boolean;
   grafana_connected: boolean;
+  posthog_connected: boolean;
   /** Logs in S3 agents read (OBS-9). */
   log_sources: LogSource[];
   /** What each source's queries scanned today, in bytes, by id (OBS-14). */

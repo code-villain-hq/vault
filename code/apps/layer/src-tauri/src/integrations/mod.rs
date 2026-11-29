@@ -2,6 +2,7 @@ pub mod aws;
 pub mod github;
 pub mod grafana;
 pub mod jira;
+pub mod posthog;
 pub mod slack;
 pub mod slack_bot;
 

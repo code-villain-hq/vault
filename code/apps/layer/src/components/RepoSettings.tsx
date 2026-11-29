@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { updateByFor } from "../lib/derive";
 import type { Project, RepoHealth, SpecCommit, UpdateBy } from "../lib/types";
-import type { SignalSource } from "../lib/types-signals";
 import { useStore } from "../store";
 
 // A repository's own settings, as fields on its row in the Repos view.
@@ -153,109 +152,6 @@ export function RepoSpecs({
           under Settings → Code.
         </span>
       )}
-    </div>
-  );
-}
-
-/**
- * Where a repository's problems are, per environment (SIG-3): a Loki
- * stream selector each. Saving checks every selector against the site's
- * labels first, so one that matches nothing is never kept.
- */
-export function RepoSignals({
-  p,
-  onSave,
-}: {
-  p: Project;
-  onSave: (sources: SignalSource[]) => Promise<boolean>;
-}) {
-  const saved = p.signals ?? [];
-  const [rows, setRows] = useState<SignalSource[] | null>(null);
-  const [saving, setSaving] = useState(false);
-  const edit = (i: number, patch: Partial<SignalSource>) =>
-    setRows((r) => (r ?? []).map((row, k) => (k === i ? { ...row, ...patch } : row)));
-
-  if (!rows)
-    return (
-      <div className="repo-sub repo-signals">
-        <span className="muted">Signals</span>
-        {saved.length === 0 ? (
-          <span className="faint">no Loki source</span>
-        ) : (
-          saved.map((s) => (
-            <span key={s.environment} className="repo-signal" title={s.selector}>
-              {s.environment} <code>{s.selector}</code>
-            </span>
-          ))
-        )}
-        <button
-          type="button"
-          className="ui-link"
-          onClick={() =>
-            setRows(saved.length ? saved : [{ environment: "production", selector: "" }])
-          }
-        >
-          {saved.length ? "Edit" : "Set"}
-        </button>
-      </div>
-    );
-
-  return (
-    <div className="repo-signals-edit">
-      {rows.map((row, i) => (
-        // oxlint-disable-next-line react/no-array-index-key -- rows being typed have no ids yet, only their order
-        <div key={i} className="repo-sub">
-          <input
-            className="ui-field repo-signal-env"
-            aria-label="Environment"
-            value={row.environment}
-            placeholder="production"
-            spellCheck={false}
-            onChange={(e) => edit(i, { environment: e.target.value })}
-          />
-          <input
-            className="ui-field repo-signal-selector mono"
-            aria-label="Loki stream selector"
-            value={row.selector}
-            placeholder='{app="api", env="production"}'
-            spellCheck={false}
-            onChange={(e) => edit(i, { selector: e.target.value })}
-          />
-          <button
-            type="button"
-            className="ui-link"
-            onClick={() => setRows((r) => (r ?? []).filter((_, k) => k !== i))}
-          >
-            Remove
-          </button>
-        </div>
-      ))}
-      <div className="repo-sub">
-        <button
-          type="button"
-          className="ui-link"
-          onClick={() => setRows((r) => [...(r ?? []), { environment: "", selector: "" }])}
-        >
-          Add environment
-        </button>
-        <div className="spacer" />
-        <button type="button" className="ui-button" onClick={() => setRows(null)}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          className="ui-button ui-button-primary"
-          disabled={saving}
-          onClick={async () => {
-            setSaving(true);
-            const ok = await onSave(rows);
-            setSaving(false);
-            if (ok) setRows(null);
-          }}
-        >
-          {saving ? "Checking…" : "Save"}
-        </button>
-      </div>
     </div>
   );
 }

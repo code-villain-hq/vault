@@ -3,15 +3,18 @@ import { useState, type MouseEvent } from "react";
 import { api } from "../../lib/api";
 import {
   countWords,
+  frameWords,
   hotFrom,
   investigatePrompt,
+  ownFrame,
+  SOURCE_NAMES,
   sourceWords,
   squeeze,
   standingWords,
   startedWords,
 } from "../../lib/signal-words";
 import { useSignals } from "../../lib/signals";
-import type { SignalProblem } from "../../lib/types-signals";
+import type { SignalProblem, SignalStack } from "../../lib/types-signals";
 import { useStore } from "../../store";
 import { ContextMenu, type MenuItem } from "../menu";
 
@@ -41,7 +44,7 @@ function Bars({ values, hot, height }: { values: number[]; hot: number | null; h
 /**
  * One problem (SIG-7): its message and when it started, the facts under
  * it, then where it stands with what to do about it. Opening it shows the
- * chart and the newest lines (SIG-9).
+ * chart and the newest lines, or for PostHog the newest stack trace (SIG-9).
  */
 export function SignalCard({ p }: { p: SignalProblem }) {
   const range = useSignals((s) => s.range);
@@ -49,13 +52,15 @@ export function SignalCard({ p }: { p: SignalProblem }) {
   const agents = useStore((s) => s.agents);
   const fail = useStore((s) => s.fail);
   const [open, setOpen] = useState(false);
-  const [logs, setLogs] = useState(true);
+  // Lines for Loki, the stack for PostHog: one toggle shows either.
+  const [shown, setShown] = useState(true);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const now = Date.now();
   const rangeMs = RANGE_MS[range];
   const started = startedWords(p, rangeMs, now);
   const standing = standingWords(p, now);
-  const broken = sourceWords(p.sourceError, p.readAt);
+  const broken = sourceWords(p.source, p.sourceError, p.readAt);
+  const evidence = p.source === "posthog" ? !!p.stack?.frames.length : p.lines.length > 0;
   const spark = squeeze(p.buckets, SPARK_BARS);
 
   async function investigate(agentId: string) {
@@ -119,16 +124,16 @@ export function SignalCard({ p }: { p: SignalProblem }) {
           <Bars values={spark} hot={hotFrom(p, spark.length, rangeMs, now)} height={14} />
         </span>
         <span className="spacer" />
-        {p.explore && (
+        {p.link && (
           <button
             type="button"
             className="ui-link"
             onClick={(e) => {
               stop(e);
-              void openUrl(p.explore ?? "").catch(fail);
+              void openUrl(p.link ?? "").catch(fail);
             }}
           >
-            Grafana ↗
+            {p.source === "posthog" ? SOURCE_NAMES.posthog : "Grafana"} ↗
           </button>
         )}
       </div>
@@ -136,18 +141,18 @@ export function SignalCard({ p }: { p: SignalProblem }) {
       <div className="review-state">
         <span className={`said${standing.tone ? ` ${standing.tone}` : ""}`}>{standing.text}</span>
         <span className="spacer" />
-        {open && p.lines.length > 0 && (
+        {open && evidence && (
           <span className="review-toggles">
             <button
               type="button"
               className="ui-button review-toggle"
-              aria-expanded={logs}
+              aria-expanded={shown}
               onClick={(e) => {
                 stop(e);
-                setLogs((l) => !l);
+                setShown((l) => !l);
               }}
             >
-              Logs
+              {p.source === "posthog" ? "Stack" : "Logs"}
             </button>
           </span>
         )}
@@ -177,7 +182,8 @@ export function SignalCard({ p }: { p: SignalProblem }) {
       {open && (
         <div className="sig-detail" {...boundary}>
           <Chart p={p} rangeMs={rangeMs} now={now} />
-          {logs && p.lines.length > 0 && (
+          {shown && p.source === "posthog" && p.stack && <Stack stack={p.stack} />}
+          {shown && p.source !== "posthog" && p.lines.length > 0 && (
             <pre className="sig-lines">
               {p.lines.map((l) => (
                 <span key={`${l.time}:${l.line}`}>
@@ -196,6 +202,37 @@ export function SignalCard({ p }: { p: SignalProblem }) {
           <ContextMenu {...menu} onClose={() => setMenu(null)} />
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * The newest exception's stack (SIG-9), innermost first, the first frame in
+ * the service's own code picked out: that is where to look.
+ */
+function Stack({ stack }: { stack: SignalStack }) {
+  const own = ownFrame(stack.frames);
+  return (
+    <div className="sig-stack">
+      {(stack.kind || stack.message) && (
+        <div className="sig-exception">
+          {stack.kind && <b>{stack.kind}</b>}
+          {stack.kind && stack.message && ": "}
+          {stack.message}
+        </div>
+      )}
+      <pre className="sig-lines">
+        {stack.frames.map((f, i) => (
+          <span
+            // oxlint-disable-next-line react/no-array-index-key -- a stack's frames, in order; one function can repeat
+            key={i}
+            className={i === own ? "own" : f.inApp ? undefined : "lib"}
+          >
+            {frameWords(f)}
+            {"\n"}
+          </span>
+        ))}
+      </pre>
     </div>
   );
 }

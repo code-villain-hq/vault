@@ -1672,6 +1672,9 @@ never hold credentials themselves.
 | `grafana_datasources` | the connected Grafana's Loki datasources, and which one the user chose (OBS-5) | |
 | `grafana_logs` | log lines for a LogQL query or a Grafana Explore link, newest first, paged (OBS-3, OBS-4) | |
 | `grafana_labels` | a Loki datasource's label names, or one label's values | |
+| `posthog_issue` | one PostHog error tracking issue: its days' counts and people, and its 5 newest exceptions with their stacks (SIG-13) | |
+| `signals_list` | the problems Signals shows, in a range: where each stands, its counts and its link (SIG-13) | |
+| `signal_get` | one problem with its chart's buckets, its newest lines or stack, and its releases (SIG-13) | |
 | `s3_logs_sources` | the S3 log sources the user set up, with their Athena tables' columns (OBS-9) | |
 | `s3_logs_list` | the folders and files under a path in a source, paged (OBS-11) | |
 | `s3_logs_read` | a file's text, unpacked, cut, or only its lines containing some text (OBS-11) | |
@@ -5032,14 +5035,12 @@ ACME-118". Charts and queries stay in Grafana and PostHog (and in Raven,
 for the studio's own apps); Signals links to them. The sketch is
 `storyboards/signals.html`.
 
-**Built so far: Loki.** Grafana's Loki is the one source (SIG-2's PostHog
-is not built). Of the requirements below, these are still the plan, not
-the app: PostHog everywhere it is named; Being fixed and Quiet after a fix
-(SIG-6) and everything about a release's tasks (SIG-7, SIG-8, SIG-10);
-Fix and Open task (SIG-10); the stack trace (SIG-9); the banner (SIG-12);
-the MCP tools (SIG-13); grouping by source (SIG-15); the top bar's status
-after two failures (SIG-5); and a repository's error filter and release
-pattern as settings (SIG-3, SIG-8: the defaults are what the app uses).
+**Built so far: Loki and PostHog.** Of the requirements below, these are
+still the plan, not the app: Being fixed and Quiet after a fix (SIG-6) and
+everything about a release's tasks (SIG-7, SIG-8, SIG-10); Fix and Open
+task (SIG-10); the banner (SIG-12); the top bar's status after two
+failures (SIG-5); and a repository's error filter and release pattern as
+settings (SIG-3, SIG-8: the defaults are what the app uses).
 
 - **SIG-1** The top bar MUST have **Signals** after Reviews. Its count is
   the problems that need a look (SIG-6: started after a release, spiking,
@@ -5099,8 +5100,10 @@ pattern as settings (SIG-3, SIG-8: the defaults are what the app uses).
   - **Known:** everything else, and the solved ones.
   - **Dismissed:** dismissed by the user (SIG-11).
   Whether a problem was seen before is read from Loki's own hourly count
-  of its lines over the 8 days before, once per problem. Until that count
-  is in, a problem is Known: nothing can be said to be new or unusual.
+  of its lines over the 8 days before, once per problem; PostHog's count
+  of its exceptions over the last 8 days comes with every read, and its
+  first sighting is the issue's own. Until that count is in, a problem is
+  Known: nothing can be said to be new or unusual.
   Needs a look holds the first five, grouped under those headings in that
   order (Started after a release, Spiking, New, Being fixed, Quiet after a
   fix); Known and Dismissed are their own tabs.
@@ -5163,14 +5166,23 @@ pattern as settings (SIG-3, SIG-8: the defaults are what the app uses).
 
 Code: `signals.rs` (problems and their states), `signals/group.rs` (SIG-4's
 grouping), `signals/read.rs` (Loki's lines and hourly counts),
+`signals/posthog.rs` (PostHog's issues, counts and stacks, by HogQL),
 `signals/run.rs` (the 5-minute loop, `signals:changed`), `git/tags.rs`
-(release tags), `commands/signals.rs` (the view, Refresh, Dismiss, a
-repository's sources); in the window `components/signals/`,
-`lib/signals.ts`, `lib/signal-words.ts` (what a card says; tests in
-`scripts/signals.test.ts`) and `RepoSignals` in `RepoSettings.tsx`.
+(release tags), `integrations/posthog.rs` (PostHog's API),
+`commands/posthog.rs` (connecting it, its projects, `posthog_issue`),
+`commands/signals.rs` (the view, Refresh, Dismiss, a repository's
+sources, `signals_list` and `signal_get`); in the window
+`components/signals/`, `lib/signals.ts`, `lib/signal-words.ts` (what a
+card says; tests in `scripts/signals.test.ts`), `RepoSignals.tsx` and
+`PosthogSettings.tsx`.
 
 Known gaps:
-- A repository's Loki sources stay on the Mac they were set on (SIG-3).
+- A repository's sources, and PostHog's address, stay on the Mac they
+  were set on (SIG-3); PostHog is not shared through the workspace.
+- PostHog is read for the last 8 days on every read, at most 200 issues
+  per environment; an issue PostHog marks suppressed or archived is not
+  shown. An environment told apart by a property is matched on its text
+  (`toString(properties.<name>) = '<value>'`).
 - Problems and dismissals are kept in `signals.json` beside
   `config.json`; a source's first read goes back 24 hours, and Loki's
   hourly counts are read for at most 30 problems per read, so a busy

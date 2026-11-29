@@ -284,6 +284,9 @@
   font-family: var(--font-mono);
   color: var(--faint);
 }
+.repo-signals-edit .repo-sub {
+  flex-wrap: wrap;
+}
 .repo-signals-edit .repo-sub .ui-field {
   padding: 2px 7px;
   font-size: var(--type-ui-small-size);
@@ -292,9 +295,17 @@
   width: 120px;
   flex: none;
 }
+.repo-signal-kind {
+  width: auto;
+  flex: none;
+}
 .repo-signal-selector {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 160px;
+  min-width: 140px;
+}
+.repo-signal-prop {
+  flex: 0 1 110px;
+  min-width: 70px;
 }
 .repo-signals .muted {
   color: var(--muted);

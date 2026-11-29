@@ -110,3 +110,18 @@
   color: var(--faint);
   margin-right: 10px;
 }
+/* PostHog's stack (SIG-9): libraries recede, the first frame of the
+   service's own code is where to look. */
+.sig-exception {
+  margin-bottom: 6px;
+  font-size: var(--type-ui-small-size);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.sig-lines .lib {
+  color: var(--faint);
+}
+.sig-lines .own {
+  color: var(--fg);
+  font-weight: 600;
+}

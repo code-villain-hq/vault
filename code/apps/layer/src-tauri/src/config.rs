@@ -27,12 +27,12 @@ mod ui;
 pub use browser::{BrowserConfig, SavedSignIn, SavedTabs};
 pub use henchman::{HenchmanAgent, HenchmanConfig, StandingOrder};
 pub use integrations::{
-    AthenaTable, FlowStatus, GithubConfig, GrafanaConfig, JiraConfig, LogSource, ModelChoice, SlackBotConfig,
-    SlackConfig, SlackThread, StartTo, TicketFlow,
+    AthenaTable, FlowStatus, GithubConfig, GrafanaConfig, JiraConfig, LogSource, ModelChoice, PosthogConfig,
+    SlackBotConfig, SlackConfig, SlackThread, StartTo, TicketFlow,
 };
 pub use layer_domain::TrackerKind;
 pub use phone::{PhoneConfig, PhoneDevice};
-pub use project::{Project, SignalSource, SpecCommit};
+pub use project::{Project, SignalKind, SignalSource, SpecCommit};
 pub use shared::Shared;
 pub use ui::UiPrefs;
 
@@ -281,6 +281,10 @@ pub struct AppConfig {
     pub slack: Option<SlackConfig>,
     #[serde(default)]
     pub grafana: Option<GrafanaConfig>,
+    /// Where Signals reads exceptions (SIG-2). Kept on this Mac; the
+    /// workspace does not share it yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posthog: Option<PosthogConfig>,
     /// Which connection the workspace's tickets come from, as its `tracker`
     /// connection says (TKT-15). Read through `tracker_in_use`.
     #[serde(default)]

@@ -67,7 +67,7 @@ import { profileAnswers } from "./profiles";
 import { reviewAnswers } from "./review";
 import { routineAnswers } from "./routines";
 import { runAnswers } from "./runs";
-import { seedSignals, signalAnswers } from "./signals";
+import { POSTHOG_PROJECTS, seedSignals, signalAnswers } from "./signals";
 import { specAnswers, specDisk } from "./spec";
 import { githubTracker } from "./tracker";
 import { ago, reviewDetailFixture, SCENARIOS } from "./world";
@@ -472,6 +472,13 @@ const answer: Record<string, Answer> = {
   },
   take_notices: () => [],
   // Connecting checks the token against the site; here any token will do.
+  // PostHog (SIG-2): connecting lists the key's projects; here any key will do.
+  posthog_connect: (a) => {
+    world.settings.posthog = { host: a.host as string };
+    world.settings.posthog_connected = true;
+    return POSTHOG_PROJECTS.length;
+  },
+  posthog_projects: () => structuredClone(POSTHOG_PROJECTS),
   grafana_connect: (a) => {
     world.settings.grafana = {
       base_url: (a.baseUrl as string).replace(/\/+$/, ""),
@@ -574,7 +581,7 @@ const answer: Record<string, Answer> = {
       void emit("slackbot:changed");
       return null;
     }
-    const which = a.which as "jira" | "grafana";
+    const which = a.which as "jira" | "grafana" | "posthog";
     world.settings[which] = null;
     world.settings[`${which}_connected`] = false;
     return null;

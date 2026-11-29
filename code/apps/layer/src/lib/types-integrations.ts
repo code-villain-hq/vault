@@ -90,6 +90,17 @@ export interface GrafanaConfig {
   datasource: string | null;
 }
 
+/** The PostHog Signals reads errors from (SIG-2): US, EU or self-hosted. */
+export interface PosthogConfig {
+  host: string;
+}
+
+/** A project the PostHog key can read. */
+export interface PosthogProject {
+  id: string;
+  name: string;
+}
+
 /** One of a Grafana site's datasources, as `/api/datasources` lists it. */
 export interface GrafanaDatasource {
   uid: string;

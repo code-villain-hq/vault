@@ -15,7 +15,8 @@ import { CleanUp } from "./CleanUp";
 import { ChevronIcon } from "./icons";
 import { RepoNotes } from "./RepoNotes";
 import { ReposElsewhere } from "./ReposElsewhere";
-import { CheckCommand, RepoSignals, RepoSpecs, UpdateByPicker } from "./RepoSettings";
+import { CheckCommand, RepoSpecs, UpdateByPicker } from "./RepoSettings";
+import { RepoSignals } from "./RepoSignals";
 import { BusyLabel, Combo, Confirm, ErrorMessage, useFailure } from "./ui";
 
 export function ReposView() {
@@ -44,6 +45,7 @@ export function ReposView() {
   const [elsewhere, setElsewhere] = useState<Elsewhere[]>([]);
   // Where each repository's problems are is asked only once Grafana is there (SIG-3).
   const grafana = useStore((s) => s.settings?.grafana_connected);
+  const posthog = useStore((s) => s.settings?.posthog_connected);
   const [confirming, setConfirming] = useState<{
     title: string;
     body: ReactNode;
@@ -434,7 +436,14 @@ export function ReposView() {
                         void setSpecs(p, toolset, commit, folder)
                       }
                     />
-                    {grafana && <RepoSignals p={p} onSave={(s) => setSignals(p, s)} />}
+                    {(grafana || posthog) && (
+                      <RepoSignals
+                        p={p}
+                        loki={!!grafana}
+                        posthog={!!posthog}
+                        onSave={(s) => setSignals(p, s)}
+                      />
+                    )}
                     {problem && (
                       <div className="repo-problem">
                         <span>
