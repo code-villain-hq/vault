@@ -215,7 +215,7 @@ bun run design:sync    # copy the vault's design tokens, shared components and f
 bun run build          # tsc && vite build
 bun run dev:app        # the app, as a dev build under its own identity
 bun run dev            # Vite alone; the mock harness is at /mock.html
-bun run release:mac    # release build, installed over /Applications
+bun run release:mac    # fast release build (no LTO, ~8 s once warm), installed over /Applications
 bun run db             # Postgres for the server, in Docker on 5436
 bun run dev:server     # the server (7680) and its web app (5176), for Acme Inc through dev-id
 bun run seed           # Acme's workspace gets a repository, a note, GitHub and a guest

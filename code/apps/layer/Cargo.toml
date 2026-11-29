@@ -37,7 +37,6 @@ sqlx = { version = "0.9", default-features = false, features = [
   "macros",
 ] }
 tempfile = "3"
-thiserror = "2"
 tokio = { version = "1.53", features = ["full"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["cors", "fs", "trace"] }
@@ -75,6 +74,18 @@ lto = true
 opt-level = 3
 panic = "unwind"
 strip = true
+
+# `bun run release:mac`, the copy installed on this Mac to try a change. The
+# release profile's whole-program LTO took over four minutes on every build;
+# without it, and incremental, a change to one file builds in about eight
+# seconds. Releases for everyone (`bun run release`) keep LTO. It inherits
+# `panic = "unwind"`, which the note above explains.
+[profile.fast]
+inherits = "release"
+codegen-units = 256
+incremental = true
+lto = false
+strip = false
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

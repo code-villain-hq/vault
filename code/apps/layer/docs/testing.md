@@ -177,7 +177,7 @@ task folders and chat rooms stay apart. Quit it before `cargo` rebuilds under
 it, or relinking kills it and its agents.
 
 ```bash
-bun run release:mac    # refuses while the installed app is running
+bun run release:mac    # refuses while the installed app is running; ~8 s once warm (profile.fast)
 ```
 
 - Rust `println!` / `eprintln!` go to the terminal that ran `dev:app`. The
