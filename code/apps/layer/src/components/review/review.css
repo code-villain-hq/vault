@@ -349,3 +349,44 @@
 .rv-ans-off {
   color: var(--muted);
 }
+
+/* Who has the fixes and what it is doing (REVW-22). */
+.rv-sentline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--read-small);
+  max-width: 100%;
+}
+.rv-sentline b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.rv-sentsays {
+  margin-right: auto;
+  min-width: 0;
+}
+.rv-sentdot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--signal);
+}
+.rv-sentline-asking .rv-sentdot,
+.rv-sentline-answered .rv-sentdot {
+  background: var(--status-warn-ink);
+}
+.rv-sentline-gone .rv-sentdot {
+  background: var(--faint);
+}
+.rv-sent {
+  color: var(--muted);
+  font-size: var(--read-small);
+  padding: 0 6px;
+  white-space: nowrap;
+}

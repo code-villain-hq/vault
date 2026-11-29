@@ -793,7 +793,7 @@ const answer: Record<string, Answer> = {
   }),
   ...profileAnswers(),
   // Layer's review before push (§30).
-  ...reviewAnswers(world.tasks),
+  ...reviewAnswers(world.tasks, () => world.panes),
   spawn_agent: (a) => {
     const p = newPane(a, "agent", a.taskId as string);
     // An ACP agent is sent its opening prompt once its conversation opens.

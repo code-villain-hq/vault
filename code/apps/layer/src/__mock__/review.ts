@@ -7,7 +7,7 @@
  * does (REVW-20), and finds the must-fix it was sent to fix fixed.
  */
 import { emit } from "@tauri-apps/api/event";
-import type { TaskView } from "../lib/types";
+import type { PaneInfo, TaskView } from "../lib/types";
 import type {
   ReviewFinding,
   ReviewProgress,
@@ -149,7 +149,22 @@ function counts(state: ReviewState): ReviewState {
   return { ...state, must_fix: blocking.length, verdict };
 }
 
-export function reviewAnswers(tasks: TaskView[]) {
+/**
+ * The agent a fix went to works on it for a few seconds and then answers
+ * without a commit, so the tab's line follows it through both (REVW-22).
+ */
+function work(pane: PaneInfo | undefined) {
+  if (!pane) return;
+  const to = (activity: PaneInfo["activity"]) => {
+    pane.activity = activity;
+    pane.activity_since = new Date().toISOString();
+    void emit("pty:activity", pane.id);
+  };
+  setTimeout(() => to("working"), 300);
+  setTimeout(() => to("done"), 8000);
+}
+
+export function reviewAnswers(tasks: TaskView[], panes: () => PaneInfo[]) {
   const now = Date.now();
   const states: Record<string, ReviewState> = {};
   for (const t of tasks) {
@@ -294,6 +309,7 @@ export function reviewAnswers(tasks: TaskView[]) {
       const ids = a.findingIds as string[];
       const edits = (a.edits ?? {}) as Record<string, string>;
       const picked = (s?.record?.findings ?? []).filter((f) => ids.includes(f.id));
+      if (a.paneId && !a.draft) work(panes().find((p) => p.id === a.paneId));
       return [
         "Layer's review found these. Fix each, commit, then call request_review.",
         ...picked.map(

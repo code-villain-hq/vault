@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Layer: from review to push</title>
+    <link rel="stylesheet" href="../src/design/color.css" />
+    <link rel="stylesheet" href="../src/design/type.css" />
+    <link rel="stylesheet" href="../src/design/shape.css" />
+    <link rel="stylesheet" href="../src/design/components.css" />
+    <link rel="stylesheet" href="../src/components/review/review.css" />
+    <style>
+      @font-face {
+        font-family: "Atkinson Hyperlegible Next";
+        src: url("../src/design/fonts/atkinson-hyperlegible-next.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Atkinson Hyperlegible Mono";
+        src: url("../src/design/fonts/atkinson-hyperlegible-mono.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Grenze Gotisch";
+        src: url("../src/design/fonts/grenze-gotisch.ttf");
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font-reading);
+        font-size: var(--type-ui-size);
+        line-height: var(--type-ui-leading);
+        padding: 40px;
+        --read: 17px;
+        --read-small: calc(var(--read) * 0.85);
+        --read-title: calc(var(--read) * 1.25);
+      }
+      .page {
+        width: 1700px;
+        margin: 0 auto;
+        display: grid;
+        gap: 48px;
+      }
+      h1 {
+        font-family: var(--font-display);
+        font-size: 40px;
+      }
+      .lede,
+      .note {
+        color: var(--muted);
+        max-width: 95ch;
+        line-height: 1.6;
+        margin-top: 8px;
+      }
+      h2 {
+        font-size: var(--type-title-size);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin-top: 16px;
+        align-items: start;
+      }
+      .ground,
+      .tab {
+        color: var(--fg);
+      }
+      .ground {
+        background: var(--bg);
+        padding: 16px;
+        border-radius: var(--radius-lg);
+      }
+      .cap {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        margin-bottom: 8px;
+        max-width: 70ch;
+      }
+      .cap b {
+        color: var(--fg);
+      }
+      .tab {
+        background: var(--panel);
+        border-radius: var(--radius-lg);
+      }
+      .tab .rv-view {
+        overflow: visible;
+      }
+      .select {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        font-size: var(--type-control-size);
+        color: var(--fg);
+        max-width: 230px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .select::after {
+        content: "▾";
+        color: var(--faint);
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        display: inline-block;
+        flex: none;
+      }
+      .toast {
+        justify-self: end;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        padding: 8px 12px;
+        font-size: var(--type-ui-small-size);
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .toast .ok {
+        color: var(--status-ok-ink);
+      }
+      /* Proposed: what was sent, and to whom, under the verdict. */
+      .sent {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        font-size: var(--read-small);
+        color: var(--muted);
+        margin-top: -6px;
+      }
+      .sent b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .sent .grow {
+        margin-right: auto;
+      }
+      .sent .quote {
+        display: block;
+        color: var(--fg);
+        font-size: var(--read-small);
+        margin-top: 4px;
+        line-height: 1.5;
+      }
+      .sent .dot.idle {
+        background: var(--status-warn-ink);
+      }
+      .chip-sent {
+        font-size: var(--read-small);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .marked {
+        outline: 2px dashed var(--accent);
+        outline-offset: 3px;
+        border-radius: var(--radius-sm);
+      }
+      ul.why {
+        margin: 8px 0 0 20px;
+        color: var(--muted);
+        line-height: 1.6;
+        max-width: 95ch;
+      }
+      ul.why b {
+        color: var(--fg);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>From review to push</h1>
+        <p class="lede">
+          Starting a review and watching it run read well. The flow breaks in three places: before
+          you send fixes there is no way back to the reviewer; after you send them nothing changes;
+          and a finished review doesn't say where to go next. Dashed outlines mark what's new.
+        </p>
+      </header>
+
+      <!-- 1 ------------------------------------------------------------ -->
+      <section>
+        <h2>1 · Before you send: Review again stays</h2>
+        <p class="note">
+          With must-fix findings the only action is to send them. When you think the reviewer is
+          wrong, or Layer itself was fixed, the only way out is to dismiss each one.
+        </p>
+        <div class="pair ground" data-theme="day">
+          <div>
+            <p class="cap"><b>Today</b>: send, or nothing.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>2 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <span class="select">Fix login race · api</span>
+                    <button class="ui-button ui-button-primary">Send the 2 fixes</button>
+                  </div>
+                </div>
+                <p class="rv-meta">
+                  At <b>api 4a1c9e0</b> · <b>web b7d22f8</b> · 2 min ago · risk: touches auth, two
+                  repositories
+                </p>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap">
+              <b>Proposed</b>: Review again beside it, quiet, as in every other state.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>2 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button marked">Review again</button>
+                    <span class="select">Fix login race · api</span>
+                    <button class="ui-button ui-button-primary">Send the 2 fixes</button>
+                  </div>
+                </div>
+                <p class="rv-meta">
+                  At <b>api 4a1c9e0</b> · <b>web b7d22f8</b> · 2 min ago · risk: touches auth, two
+                  repositories
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2 ------------------------------------------------------------ -->
+      <section>
+        <h2>2 · After you send: the tab says what happens now</h2>
+        <p class="note">
+          Today a toast says the fixes went, then the tab looks exactly as before and offers to send
+          them again. Proposed: a line under the verdict says who has them, and follows the agent
+          until it commits (then the tab turns Out of date, as now) or answers without a commit,
+          which is what happened on DT-22801.
+        </p>
+        <div class="pair">
+          <div>
+            <p class="cap"><b>Today</b>, a second after Send: only the toast changed.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>2 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <span class="select">Fix login race · api</span>
+                    <button class="ui-button ui-button-primary">Send the 2 fixes</button>
+                  </div>
+                </div>
+                <p class="rv-meta">
+                  At <b>api 4a1c9e0</b> · <b>web b7d22f8</b> · 2 min ago · risk: touches auth, two
+                  repositories
+                </p>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Two logins can both refresh the same session</b
+                        ><span>api/src/auth/session.ts:88</span></span
+                      >
+                      <span class="rv-acts"
+                        ><button class="ui-button">Send fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Web still reads the removed expires field</b
+                        ><span>web/src/login/useSession.ts:31</span></span
+                      >
+                      <span class="rv-acts"
+                        ><button class="ui-button">Send fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+                <div class="toast"><span class="ok">✓</span> 2 fixes sent to Claude Code · api</div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap">
+              <b>Proposed</b>, while the agent works: who has them, since when, and a way to it.
+              Send gives way; the rows say Sent.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>2 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button>
+                  </div>
+                </div>
+                <p class="rv-meta">
+                  At <b>api 4a1c9e0</b> · <b>web b7d22f8</b> · 2 min ago · risk: touches auth, two
+                  repositories
+                </p>
+                <div class="sent marked">
+                  <span class="dot"></span>
+                  <span class="grow"
+                    ><b>Fix login race · api</b> is working on the 2 fixes · sent 1 min ago. When it
+                    commits, review again.</span
+                  >
+                  <button class="ui-button">Open the agent</button>
+                </div>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Two logins can both refresh the same session</b
+                        ><span>api/src/auth/session.ts:88</span></span
+                      >
+                      <span class="rv-acts"
+                        ><span class="chip-sent marked">Sent</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Web still reads the removed expires field</b
+                        ><span>web/src/login/useSession.ts:31</span></span
+                      >
+                      <span class="rv-acts"
+                        ><span class="chip-sent marked">Sent</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pair ground" data-theme="day" style="margin-top: 24px">
+          <div>
+            <p class="cap">
+              <b>Today</b>, after the agent answered "I think the review is wrong" and committed
+              nothing: the same screen. Its answer is only on the Agents tab.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>2 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <span class="select">Fix login race · api</span>
+                    <button class="ui-button ui-button-primary">Send the 2 fixes</button>
+                  </div>
+                </div>
+                <p class="rv-meta">
+                  At <b>api 4a1c9e0</b> · <b>web b7d22f8</b> · 6 min ago · risk: touches auth, two
+                  repositories
+                </p>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap">
+              <b>Proposed</b>, the agent stopped without a commit: the start of its answer, and the
+              two ways on. Review again leads; Send again is there if you disagree with the agent.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>2 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Send again</button>
+                    <button class="ui-button ui-button-primary">Review again</button>
+                  </div>
+                </div>
+                <p class="rv-meta">
+                  At <b>api 4a1c9e0</b> · <b>web b7d22f8</b> · 6 min ago · risk: touches auth, two
+                  repositories
+                </p>
+                <div class="sent marked">
+                  <span class="dot idle"></span>
+                  <span class="grow"
+                    ><b>Fix login race · api</b> answered without a commit · 2 min ago
+                    <span class="quote"
+                      >"I think the review is wrong: the fix is already in b427af0, the review
+                      likely compared against main…"</span
+                    ></span
+                  >
+                  <button class="ui-button">Read its answer</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3 ------------------------------------------------------------ -->
+      <section>
+        <h2>3 · A finished review says where to go next</h2>
+        <p class="note">
+          "Worth a look before you push" keeps the findings it's about folded, and its only button
+          runs the review again. "Ready to push" offers the same. Pushing and pull requests live on
+          the next tab, and nothing points there.
+        </p>
+        <div class="pair">
+          <div>
+            <p class="cap"><b>Today</b>: the reason for the verdict is folded away.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>Worth a look before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button>
+                  </div>
+                </div>
+                <p class="rv-meta">
+                  At <b>api 4a1c9e0</b> · <b>web b7d22f8</b> · just now · risk: touches auth, two
+                  repositories
+                </p>
+                <p class="rv-summary rv-read">
+                  api: Serialises session refresh behind a flag and renames expires to expires_at.
+                  web: Shows the expiry banner from the new field.
+                </p>
+                <div class="rv-folds">
+                  <div class="rv-fold">
+                    <button class="ui-disclosure"><b>Worth a look</b>&nbsp;1</button>
+                  </div>
+                  <div class="rv-fold">
+                    <button class="ui-disclosure"><b>Disputed</b>&nbsp;1 · doesn't block</button>
+                  </div>
+                  <div class="rv-fold">
+                    <button class="ui-disclosure"><b>Could fix</b>&nbsp;1</button>
+                  </div>
+                  <div class="rv-fold">
+                    <button class="ui-disclosure"><b>Dismissed</b>&nbsp;2</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap">
+              <b>Proposed</b>: its findings open, as must-fix ones are, and a way on to the pull
+              requests beside Review again.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>Worth a look before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button>
+                    <button class="ui-button marked">Pull requests →</button>
+                  </div>
+                </div>
+                <p class="rv-meta">
+                  At <b>api 4a1c9e0</b> · <b>web b7d22f8</b> · just now · risk: touches auth, two
+                  repositories
+                </p>
+                <p class="rv-summary rv-read">
+                  api: Serialises session refresh behind a flag and renames expires to expires_at.
+                  web: Shows the expiry banner from the new field.
+                </p>
+                <div class="rv-sec marked">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span>
+                      <span class="rv-what"
+                        ><b>The retry has no upper bound</b
+                        ><span>api/src/auth/retry.ts:14</span></span
+                      >
+                      <span class="rv-acts"
+                        ><button class="ui-button">Send fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+                <div class="rv-folds">
+                  <div class="rv-fold">
+                    <button class="ui-disclosure"><b>Disputed</b>&nbsp;1 · doesn't block</button>
+                  </div>
+                  <div class="rv-fold">
+                    <button class="ui-disclosure"><b>Could fix</b>&nbsp;1</button>
+                  </div>
+                  <div class="rv-fold">
+                    <button class="ui-disclosure"><b>Dismissed</b>&nbsp;2</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pair ground" data-theme="day" style="margin-top: 24px">
+          <div>
+            <p class="cap"><b>Today</b>, clean: Review again is the only button.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>Ready to push</h3>
+                  <span class="ui-status ui-status-warn rv-pill">Risk medium</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button>
+                  </div>
+                </div>
+                <p class="rv-meta">
+                  At <b>api 9c03e1a</b> · <b>web b7d22f8</b> · just now · risk: touches auth
+                </p>
+                <div class="rv-since">
+                  <span class="ui-status ui-status-ok">2 fixed</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap">
+              <b>Proposed</b>, clean: going on to the pull requests is the step, so it leads.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>Ready to push</h3>
+                  <span class="ui-status ui-status-warn rv-pill">Risk medium</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button>
+                    <button class="ui-button ui-button-primary marked">Pull requests →</button>
+                  </div>
+                </div>
+                <p class="rv-meta">
+                  At <b>api 9c03e1a</b> · <b>web b7d22f8</b> · just now · risk: touches auth
+                </p>
+                <div class="rv-since">
+                  <span class="ui-status ui-status-ok">2 fixed</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>What changes</h2>
+        <ul class="why">
+          <li>
+            <b>Review again is in every finished state</b>, quiet unless it's the step: then it
+            leads (after the agent answered without a commit).
+          </li>
+          <li>
+            <b>Sending is remembered</b> until the review runs again: who has which fixes and since
+            when. The line follows the agent: working, then answered without a commit with the start
+            of its answer. A commit turns the tab Out of date, as today. The toast goes; the line
+            says it.
+          </li>
+          <li>
+            <b>Sent rows say Sent</b> instead of Send fix, so a fix doesn't go twice by accident.
+            Send again stays at the top.
+          </li>
+          <li>
+            <b>Worth a look opens</b> when it is what the verdict is about. The other groups stay
+            folded.
+          </li>
+          <li>
+            <b>Pull requests →</b> switches to the next tab. Quiet beside Worth a look, the lead
+            button on Ready to push.
+          </li>
+          <li>
+            <b>The agent is named by its pane</b> everywhere, as the picker names it ("Fix login
+            race · api"), not "Claude Code · api".
+          </li>
+        </ul>
+      </section>
+    </div>
+  </body>
+</html>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { paneName } from "../lib/derive";
 import { useRunningAgentsOf } from "../lib/panes";
-import type { TaskView } from "../lib/types";
+import type { PaneInfo, TaskView } from "../lib/types";
 import { useStore } from "../store";
 
 /**
@@ -45,20 +45,21 @@ export function useAgentTarget(task: TaskView) {
     stuck: running.length === 0 && !agentId,
     /**
      * Send through `deliver`, which types into the pane when given one and
-     * otherwise returns the prompt to start an agent with. Says who got it.
+     * otherwise returns the prompt to start an agent with. Returns the pane
+     * that got it; name it with `paneName`, as the picker does.
      */
     async send(
       deliver: (paneId: string | null, scope: string | null) => Promise<string>,
-    ): Promise<string> {
+    ): Promise<PaneInfo> {
       if (pane) {
         await deliver(pane.id, null);
-        return pane.title;
+        return pane;
       }
       const prompt = await deliver(null, scope);
       const started = await api.spawnAgent(task.id, agentId, scope, prompt);
       await refreshPanes();
       setTab("terminals");
-      return started.title;
+      return started;
     },
   };
 }

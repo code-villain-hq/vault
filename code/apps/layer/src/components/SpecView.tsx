@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { paneName } from "../lib/derive";
 import { requirementsPath, useSpecs } from "../lib/specs";
 import type { SpecKind, SpecPart, TaskView } from "../lib/types";
 import { useStore } from "../store";
@@ -226,7 +227,7 @@ function NoSpec({ task, dir, ask: offered }: { task: TaskView; dir: string; ask:
     asking.clear();
     try {
       const who = await at.send((paneId) => api.askForSpec(task.id, paneId));
-      setSent(who);
+      setSent(paneName(who));
     } catch (e) {
       asking.fail(e);
     }

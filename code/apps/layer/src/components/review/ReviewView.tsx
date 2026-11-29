@@ -13,6 +13,7 @@ import { BusyLabel, ErrorMessage, useFailure } from "../ui";
 import { useFixEdits } from "./fixEdits";
 import { ReviewFinding } from "./ReviewFinding";
 import { ReviewSteps } from "./ReviewSteps";
+import { follow, useSentFixes, type Following, type SentFixes } from "./sentFixes";
 import "./review.css";
 
 const RISK_CLS: Record<string, string> = {
@@ -68,8 +69,18 @@ function sorted(findings: Finding[]) {
   };
 }
 
-function Fold({ label, note, children }: { label: string; note: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+function Fold({
+  label,
+  note,
+  startOpen = false,
+  children,
+}: {
+  label: string;
+  note: string;
+  startOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(startOpen);
   return (
     <div className="rv-fold">
       <button
@@ -82,6 +93,63 @@ function Fold({ label, note, children }: { label: string; note: string; children
         <b>{label}</b>&nbsp;{note}
       </button>
       {open && <div className="rv-sec">{children}</div>}
+    </div>
+  );
+}
+
+/**
+ * Who has the fixes and what it is doing (REVW-22), so the tab does not look
+ * as it did before they were sent.
+ */
+function SentLine({
+  sent,
+  name,
+  following,
+  since,
+  onOpen,
+}: {
+  sent: SentFixes;
+  /** As the picker names it now: a new agent names its conversation later. */
+  name: string;
+  following: Following;
+  since: string | undefined;
+  onOpen: (() => void) | null;
+}) {
+  const what = sent.ids.length === 1 ? "the fix" : `the ${sent.ids.length} fixes`;
+  const at = (iso: string) => <Ago since={iso} />;
+  let says: ReactNode;
+  let open = "Open the agent";
+  switch (following) {
+    case "working":
+      says = (
+        <>
+          is working on {what} · sent {at(new Date(sent.at).toISOString())}. When it commits, review
+          again.
+        </>
+      );
+      break;
+    case "asking":
+      says = <>is asking you something about {what}.</>;
+      break;
+    case "answered":
+      says = <>answered without a commit · {since ? at(since) : null}</>;
+      open = "Read its answer";
+      break;
+    case "gone":
+      says = <>stopped without a commit.</>;
+      break;
+  }
+  return (
+    <div className={`rv-sentline rv-sentline-${following}`}>
+      <span className="rv-sentdot" />
+      <span className="rv-sentsays">
+        <b>{name}</b> {says}
+      </span>
+      {onOpen && (
+        <button className="ui-button" onClick={onOpen}>
+          {open}
+        </button>
+      )}
     </div>
   );
 }
@@ -101,6 +169,8 @@ export function ReviewView({ task }: { task: TaskView }) {
   const showPane = useStore((s) => s.showPane);
   const setTab = useStore((s) => s.setTab);
   const [edits, edited] = useFixEdits(task.id, state?.record?.started_ms);
+  const [sent, sentTo] = useSentFixes(task.id, state?.record?.started_ms);
+  const sentPane = useStore((s) => s.panes.find((p) => p.id === sent?.paneId));
 
   useEffect(() => {
     load(task.id).catch(fail);
@@ -128,8 +198,9 @@ export function ReviewView({ task }: { task: TaskView }) {
     clear();
     setBusy(true);
     try {
-      const who = await at.send((paneId) => api.taskReviewFix(task.id, ids, edits, paneId));
-      toast("success", `${ids.length === 1 ? "The fix" : `${ids.length} fixes`} sent to ${who}`);
+      const pane = await at.send((paneId) => api.taskReviewFix(task.id, ids, edits, paneId));
+      // The line under the verdict says where they went (REVW-22).
+      sentTo(pane, ids);
     } catch (e) {
       fail(e);
     } finally {
@@ -172,6 +243,13 @@ export function ReviewView({ task }: { task: TaskView }) {
       ? "Starts an agent with it"
       : "";
   const target = at.pane;
+  // Only while the review is still of the work as it is: a commit makes it
+  // out of date, and the heading says so instead.
+  const following: Following | null =
+    sent && (state.verdict === "blocked" || state.verdict === "look" || state.verdict === "clean")
+      ? follow(sent, sentPane)
+      : null;
+  const sentIds = new Set(following ? sent?.ids : []);
   const item = (f: Finding, open = false, canFix = true) => (
     <ReviewFinding
       key={f.id}
@@ -184,6 +262,7 @@ export function ReviewView({ task }: { task: TaskView }) {
       onDraft={canFix && target ? () => void draft(f, target) : null}
       sendLabel={noAgent ? "Start with fix" : "Send fix"}
       sendsTo={sendsTo}
+      sentTo={sentIds.has(f.id) ? (sentPane ? paneName(sentPane) : (sent?.name ?? null)) : null}
       onDismiss={() => void dismiss(f)}
     />
   );
@@ -198,6 +277,30 @@ export function ReviewView({ task }: { task: TaskView }) {
     </button>
   );
 
+  const sendAll = (label: string, primary: boolean) => (
+    <>
+      <AgentTargetFields task={task} at={at} disabled={busy} />
+      <button
+        className={`ui-button${primary ? " ui-button-primary" : ""}`}
+        disabled={busy || at.stuck}
+        title={at.stuck ? "Install an agent CLI first" : undefined}
+        onClick={() => void fix(groups.mustFix.map((f) => f.id))}
+      >
+        {label}
+      </button>
+    </>
+  );
+  const toPrs = (primary: boolean) => (
+    <button
+      className={`ui-button${primary ? " ui-button-primary" : ""}`}
+      onClick={() => setTab("pr")}
+    >
+      Pull requests →
+    </button>
+  );
+
+  // Review again is in every finished state; it leads only once the agent
+  // has answered the fixes without a commit (REVW-1, REVW-22).
   let action: ReactNode = null;
   switch (state.verdict) {
     case "none":
@@ -206,23 +309,39 @@ export function ReviewView({ task }: { task: TaskView }) {
       action = reviewButton(true, "Review");
       break;
     case "blocked":
+      if (following === "working" || following === "asking") {
+        action = reviewButton(false, "Review again");
+      } else if (following) {
+        action = (
+          <>
+            {sendAll(noAgent ? fixLabel(groups.mustFix.length) : "Send again", false)}
+            {reviewButton(true, "Review again")}
+          </>
+        );
+      } else {
+        action = (
+          <>
+            {reviewButton(false, "Review again")}
+            {sendAll(fixLabel(groups.mustFix.length), true)}
+          </>
+        );
+      }
+      break;
+    case "look":
       action = (
         <>
-          <AgentTargetFields task={task} at={at} disabled={busy} />
-          <button
-            className="ui-button ui-button-primary"
-            disabled={busy || at.stuck}
-            title={at.stuck ? "Install an agent CLI first" : undefined}
-            onClick={() => void fix(groups.mustFix.map((f) => f.id))}
-          >
-            {fixLabel(groups.mustFix.length)}
-          </button>
+          {reviewButton(false, "Review again")}
+          {toPrs(false)}
         </>
       );
       break;
-    case "look":
     case "clean":
-      action = reviewButton(false, "Review again");
+      action = (
+        <>
+          {reviewButton(false, "Review again")}
+          {toPrs(true)}
+        </>
+      );
       break;
   }
 
@@ -267,6 +386,23 @@ export function ReviewView({ task }: { task: TaskView }) {
       </p>
 
       {p && <ReviewSteps progress={p} />}
+
+      {following && sent && (
+        <SentLine
+          sent={sent}
+          name={sentPane ? paneName(sentPane) : sent.name}
+          following={following}
+          since={sentPane?.activity_since}
+          onOpen={
+            sentPane
+              ? () => {
+                  setTab("terminals");
+                  showPane(sentPane.id);
+                }
+              : null
+          }
+        />
+      )}
 
       <ErrorMessage>{failure.error}</ErrorMessage>
       {state.verdict === "failed" && record?.error && <ErrorMessage>{record.error}</ErrorMessage>}
@@ -314,14 +450,24 @@ export function ReviewView({ task }: { task: TaskView }) {
         <div className="rv-sec">{groups.mustFix.map((f, i) => item(f, i === 0))}</div>
       )}
 
+      {state.verdict === "look" && groups.look.length > 0 && (
+        <div className="rv-sec">{groups.look.map((f) => item(f))}</div>
+      )}
+
       <div className="rv-folds">
-        {groups.look.length > 0 && (
+        {state.verdict !== "look" && groups.look.length > 0 && (
           <Fold label="Worth a look" note={String(groups.look.length)}>
             {groups.look.map((f) => item(f))}
           </Fold>
         )}
         {groups.disputed.length > 0 && (
-          <Fold label="Disputed" note={`${groups.disputed.length} · doesn't block`}>
+          <Fold
+            key={state.verdict === "look" && groups.look.length === 0 ? "about" : "aside"}
+            label="Disputed"
+            note={`${groups.disputed.length} · doesn't block`}
+            // Worth a look for a disputed finding alone: it is what the heading is about.
+            startOpen={state.verdict === "look" && groups.look.length === 0}
+          >
             {groups.disputed.map((f) => item(f))}
           </Fold>
         )}

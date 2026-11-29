@@ -4802,9 +4802,11 @@ code only inside a finding.
   requests. It leads with one line: the verdict (Blocked, Worth a look,
   Clean, Out of date, Reviewing, or Not reviewed yet), the commit of each
   repository it is for, and the one action that state needs: Review (none
-  yet, or out of date), Send the fixes to an agent (blocked), or nothing
-  (clean: Open PRs is on the next tab). Its count is the must-fix findings
-  still open, with the live dot while a review runs.
+  yet, or out of date), Send the fixes to an agent (blocked), or Pull
+  requests →, which goes to the next tab (clean). Worth a look offers Pull
+  requests → too, quieter, and opens its findings rather than folding them.
+  Every finished review offers Review again beside its action. Its count is
+  the must-fix findings still open, with the live dot while a review runs.
 - **REVW-2** A review MUST be of committed work only: per repository, the
   commits since the branch point (`git::baseline`) up to its HEAD when the
   review starts. A repository with no commits is left out. Uncommitted
@@ -4931,6 +4933,15 @@ code only inside a finding.
   too long to type is left in a file, as PR-6 does, and the prompt names
   it). With no agent running it is not offered. A closed finding keeps
   Fix and Dismiss on its row.
+- **REVW-22** After fixes are sent, the Review tab MUST say who has them
+  and what it is doing, until the review runs again or a commit makes it
+  out of date: a line under the verdict names the agent as its picker does
+  and says it is working on them (since when), asking you something,
+  answered without a commit, or stopped. Open the agent (Read its answer,
+  once it answered) goes to it. While it works, Send the fixes gives way to
+  Review again; once it answered or stopped, Review again leads and Send
+  again stays beside it. Each sent finding's row says Sent in place of Fix,
+  and opened, its box says where it went and offers Send again.
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
 (stages, verifiers), `commands/review_progress.rs` (what a running review

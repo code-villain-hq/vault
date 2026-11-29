@@ -81,6 +81,7 @@ export function ReviewFinding({
   onDraft,
   sendLabel,
   sendsTo,
+  sentTo = null,
   onDismiss,
 }: {
   f: Finding;
@@ -96,6 +97,8 @@ export function ReviewFinding({
   sendLabel: string;
   /** Where Send goes, said beside the buttons. */
   sendsTo: string;
+  /** The agent it was sent to from this review (REVW-22): Sent, not Fix. */
+  sentTo?: string | null;
   onDismiss: () => void;
 }) {
   const [open, setOpen] = useState(startOpen);
@@ -126,10 +129,17 @@ export function ReviewFinding({
       {/* Opened, the actions stand under what they send. */}
       {!open && (
         <span className="rv-acts">
-          {onFix && !f.dismissed && (
-            <button className="ui-button" disabled={busy} onClick={onFix}>
-              Fix
-            </button>
+          {sentTo && !f.dismissed ? (
+            <span className="rv-sent" title={`Sent to ${sentTo}`}>
+              Sent
+            </span>
+          ) : (
+            onFix &&
+            !f.dismissed && (
+              <button className="ui-button" disabled={busy} onClick={onFix}>
+                Fix
+              </button>
+            )
           )}
           {dismiss}
         </span>
@@ -199,7 +209,9 @@ export function ReviewFinding({
               </button>
             </span>
           ) : (
-            <span className="rv-hint">{f.dismissed ? "" : sendsTo}</span>
+            <span className="rv-hint">
+              {f.dismissed ? "" : sentTo ? `Sent to ${sentTo}` : sendsTo}
+            </span>
           )}
           {dismiss}
           {onDraft && !f.dismissed && (
@@ -214,11 +226,11 @@ export function ReviewFinding({
           )}
           {onFix && !f.dismissed && (
             <button
-              className="ui-button ui-button-primary"
+              className={`ui-button${sentTo ? "" : " ui-button-primary"}`}
               disabled={busy || !ask?.trim()}
               onClick={onFix}
             >
-              {sendLabel}
+              {sentTo ? "Send again" : sendLabel}
             </button>
           )}
         </div>
