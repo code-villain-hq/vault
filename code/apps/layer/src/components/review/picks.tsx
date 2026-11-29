@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { wantsWork } from "../../lib/reviews";
 import type { ReviewFinding as Finding } from "../../lib/types-review";
 
@@ -50,16 +50,20 @@ export function picksOf(ids: string[] | null, findings: Finding[]) {
 
 /**
  * The box above the findings: picks every one the tab asks to have fixed,
- * or none, and says how many are picked (REVW-9).
+ * or none, and says how many are picked (REVW-9). What to do with the
+ * picked ones stands beside it, whatever the review's state: in the
+ * verdict's place it was missing once the review was out of date.
  */
 export function PickHead({
   picked,
   main,
   onPick,
+  actions,
 }: {
   picked: string[];
   main: string[];
   onPick: (ids: string[]) => void;
+  actions?: ReactNode;
 }) {
   const all = main.length > 0 && main.every((id) => picked.includes(id));
   const box = useRef<HTMLInputElement>(null);
@@ -94,6 +98,7 @@ export function PickHead({
           </button>
         </>
       )}
+      {actions && <div className="rv-pickacts">{actions}</div>}
     </div>
   );
 }

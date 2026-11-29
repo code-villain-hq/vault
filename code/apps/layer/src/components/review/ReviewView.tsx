@@ -152,7 +152,8 @@ export function ReviewView({ task }: { task: TaskView }) {
       const pane = await at.send((paneId) => api.taskReviewFix(task.id, ids, edits, paneId));
       // The line under the verdict says where they went (REVW-22).
       sentTo(pane, ids);
-      setPicks(null);
+      // What was sent is no longer picked; the rest stay as they were.
+      setPicks(picks.picked.filter((id) => !ids.includes(id)));
     } catch (e) {
       fail(e);
     } finally {
@@ -173,6 +174,17 @@ export function ReviewView({ task }: { task: TaskView }) {
       fail(e);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function dismissPicked() {
+    clear();
+    try {
+      for (const id of picks.picked) await api.taskReviewDismiss(task.id, id, true);
+      setPicks([]);
+      await load(task.id);
+    } catch (e) {
+      fail(e);
     }
   }
 
@@ -290,46 +302,32 @@ export function ReviewView({ task }: { task: TaskView }) {
     case "none":
     case "stale":
     case "failed":
-      action = reviewButton(true, "Review");
+      action = reviewButton(n === 0, "Review");
       break;
     case "blocked":
-      if (answering) {
-        action = reviewButton(false, "Review again");
-      } else if (following || answers.length > 0) {
-        // Sent or answered already: Review again leads, so the verifier reads it.
-        const again = picks.picked.every((id) => sentIds.has(id) || answered.has(id));
-        action = (
-          <>
-            {n > 0 && sendAll(noAgent || !again ? fixLabel(n) : "Send again", false)}
-            {reviewButton(true, "Review again")}
-          </>
-        );
-      } else {
-        action = (
-          <>
-            {reviewButton(n === 0, "Review again")}
-            {n > 0 && sendAll(fixLabel(n), true)}
-          </>
-        );
-      }
+      // Once the agent answered, Review again leads, so the verifier reads it.
+      action = reviewButton(!answering && n === 0, "Review again");
       break;
     case "look":
-      action = (
-        <>
-          {reviewButton(false, "Review again")}
-          {n > 0 ? sendAll(fixLabel(n), true) : toPrs(false)}
-        </>
-      );
-      break;
     case "clean":
       action = (
         <>
           {reviewButton(false, "Review again")}
-          {n > 0 ? sendAll(fixLabel(n), true) : toPrs(true)}
+          {n === 0 && toPrs(state.verdict === "clean")}
         </>
       );
       break;
   }
+  // What to do with the picked ones (REVW-9).
+  const again = !noAgent && picks.picked.every((id) => sentIds.has(id) || answered.has(id));
+  const pickActions = n > 0 && state.verdict !== "reviewing" && (
+    <>
+      <button className="ui-button" disabled={busy} onClick={() => void dismissPicked()}>
+        Dismiss {n === 1 ? "it" : n}
+      </button>
+      {sendAll(again ? "Send again" : fixLabel(n), true)}
+    </>
+  );
 
   const p = state.progress;
   const newCount = record?.findings.filter((f) => f.new && !f.dismissed).length ?? 0;
@@ -448,7 +446,9 @@ export function ReviewView({ task }: { task: TaskView }) {
 
       {record?.summary && <p className="rv-summary rv-read">{record.summary}</p>}
 
-      {showPicks && <PickHead picked={picks.picked} main={picks.main} onPick={setPicks} />}
+      {showPicks && (
+        <PickHead picked={picks.picked} main={picks.main} onPick={setPicks} actions={pickActions} />
+      )}
 
       {groups.mustFix.length > 0 && (
         <div className="rv-sec">{groups.mustFix.map((f, i) => item(f, i === 0))}</div>

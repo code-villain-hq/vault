@@ -4858,8 +4858,9 @@ code only inside a finding.
   findings that can be sent (not dismissed, not answered fixed), each has
   a box, and a box above them picks every one REVW-24 counts, or none, and
   says how many are picked ("2 of 5 picked · Pick all 5"). Until the user
-  picks, the open `must_fix` ones are picked; after a send, picking starts
-  over. While any is picked, the verdict's own action is Send the N fixes
+  picks, the open `must_fix` ones are picked; what is sent or dismissed is
+  no longer picked. While any is picked, that row offers Dismiss N and
+  Send the N fixes, in every state but reviewing, out of date included
   (Pull requests waits until none is). It goes to the
   task's agent the user picks (the one in that repository first), through
   the same hand-off as PR feedback (PR-6). With no agent running, it
