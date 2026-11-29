@@ -4973,9 +4973,21 @@ code only inside a finding.
   later review no longer finds it; the count carries across reviews, so
   1/5 can become 3/5. It is green when everything is fixed, and not shown
   when nothing was asked.
+- **REVW-25** The reviewer MUST be given the review guidance a repository
+  wrote for other review tools, as it was at the branch point (REVW-4):
+  `.github/copilot-instructions.md`; each
+  `.github/instructions/*.instructions.md` whose `applyTo` matches a file
+  the branch touched, unless its `excludeAgent` is `code-review`; each
+  `.cursor/rules/*.mdc` that applies always or whose `globs` match, and
+  `.cursorrules`; `.gemini/styleguide.md`; and `.coderabbit.yaml`, whose
+  `path_instructions` apply to the paths they name. It is the repository's
+  own word on what to look for, at most 12,000 characters per repository;
+  what it says about the other tool's output, tone or settings is
+  ignored. That repository's verifiers get it too, so a finding it
+  supports is not disproved as only a matter of taste.
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
-(stages, verifiers), `commands/review_progress.rs` (what a running review
+(stages, verifiers; `review_run/guidance.rs`, other tools' review guidance), `commands/review_progress.rs` (what a running review
 says), `commands/review_pr.rs` (description section, commit
 status), `commands/review_tool.rs` (`request_review`, `answer_review`), `git/review.rs`
 (the copy and the patch), `components/review/`.

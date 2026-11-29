@@ -50,6 +50,20 @@ pub fn text_at(dir: &Path, sha: &str, path: &str) -> Option<String> {
     run(dir, &["show", &format!("{sha}:{path}")]).ok()
 }
 
+/// The files under each of `dirs` at `sha`, by path from the repository's
+/// root. Empty when there are none, or `sha` is not a commit.
+pub fn files_at(dir: &Path, sha: &str, dirs: &[&str]) -> Vec<String> {
+    let Ok(sha) = commit_id(sha) else { return Vec::new() };
+    if dirs.iter().any(|d| d.starts_with('-') || d.contains("..")) {
+        return Vec::new();
+    }
+    let mut args = vec!["ls-tree", "-r", "-z", "--name-only", sha, "--"];
+    args.extend_from_slice(dirs);
+    run(dir, &args)
+        .map(|out| out.split('\0').map(str::trim).filter(|p| !p.is_empty()).map(String::from).collect())
+        .unwrap_or_default()
+}
+
 /// The patch from `from` to `to`, leaving out the `excluded` pathspecs
 /// (`:!*.lock`). The prefixes spelled out, as in `diff_patch`.
 pub fn patch_between(dir: &Path, from: &str, to: &str, excluded: &[&str]) -> Result<String> {

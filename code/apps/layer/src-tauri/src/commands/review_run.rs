@@ -20,6 +20,7 @@ use super::review::{
 use super::review_prompts::{self as prompts, Said};
 use super::AppState;
 
+mod guidance;
 mod ids;
 use ids::{assign_ids, carry_disputes};
 
@@ -70,6 +71,8 @@ pub(crate) struct RepoInput {
     pub to: String,
     pub touched: Vec<git::Touched>,
     pub patch: String,
+    /// What it wrote for other review tools (REVW-25).
+    pub guidance: String,
 }
 
 /// Everything a review needs, read from the task before it starts.
@@ -147,7 +150,8 @@ pub(crate) fn gather(state: &AppState, task: &Task) -> Result<Inputs> {
         let touched = git::touched_between(&dir, &from, &to)?;
         let patch = cap(git::patch_between(&dir, &from, &to, NOT_IN_PATCH)?, PATCH_CAP, "patch");
         let repo = state.config.project(&checkout.project_id).map(|p| p.name).unwrap_or_else(|_| checkout.id.clone());
-        repos.push(RepoInput { checkout_id: checkout.id.clone(), repo, dir, from, to, touched, patch });
+        let guidance = guidance::read(&dir, &from, &touched);
+        repos.push(RepoInput { checkout_id: checkout.id.clone(), repo, dir, from, to, touched, patch, guidance });
     }
     let mut ticket = super::agent_file_dir(state, task)
         .and_then(|d| std::fs::read_to_string(d.join(super::task_context::TICKET_FILE)).ok())
@@ -295,6 +299,7 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
                             &inputs.branch,
                             brief,
                             &r.patch,
+                            &r.guidance,
                             held,
                             &prompts::earlier_of(earlier, Some(&r.repo)),
                         );
@@ -466,6 +471,7 @@ fn verify(
             .collect(),
     );
     let snapshot: Vec<ReviewFinding> = findings.to_vec();
+    let none = String::new();
     let results: Vec<(usize, Check, String)> = std::thread::scope(|s| {
         let workers: Vec<_> = (0..VERIFIERS.min(order.len()))
             .map(|_| {
@@ -475,19 +481,22 @@ fn verify(
                         let n = next.fetch_add(1, Ordering::SeqCst);
                         let Some(&i) = order.get(n) else { break };
                         let f = &snapshot[i];
-                        let at = f
-                            .repo
-                            .as_ref()
-                            .and_then(|name| repos.iter().position(|r| &r.repo == name))
-                            .and_then(|k| Some((copies[k].clone()?, held.per_repo[k].as_slice())));
-                        let (cwd, held) = at.unwrap_or_else(|| (work.to_path_buf(), held.in_work));
+                        let at =
+                            f.repo.as_ref().and_then(|name| repos.iter().position(|r| &r.repo == name)).and_then(|k| {
+                                Some((copies[k].clone()?, held.per_repo[k].as_slice(), &repos[k].guidance))
+                            });
+                        let (cwd, held, guidance) = at.unwrap_or_else(|| (work.to_path_buf(), held.in_work, &none));
                         // The verifiers' reads are many and short; only their answers show.
                         let quiet = |_: Action| {};
-                        let (check, note) =
-                            match runner(&cwd, Model::Verify, &prompts::verify_prompt(f, brief, held), &quiet) {
-                                Ok(answer) => prompts::parse_verdict(&answer),
-                                Err(_) => (Check::Unverified, String::new()),
-                            };
+                        let (check, note) = match runner(
+                            &cwd,
+                            Model::Verify,
+                            &prompts::verify_prompt(f, brief, held, guidance),
+                            &quiet,
+                        ) {
+                            Ok(answer) => prompts::parse_verdict(&answer),
+                            Err(_) => (Check::Unverified, String::new()),
+                        };
                         report.checked(n, check);
                         out.push((i, check, note));
                     }

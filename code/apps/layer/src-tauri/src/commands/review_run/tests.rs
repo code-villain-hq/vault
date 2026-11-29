@@ -36,7 +36,16 @@ mod cases {
         let to = head(&dir);
         let touched = git::touched_between(&dir, &from, &to).unwrap();
         let patch = git::patch_between(&dir, &from, &to, NOT_IN_PATCH).unwrap();
-        RepoInput { checkout_id: format!("c-{name}"), repo: name.into(), dir, from, to, touched, patch }
+        RepoInput {
+            checkout_id: format!("c-{name}"),
+            repo: name.into(),
+            dir,
+            from,
+            to,
+            touched,
+            patch,
+            guidance: String::new(),
+        }
     }
 
     fn inputs(repos: Vec<RepoInput>, earlier: Option<ReviewRecord>) -> Inputs {
@@ -83,6 +92,30 @@ mod cases {
         assert_eq!(brief, "REQ-1: Refunds round half up.");
         assert_eq!((record.error, record.findings.len()), (None, 0));
         assert_eq!(record.repos[0].files, 3);
+    }
+
+    #[test]
+    fn the_reviewer_and_its_verifiers_get_the_repositorys_review_guidance() {
+        let mut r = repo("api");
+        r.guidance = "## .github/copilot-instructions.md\n\nMoney is in cents.".into();
+        let work = r.dir.with_extension("work");
+        let prompts = Mutex::new(Vec::new());
+        let runner = |_: &Path, model: Model, prompt: &str, _: &dyn Fn(Action)| -> Result<String> {
+            prompts.lock().unwrap().push((model, prompt.to_string()));
+            match model {
+                Model::Verify => Ok(verdict_for(prompt)),
+                Model::Review if prompt.contains("<patch>") => Ok(TWO_FINDINGS.into()),
+                Model::Review => Ok("REQ-1: Refunds round half up.".into()),
+            }
+        };
+        run(&inputs(vec![r], None), &work, &runner, &Quiet);
+        let prompts = prompts.into_inner().unwrap();
+        let review = prompts.iter().find(|(m, p)| *m == Model::Review && p.contains("<patch>")).unwrap();
+        assert!(review.1.contains("<guidance>\n## .github/copilot-instructions.md\n\nMoney is in cents.\n</guidance>"));
+        let verifiers: Vec<_> = prompts.iter().filter(|(m, _)| *m == Model::Verify).collect();
+        assert!(!verifiers.is_empty() && verifiers.iter().all(|(_, p)| p.contains("Money is in cents.")));
+        let brief = prompts.iter().find(|(m, p)| *m == Model::Review && !p.contains("<patch>")).unwrap();
+        assert!(!brief.1.contains("<guidance>"), "the ticket's reading needs none");
     }
 
     /// A review of DT-22801 reported that a nested AGENTS.md "still names"
