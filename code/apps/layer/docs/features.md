@@ -3656,7 +3656,8 @@ Known gaps:
 - Athena is read through the default Glue catalog only.
 - A LogQL metric query (`rate(…)`, `count_over_time(…)`) returns Loki's
   result as it comes, not as lines.
-- There is no log view in the app itself; logs are for agents.
+- There is no log view in the app itself; logs are for agents. Signals
+  (§31, not built yet) is to show the problems in them, not a log view.
 - Explore links from Grafana before 10 (`left=` instead of `panes=`) are
   not read.
 
@@ -5015,6 +5016,153 @@ Known gaps:
 - A push made outside Layer (an agent's own `git push`) starts no review;
   the tab shows the review out of date.
 - The PR's screenshots (PR-4) are not part of the review.
+
+---
+
+## 31. Signals
+
+The Signals view shows what is going wrong in the services your
+repositories run, and turns it into work. It is a triage list, not a
+dashboard: each card is one problem (an error group from PostHog's error
+tracking, or error lines from Loki that Layer groups), and leads with the
+one action it needs: look into it, fix it, or dismiss it. Problems are
+connected to the releases and tasks that caused or fixed them, so the list
+reads as "this started with 2.14.0, from ACME-123" and "quiet since
+ACME-118". Charts and queries stay in Grafana and PostHog (and in Raven,
+for the studio's own apps); Signals links to them. The sketch is
+`storyboards/signals.html`.
+
+**Not built yet.** These requirements are the plan, written first; until
+the code lands, nothing below is in the app, and §15 and §23 still say
+what is.
+
+- **SIG-1** The top bar MUST have **Signals** after Reviews. Its count is
+  the problems that need a look (SIG-6: started after a release, spiking,
+  or new), with the live dot while there are any; none, and it shows no
+  count (§15). A problem being fixed is not counted.
+- **SIG-2** A source MUST be a connection the app already reads (§23) or
+  PostHog. Grafana's Loki is the one in Settings → Logs. PostHog is added
+  on the same tab: its address (PostHog Cloud US, EU, or a self-hosted
+  one) and a personal API key with read access to error tracking.
+  Connecting MUST verify the key by listing the projects it can read
+  before anything is saved, and the key goes in the keychain (§14); SET-1,
+  SET-2 and SET-3 apply as they do to Jira. Nothing is written to Grafana
+  or PostHog, and nothing about people is read but counts.
+- **SIG-3** Nothing MUST assume which service is which repository. Each
+  repository says where its problems are, in Repos, per environment
+  (`production`, `staging`, or a name the user types): for PostHog a
+  project, and optionally an event property and value that pick this
+  service out of a shared project; for Loki a stream selector
+  (`{app="api", env="production"}`), checked against the site's labels
+  (`grafana_labels`) before it is saved. Loki's lines are errors when they
+  match the repository's error filter, by default a level label or field
+  of `error`, `fatal` or `panic`, and otherwise the words `error`,
+  `exception` or `panic`. This is kept with the repository's setup and
+  shared through the workspace (§25) like the Grafana site; keys are not.
+  A repository with no source is listed under the view's empty state
+  (SIG-14), not silently left out.
+- **SIG-4** A problem MUST be one group, in one repository and
+  environment: PostHog's own issue, or, for Loki, the lines whose message
+  is the same once numbers, ids (UUIDs, hex of eight or more characters),
+  quoted strings, e-mail addresses and URLs' query strings are taken out.
+  The first 200 characters of what is left name it. Two problems are
+  never merged across repositories or environments.
+- **SIG-5** Sources MUST be read by the backend, never by a timer in the
+  window: every 5 minutes while the app runs, and on Refresh. A source
+  that fails keeps what it last had, says so on its cards ("PostHog: can't
+  read since 10:42"), and after two failures in a row in the top bar's
+  status (WIN-2). A refused key fails with an error that says to enter a
+  new one (OBS-6). Each read asks for at most 200 problems per repository
+  and environment, newest first, and says when there were more (`more`).
+- **SIG-6** Each problem MUST be in one state, decided in this order:
+  - **Being fixed:** a task is linked to it (SIG-10) and is not done.
+  - **Quiet after a fix:** its linked task's pull request is merged and
+    released (SIG-8), and it has not happened since. After 24 quiet hours
+    it moves to Known, marked solved. If it happens again it goes back to
+    Needs a look as "came back after ACME-118".
+  - **Started after a release:** first seen in the 24 hours after a
+    release of its repository, and not seen in the 7 days before it.
+  - **Spiking:** in the last hour at least 5 times its hourly average
+    over the 24 hours before, and at least 20 times.
+  - **New:** first seen in the view's time range and in no state above.
+  - **Known:** everything else, and the solved ones.
+  - **Dismissed:** dismissed by the user (SIG-11).
+  Needs a look holds the first five, grouped under those headings in that
+  order (Started after a release, Spiking, New, Being fixed, Quiet after a
+  fix); Known and Dismissed are their own tabs.
+- **SIG-7** A card MUST lead with the problem's message as its title and
+  when it started ("first 42m ago", in the warn tint past a day), then,
+  quiet: the repository, the environment, how often (PostHog: times and
+  people; Loki: lines), a sparkline of the view's time range, and a link
+  to the problem in PostHog or to its query in Grafana Explore. Under them
+  is one line on where it stands ("Started with 2.14.0, released 1h ago
+  from ACME-123", "9× its usual rate in the last hour", "None since
+  ACME-118 was released 3h ago"). Status colour goes only on that line and
+  on the sparkline's bars since it started or spiked; the rest stays in
+  the text tones (`studio/design/principles.md`, 4).
+- **SIG-8** A release MUST be a tag in the repository that its release
+  pattern matches (by default `v1.2.3` or `1.2.3`), dated by the tag's
+  own date (the commit's for a lightweight tag), read from the app's copy
+  of the repository after Sync. The tasks in a release are those whose
+  pull request's merge commit is in the tag and not in the release before.
+  A repository whose releases are not tagged gets no release lines; its
+  problems are New or Spiking instead.
+- **SIG-9** Opening a card MUST show, for the view's time range, a chart
+  of how often it happened, with the repository's releases marked on it,
+  and then what its source has: the newest stack trace (PostHog), with
+  the first frame in the repository's own code picked out, and up to 20 of
+  the newest lines (Loki), as the logs tools return them (OBS-4). Stack
+  and Logs fold each one away.
+- **SIG-10** **Investigate** MUST open a chat (§5) whose first prompt is
+  the problem: its message, repository, environment, counts, when it
+  started, the release and tasks SIG-6 names, its newest stack trace or
+  lines, and its links. **Fix** MUST file a ticket for the problem in the
+  repository's Jira project (the new-ticket dialog of §9, filled in with
+  the same and open to change) and then Start work on it (TKT-1) in that
+  repository, with the problem as the agent's first prompt. The new task
+  is linked to the problem. Without Jira, Fix is not offered: tasks start
+  from work that exists (TASK-15), and the chat's agent can still make
+  one (`create_task`). A task already linked shows instead, as a live dot
+  and its key, with **Open task**.
+- **SIG-11** **Dismiss** MUST take a problem out of Needs a look until it
+  spikes (SIG-6) or comes back after 7 quiet days; either brings it back
+  saying it was dismissed. Dismissed lists them, with Restore.
+- **SIG-12** A banner MUST be sent (NOTE-1, NOTE-3) when a problem enters
+  Started after a release or Spiking while the window is not focused,
+  once per problem per state, and the message center keeps it (MSG-1).
+  The first read after the app starts is a snapshot, not news (NOTE-2).
+  Its click opens Signals on that card (NOTE-4).
+- **SIG-13** Agents MUST reach problems only through the app's MCP tools
+  (`signals_list`, `signal_get`, `posthog_issue`), never holding a key.
+  None of them writes, so none needs `confirm`. A chat or task started
+  from a card has them, beside the logs tools (OBS-2).
+- **SIG-14** The view MUST say plainly why it is empty: no source
+  connected (with the way to Settings → Logs); sources connected but no
+  repository says where its problems are (with the way to Repos, naming
+  the repositories); or all quiet ("Nothing needs a look", and when it
+  last read each source). It shows no spinner while it waits (WIN-4).
+- **SIG-15** The header MUST group by where it stands (SIG-6),
+  repository, or source, and set the time range: the last hour, 24 hours
+  (the default) or 7 days. The range sets the counts, sparklines, charts
+  and what New means; the states' own windows (SIG-6) do not change with
+  it. Both are remembered.
+
+Code: not built yet. It will sit beside §23's: `integrations/posthog.rs`
+(the client), `signals.rs` (reading, grouping, states, releases),
+`commands/signals.rs` (the view and the tools), `SignalsView.tsx`.
+
+Known gaps:
+- Grafana's Loki and PostHog only. Sentry, Datadog, Prometheus alerts and
+  S3 logs (OBS-8) are not sources.
+- A release is a tag. A deploy that is not tagged, or a tag deployed
+  hours later, puts the release line at the wrong time; deploy events
+  (GitHub deployments, a version label in Loki) are not read.
+- Loki's grouping is by text only: one error whose message carries a
+  value SIG-4 does not take out (a name, a word that changes) shows as
+  many problems.
+- Metrics (response times, saturation) are not signals; only errors are.
+- Problems are read by each Mac on its own; the workspace shares where
+  they are, not their states, so a teammate's Dismiss is not yours.
 
 ---
 

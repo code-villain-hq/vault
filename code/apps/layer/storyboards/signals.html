@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+<head>
+<meta charset="utf-8">
+<title>Signals (storyboard)</title>
+<!-- Signals, §31 of docs/features.md. Layer's own styles, so it looks as the app would.
+     ?theme=day for day, ?state=today for the Reviews view it borrows its cards from. -->
+<link rel="stylesheet" href="../src/theme.css">
+<link rel="stylesheet" href="../src/styles.css">
+<link rel="stylesheet" href="../src/components/review-pr-details.css">
+<style>
+  /* Sketch-only additions, tokens only. */
+  .sig-spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 14px; }
+  .sig-spark i.zero { opacity: .25; }
+  .sig-spark i { display: block; width: 3px; background: var(--faint); border-radius: 1px; opacity: .55; }
+  .sig-spark i.hot { background: var(--status-warn-ink); opacity: 1; }
+  .sig-src { color: var(--faint); }
+  .sig-actions { display: inline-flex; gap: 6px; align-items: center; }
+  .sig-actions .ui-button { height: 26px; padding: 0 10px; font-size: var(--type-ui-small-size); }
+  .sig-quiet.ui-button { background: transparent; color: var(--muted); }
+  .sig-detail { max-width: 860px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 12px; cursor: auto; }
+  .sig-chart { display: grid; gap: 4px; }
+  .sig-chart .bars { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 56px; border-bottom: 1px solid var(--line); }
+  .sig-chart .bars i { flex: 1; background: color-mix(in srgb, var(--fg) 22%, transparent); border-radius: 1px 1px 0 0; }
+  .sig-chart .bars i.hot { background: color-mix(in srgb, var(--fg) 45%, transparent); }
+  .sig-chart .release { position: absolute; top: -4px; bottom: 0; border-left: 1px dashed var(--muted); }
+  .sig-chart .release span { position: absolute; top: -2px; left: 6px; font-size: var(--type-ui-small-size); color: var(--muted); white-space: nowrap; }
+  .sig-chart .axis { display: flex; justify-content: space-between; font-size: var(--type-ui-small-size); color: var(--faint); }
+  .sig-stack { margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--panel); font: var(--type-ui-code-weight) var(--type-ui-code-size)/var(--type-ui-code-leading) var(--font-mono); color: var(--muted); white-space: pre; overflow: hidden; }
+  .sig-stack b { color: var(--fg); font-weight: 400; background: color-mix(in srgb, var(--status-warn-ink) var(--highlight-tint), transparent); }
+  .sig-live { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); }
+  .sig-task { font-family: var(--font-mono); color: var(--status-info-ink); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<template id="topbar"><header class="topbar" data-tauri-drag-region="deep"><div class="topbar-left"></div><nav class="topbar-center ui-tabs" aria-label="Views"><button class="ui-tab viewtab"><span class="viewtab-label" data-label="Henchman">Henchman</span><span class="viewtab-count"><span class="ui-live-dot" aria-hidden="true"></span>7</span></button><button class="ui-tab viewtab"><span class="viewtab-label" data-label="Work">Work</span><span class="viewtab-count"><span class="ui-live-dot" aria-hidden="true"></span>5</span></button><button class="ui-tab viewtab"><span class="viewtab-label" data-label="Tickets">Tickets</span></button><button class="ui-tab viewtab" data-v="reviews"><span class="viewtab-label" data-label="Reviews">Reviews</span><span class="viewtab-count"><span class="ui-live-dot" aria-hidden="true"></span>5 · 5+</span></button><!--SIGNALS--><button class="ui-tab viewtab"><span class="viewtab-label" data-label="Chat">Chat</span><span class="ui-live-dot" title="Running"></span></button><button class="ui-tab viewtab"><span class="viewtab-label" data-label="Routines">Routines</span><span class="ui-live-dot" title="Running"></span></button><button class="ui-tab viewtab"><span class="viewtab-label" data-label="Usage">Usage</span></button><button class="ui-tab viewtab"><span class="viewtab-label" data-label="Repos">Repos</span><span class="viewtab-count">1</span></button></nav><div class="topbar-right"><button class="ui-button ui-icon-button phone"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; flex: 0 0 auto;"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"></rect><path d="M12 18h.01"></path></svg></button><button class="ui-button ui-icon-button awake" aria-pressed="false"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; flex: 0 0 auto;"><path d="M10 2v2"></path><path d="M14 2v2"></path><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"></path><path d="M6 2v2"></path></svg></button><button class="ui-button ui-icon-button bell"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; flex: 0 0 auto;"><path d="M10.268 21a2 2 0 0 0 3.464 0"></path><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path></svg><span class="bell-count">6</span></button><button class="ui-button ui-icon-button"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; flex: 0 0 auto;"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div></header></template>
+
+<template id="chev"><span class="chev open"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle; flex: 0 0 auto;"><path d="m9 18 6-6-6-6"></path></svg></span></template>
+
+<!-- Today: the Reviews view as the mock harness draws it (captured from the DOM). -->
+<template id="today"><div class="wide"><div class="wide-head"><h2>Reviews</h2><span class="sub">Group</span><span class="ui-segmented" role="group"><button type="button" class="ui-segment" aria-pressed="true">Who asked</button><button type="button" class="ui-segment" aria-pressed="false">Epic</button><button type="button" class="ui-segment" aria-pressed="false">Repository</button></span><span class="sub">Sort</span><button type="button" class="ui-button">Newest ▾</button><div class="spacer"></div><button type="button" class="ui-button">Refresh</button></div><div class="ui-tabs sub-tabs" role="tablist"><button type="button" class="ui-tab" role="tab" aria-selected="true">To review<span class="ui-tab-count">5</span></button><button type="button" class="ui-tab" role="tab" aria-selected="false">Opened by you<span class="ui-tab-count">5+</span></button></div><section class="review-list"><button type="button" class="review-list-head">CHEV<span class="title">Review again</span><span class="count">2</span></button><div class="review-list-body"><div class="review-card"><div class="head"><span class="title">Retry webhooks with backoff</span><span class="when">asked 2h</span></div><div class="meta"><span class="repo">api #61</span><span>ana</span><span><span class="add">+40</span> <span class="del">−12</span> · 3 files</span><span class="spacer"></span><button type="button" class="ui-link">GitHub ↗</button></div><div class="review-state"><span class="said warn">New commits since your review</span><span class="spacer"></span><span class="review-toggles"><button type="button" class="ui-button review-toggle"><span class="mark ok">✓</span>Checks pass</button><button type="button" class="ui-button review-toggle">Comments</button></span></div></div><div class="review-card"><div class="head"><span class="title">Drop the legacy theme</span><span class="when long">asked 2d</span></div><div class="meta"><span class="repo">web #33</span><span>bo</span><span><span class="add">+40</span> <span class="del">−12</span> · 3 files</span><span class="spacer"></span><button type="button" class="ui-link">GitHub ↗</button></div><div class="review-state"><span class="said ok">You approved</span><span class="spacer"></span><span class="review-toggles"><button type="button" class="ui-button review-toggle"><span class="mark ok">✓</span>Checks pass</button><button type="button" class="ui-button review-toggle">Comments</button></span></div></div></div></section><section class="review-list"><button type="button" class="review-list-head">CHEV<span class="title">Review</span><span class="count">3</span></button><div class="review-list-body"><div class="review-card"><div class="head"><span class="title">Speed up the search box</span><span class="when">asked 1h</span></div><div class="meta"><span class="repo">web #88</span><span>bo</span><span><span class="add">+1240</span> <span class="del">−380</span> · 27 files</span><span class="spacer"></span><button type="button" class="ui-link">GitHub ↗</button></div><div class="review-state"><span class="spacer"></span><span class="review-toggles"><button type="button" class="ui-button review-toggle"><span class="mark warn">◷</span>Checks running</button><button type="button" class="ui-button review-toggle">Comments</button></span></div></div><div class="review-card"><div class="head"><span class="title">Enterprise review: Speed up the search box</span><span class="when long">asked 2d</span></div><div class="meta"><span class="repo">web #88</span><span>lee</span><span><span class="add">+40</span> <span class="del">−12</span> · 3 files</span><span class="spacer"></span><button type="button" class="ui-link">GitHub ↗</button></div><div class="review-state"><span class="spacer"></span><span class="review-toggles"><button type="button" class="ui-button review-toggle"><span class="mark ok">✓</span>Checks pass</button><button type="button" class="ui-button review-toggle">Comments</button></span></div></div><div class="review-card"><div class="head"><span class="title">Fix typos in the setup guide</span><span class="when long">asked 4d</span></div><div class="meta"><span class="repo">docs #7</span><span>outsider</span><span><span class="add">+3</span> <span class="del">−3</span> · 1 file</span><span>fork</span><span class="spacer"></span><button type="button" class="ui-link">GitHub ↗</button></div><div class="review-state"><span class="spacer"></span><span class="review-toggles"><button type="button" class="ui-button review-toggle"><span class="mark danger">✕</span>Checks failing</button><button type="button" class="ui-button review-toggle">Comments</button></span></div></div></div></section></div></template>
+
+<!-- Proposed: Signals. -->
+<template id="proposed"><div class="wide"><div class="wide-head"><h2>Signals</h2><span class="sub">Group</span><span class="ui-segmented" role="group"><button type="button" class="ui-segment" aria-pressed="true">Where it stands</button><button type="button" class="ui-segment" aria-pressed="false">Repository</button><button type="button" class="ui-segment" aria-pressed="false">Source</button></span><span class="sub">Over</span><button type="button" class="ui-button">Last 24 hours ▾</button><div class="spacer"></div><button type="button" class="ui-button">Refresh</button></div><div class="ui-tabs sub-tabs" role="tablist"><button type="button" class="ui-tab" role="tab" aria-selected="true">Needs a look<span class="ui-tab-count">3</span></button><button type="button" class="ui-tab" role="tab" aria-selected="false">Known<span class="ui-tab-count">14</span></button><button type="button" class="ui-tab" role="tab" aria-selected="false">Dismissed<span class="ui-tab-count">2</span></button></div>
+
+<section class="review-list"><button type="button" class="review-list-head">CHEV<span class="title">Started after a release</span><span class="count">2</span></button><div class="review-list-body">
+
+<div class="review-card focused"><div class="head"><span class="title">TypeError: Cannot read properties of undefined (reading 'roomId')</span><span class="when long">first 42m ago</span></div><div class="meta"><span class="repo">api</span><span>production</span><span>1,204 times · 86 people</span><span class="sig-spark">SPARK_NEW</span><span class="spacer"></span><button type="button" class="ui-link">PostHog ↗</button></div><div class="review-state"><span class="said warn">Started with 2.14.0, released 1h ago from ACME-123</span><span class="spacer"></span><span class="review-toggles"><button type="button" class="ui-button review-toggle" aria-expanded="true">Stack</button><button type="button" class="ui-button review-toggle">Logs</button></span><span class="sig-actions"><button type="button" class="ui-button sig-quiet">Dismiss</button><button type="button" class="ui-button">Investigate</button><button type="button" class="ui-button ui-button-primary">Fix</button></span></div>
+<div class="sig-detail"><div class="sig-chart"><div class="bars">CHART<span class="release" style="left: 79%"><span>2.14.0</span></span></div><div class="axis"><span>24h ago</span><span>12h</span><span>now</span></div></div><pre class="sig-stack">TypeError: Cannot read properties of undefined (reading 'roomId')
+<b>    at priceFor (src/bookings/price.ts:48:31)</b>
+    at quote (src/bookings/quote.ts:112:18)
+    at POST /api/bookings/quote (src/routes/bookings.ts:66:9)
+    at node:internal/process/task_queues:95:5</pre></div></div>
+
+<div class="review-card"><div class="head"><span class="title">Timeout calling payment-gateway after 30 s</span><span class="when">first 51m ago</span></div><div class="meta"><span class="repo">api</span><span>production</span><span>312 log lines</span><span class="sig-spark">SPARK_NEW2</span><span class="spacer"></span><button type="button" class="ui-link">Grafana ↗</button></div><div class="review-state"><span class="said warn">Started with 2.14.0, released 1h ago from ACME-123</span><span class="spacer"></span><span class="review-toggles"><button type="button" class="ui-button review-toggle">Logs</button></span><span class="sig-actions"><button type="button" class="ui-button sig-quiet">Dismiss</button><button type="button" class="ui-button">Investigate</button><button type="button" class="ui-button">Fix</button></span></div></div>
+
+</div></section>
+
+<section class="review-list"><button type="button" class="review-list-head">CHEV<span class="title">Spiking</span><span class="count">1</span></button><div class="review-list-body">
+
+<div class="review-card"><div class="head"><span class="title">RateLimitError from the hotel supplier API</span><span class="when">known for 9d</span></div><div class="meta"><span class="repo">web</span><span>production</span><span>2,930 log lines</span><span class="sig-spark">SPARK_SPIKE</span><span class="spacer"></span><button type="button" class="ui-link">Grafana ↗</button></div><div class="review-state"><span class="said warn">9× its usual rate in the last hour</span><span class="spacer"></span><span class="review-toggles"><button type="button" class="ui-button review-toggle">Logs</button></span><span class="sig-actions"><button type="button" class="ui-button sig-quiet">Dismiss</button><button type="button" class="ui-button">Investigate</button><button type="button" class="ui-button">Fix</button></span></div></div>
+
+</div></section>
+
+<section class="review-list"><button type="button" class="review-list-head">CHEV<span class="title">Being fixed</span><span class="count">1</span></button><div class="review-list-body">
+
+<div class="review-card"><div class="head"><span class="title">NullPointerException in InvoiceExporter.export</span><span class="when">first 3h ago</span></div><div class="meta"><span class="repo">api</span><span>production</span><span>48 times · 6 people</span><span class="sig-spark">SPARK_FLAT</span><span class="spacer"></span><button type="button" class="ui-link">PostHog ↗</button></div><div class="review-state"><span class="sig-live"><span class="ui-live-dot" aria-hidden="true"></span><span class="sig-task">ACME-140</span> Claude Code is working on it</span><span class="spacer"></span><span class="sig-actions"><button type="button" class="ui-button">Open task</button></span></div></div>
+
+</div></section>
+
+<section class="review-list"><button type="button" class="review-list-head">CHEV<span class="title">Quiet after a fix</span><span class="count">1</span></button><div class="review-list-body">
+
+<div class="review-card"><div class="head"><span class="title">Unhandled rejection: session expired while refreshing the cart</span><span class="when">last 3h ago</span></div><div class="meta"><span class="repo">web</span><span>production</span><span>none since the fix</span><span class="sig-spark">SPARK_DOWN</span><span class="spacer"></span><button type="button" class="ui-link">PostHog ↗</button></div><div class="review-state"><span class="said ok">None since ACME-118 was released 3h ago</span><span class="spacer"></span><span class="said">Moves to Known after 24 quiet hours</span></div></div>
+
+</div></section>
+</div></template>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  document.documentElement.dataset.theme = q.get("theme") || "night";
+  const state = q.get("state") || "proposed";
+  const bars = (vals, hotFrom) =>
+    vals.map((v, i) => `<i class="${hotFrom != null && i >= hotFrom ? "hot" : ""}" style="height:${Math.max(1, v)}px"></i>`).join("").replaceAll('class="" style="height:1px"', 'class="zero" style="height:1px"');
+  const sparks = {
+    SPARK_NEW: bars([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,9,13,14,12,14], 19),
+    SPARK_NEW2: bars([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,7,9,8,9], 19),
+    SPARK_SPIKE: bars([2,2,3,2,2,2,3,2,2,3,2,2,2,3,2,2,2,3,2,2,3,5,9,14], 21),
+    SPARK_FLAT: bars([0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,3,4,3,4]),
+    SPARK_DOWN: bars([0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,5,6,5,6,0,0,0,0,0]),
+  };
+  const chartVals = [];
+  for (let i = 0; i < 96; i++) chartVals.push(i < 76 ? 0 : 30 + Math.round(18 * Math.sin(i * 1.7) ** 2) + (i - 76));
+  const chart = chartVals.map((v, i) => `<i class="${i >= 76 ? "hot" : ""}" style="height:${v}px"></i>`).join("");
+
+  const bar = document.getElementById("topbar").innerHTML;
+  const chev = document.getElementById("chev").innerHTML;
+  let topbar = bar, view = document.getElementById(state).innerHTML;
+  if (state === "today") {
+    topbar = bar.replace('data-v="reviews"', 'aria-current="page"').replace("<!--SIGNALS-->", "");
+  } else {
+    topbar = bar.replace(
+      "<!--SIGNALS-->",
+      '<button class="ui-tab viewtab" aria-current="page"><span class="viewtab-label" data-label="Signals">Signals</span><span class="viewtab-count"><span class="ui-live-dot" aria-hidden="true"></span>3</span></button>',
+    );
+  }
+  view = view.replaceAll("CHEV", chev).replace("CHART", chart);
+  for (const [k, v] of Object.entries(sparks)) view = view.replace(k, v);
+  document.getElementById("root").innerHTML =
+    `<div class="shell" style="--ui-scale: 1; --read: 15px;">${topbar}<div class="views">${view}</div></div>`;
+</script>
+</body>
+</html>
