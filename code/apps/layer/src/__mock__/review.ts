@@ -130,6 +130,7 @@ function loginReview(now: number): ReviewRecord {
     ],
     rejected: 2,
     fixed: ["Session cookie not marked Secure"],
+    fixed_total: 1,
     agreed: [],
     risk: "high",
     risk_why: ["touches auth", "two repositories"],
@@ -334,6 +335,9 @@ export function reviewAnswers(tasks: TaskView[], panes: () => PaneInfo[]) {
                 };
               }),
             fixed: gone.map((f) => f.title),
+            fixed_total:
+              earlier.fixed_total +
+              gone.filter((f) => f.check === "confirmed" && f.tier !== "could_fix").length,
           };
           s.progress = null;
           s.unreviewed = [];

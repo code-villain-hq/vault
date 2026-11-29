@@ -406,6 +406,8 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
             .filter(|old| !old.dismissed && !findings.iter().any(|f| f.id == old.id))
             .map(|old| old.title.clone())
             .collect();
+        let gone = |old: &&ReviewFinding| old.wants_work() && !findings.iter().any(|f| f.id == old.id);
+        record.fixed_total = earlier.fixed_total + earlier.findings.iter().filter(gone).count() as u32;
         record.dismissed = review::carry_dismissals(&mut findings, &earlier.dismissed);
     }
     let touched: Vec<(String, Vec<git::Touched>)> =

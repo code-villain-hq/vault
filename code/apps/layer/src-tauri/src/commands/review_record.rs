@@ -161,6 +161,12 @@ impl ReviewFinding {
         !self.dismissed && !self.pre_existing
     }
 
+    /// What the tab asks to have fixed, and counts (REVW-24): an open,
+    /// confirmed must-fix or worth-a-look.
+    pub(crate) fn wants_work(&self) -> bool {
+        self.open() && self.check == Check::Confirmed && self.tier != Tier::CouldFix
+    }
+
     /// What holds the work back: an open, confirmed must-fix (REVW-7).
     pub(crate) fn blocks(&self) -> bool {
         self.open() && self.tier == Tier::MustFix && self.check == Check::Confirmed
@@ -220,6 +226,11 @@ pub struct ReviewRecord {
     /// Titles of the findings before this review that it did not find again.
     #[serde(default)]
     pub fixed: Vec<String>,
+    /// Findings that wanted work in the reviews of this task before this one
+    /// and were gone in the next, added up: the "fixed" of the tab's
+    /// fixed/all count (REVW-24).
+    #[serde(default)]
+    pub fixed_total: u32,
     /// Titles of the findings an agent disputed that this review's verifiers
     /// then disproved: not counted in `rejected` (REVW-23).
     #[serde(default)]

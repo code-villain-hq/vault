@@ -163,10 +163,12 @@ mod cases {
                     repo: Some("api".into()),
                     tier: Tier::ShouldFix,
                     title: "Fixed since".into(),
+                    check: Check::Confirmed,
                     ..Default::default()
                 },
             ],
             dismissed: vec![Dismissal { id: "R4".into(), tier: Tier::MustFix }],
+            fixed_total: 2,
             ..Default::default()
         };
         let told = Mutex::new(String::new());
@@ -192,6 +194,7 @@ mod cases {
         let got: Vec<_> = record.findings.iter().map(|f| (f.id.as_str(), f.new, f.dismissed)).collect();
         assert_eq!(got, [("R4", false, true), ("R6", true, false)]);
         assert_eq!(record.fixed, ["Fixed since"]);
+        assert_eq!(record.fixed_total, 3, "the fixed count goes on from the review before (REVW-24)");
         assert_eq!(review::verdict(Some(&record), false, false), "clean", "R4 is dismissed, R6 only could fix");
     }
 

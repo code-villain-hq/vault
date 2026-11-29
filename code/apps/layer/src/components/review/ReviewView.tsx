@@ -11,9 +11,11 @@ import { Ago } from "../Ago";
 import { ChevronIcon } from "../icons";
 import { BusyLabel, ErrorMessage, useFailure } from "../ui";
 import { useFixEdits } from "./fixEdits";
+import { AnswerLine, SentLine } from "./lines";
+import { PickHead, picksOf, usePicks } from "./picks";
 import { ReviewFinding } from "./ReviewFinding";
 import { ReviewSteps } from "./ReviewSteps";
-import { follow, useSentFixes, type Following, type SentFixes } from "./sentFixes";
+import { follow, useSentFixes, type Following } from "./sentFixes";
 import "./review.css";
 
 const RISK_CLS: Record<string, string> = {
@@ -98,112 +100,6 @@ function Fold({
 }
 
 /**
- * Who has the fixes and what it is doing (REVW-22), so the tab does not look
- * as it did before they were sent.
- */
-function SentLine({
-  sent,
-  name,
-  following,
-  since,
-  stale,
-  onOpen,
-}: {
-  sent: SentFixes;
-  /** As the picker names it now: a new agent names its conversation later. */
-  name: string;
-  following: Following;
-  since: string | undefined;
-  /** It has committed already: the heading says Out of date. */
-  stale: boolean;
-  onOpen: (() => void) | null;
-}) {
-  const what = sent.ids.length === 1 ? "the fix" : `the ${sent.ids.length} fixes`;
-  const at = (iso: string) => <Ago since={iso} />;
-  let says: ReactNode;
-  let open = "Open the agent";
-  switch (following) {
-    case "working":
-      says = (
-        <>
-          is working on {what} · sent {at(new Date(sent.at).toISOString())}.
-          {!stale && " When it commits, review again."}
-        </>
-      );
-      break;
-    case "asking":
-      says = <>is asking you something about {what}.</>;
-      break;
-    case "answered":
-      says = <>answered without a commit · {since ? at(since) : null}</>;
-      open = "Read its answer";
-      break;
-    case "gone":
-      says = <>stopped without a commit.</>;
-      break;
-  }
-  return (
-    <div className={`rv-sentline rv-sentline-${following}`}>
-      <span className="rv-sentdot" />
-      <span className="rv-sentsays">
-        <b>{name}</b> {says}
-      </span>
-      {onOpen && (
-        <button className="ui-button" onClick={onOpen}>
-          {open}
-        </button>
-      )}
-    </div>
-  );
-}
-
-/**
- * What the agent answered on the tab (REVW-23), counted: "fixed 1 finding in
- * c91e4f2, disputes 1". It outlasts a restart, as the answers are kept with
- * the review.
- */
-function AnswerLine({
-  answers,
-  name,
-  stale,
-  onOpen,
-}: {
-  answers: AgentAnswer[];
-  name: string;
-  stale: boolean;
-  onOpen: (() => void) | null;
-}) {
-  const fixed = answers.filter((a) => a.answer === "fixed");
-  const disputed = answers.length - fixed.length;
-  const commits = new Set(fixed.map((a) => a.commit));
-  const parts: string[] = [];
-  if (fixed.length > 0) {
-    const one = commits.size === 1 ? ` in ${[...commits][0]}` : "";
-    parts.push(`fixed ${plural(fixed.length, "finding")}${one}`);
-  }
-  if (disputed > 0)
-    parts.push(
-      fixed.length > 0 ? `disputes ${disputed}` : `disputes ${plural(disputed, "finding")}`,
-    );
-  if (fixed.length === 0 && !stale) parts.push("without a commit");
-  const latest = Math.max(...answers.map((a) => a.at_ms));
-  return (
-    <div className={`rv-sentline rv-sentline-${disputed > 0 ? "answered" : "working"}`}>
-      <span className="rv-sentdot" />
-      <span className="rv-sentsays">
-        <b>{name}</b> {parts.join(", ")} · <Ago since={new Date(latest).toISOString()} />
-        {!stale && disputed > 0 && ". Review again to have its reasons checked."}
-      </span>
-      {onOpen && (
-        <button className="ui-button" onClick={onOpen}>
-          Open the agent
-        </button>
-      )}
-    </div>
-  );
-}
-
-/**
  * The task's Review tab (§30): the verdict and its one action, the
  * must-fix findings, and everything that doesn't block folded below.
  */
@@ -219,6 +115,7 @@ export function ReviewView({ task }: { task: TaskView }) {
   const setTab = useStore((s) => s.setTab);
   const [edits, edited] = useFixEdits(task.id, state?.record?.started_ms);
   const [sent, sentTo] = useSentFixes(task.id, state?.record?.started_ms);
+  const [pickIds, setPicks] = usePicks(task.id, state?.record?.started_ms);
   const panes = useStore((s) => s.panes);
   const sentPane = panes.find((p) => p.id === sent?.paneId);
 
@@ -229,6 +126,10 @@ export function ReviewView({ task }: { task: TaskView }) {
   if (!state) return <div className="rv-view" />;
   const record = state.record;
   const groups = sorted(record?.findings ?? []);
+  // Picked to send together (REVW-9): untouched, the must-fix ones.
+  const picks = picksOf(pickIds, record?.findings ?? []);
+  const showPicks = picks.open.length >= 2 && state.verdict !== "reviewing";
+  const n = picks.picked.length;
 
   async function review() {
     clear();
@@ -251,6 +152,7 @@ export function ReviewView({ task }: { task: TaskView }) {
       const pane = await at.send((paneId) => api.taskReviewFix(task.id, ids, edits, paneId));
       // The line under the verdict says where they went (REVW-22).
       sentTo(pane, ids);
+      setPicks(null);
     } catch (e) {
       fail(e);
     } finally {
@@ -313,6 +215,7 @@ export function ReviewView({ task }: { task: TaskView }) {
     return pane ? paneName(pane) : a.agent;
   };
   const answering = following === "working" || following === "asking";
+  const answered = new Set((record?.findings ?? []).filter((f) => f.answer).map((f) => f.id));
   const openAgent = (pane: PaneInfo | undefined) =>
     pane
       ? () => {
@@ -335,6 +238,16 @@ export function ReviewView({ task }: { task: TaskView }) {
       sentTo={sentIds.has(f.id) ? (sentPane ? paneName(sentPane) : (sent?.name ?? null)) : null}
       nameOf={nameOf}
       onDismiss={() => void dismiss(f)}
+      pick={
+        showPicks
+          ? {
+              on: picks.picked.includes(f.id),
+              can: picks.open.includes(f.id),
+              onChange: (on) =>
+                setPicks(on ? [...picks.picked, f.id] : picks.picked.filter((id) => id !== f.id)),
+            }
+          : undefined
+      }
     />
   );
 
@@ -355,7 +268,7 @@ export function ReviewView({ task }: { task: TaskView }) {
         className={`ui-button${primary ? " ui-button-primary" : ""}`}
         disabled={busy || at.stuck}
         title={at.stuck ? "Install an agent CLI first" : undefined}
-        onClick={() => void fix(groups.mustFix.map((f) => f.id))}
+        onClick={() => void fix(picks.picked)}
       >
         {label}
       </button>
@@ -383,17 +296,19 @@ export function ReviewView({ task }: { task: TaskView }) {
       if (answering) {
         action = reviewButton(false, "Review again");
       } else if (following || answers.length > 0) {
+        // Sent or answered already: Review again leads, so the verifier reads it.
+        const again = picks.picked.every((id) => sentIds.has(id) || answered.has(id));
         action = (
           <>
-            {sendAll(noAgent ? fixLabel(groups.mustFix.length) : "Send again", false)}
+            {n > 0 && sendAll(noAgent || !again ? fixLabel(n) : "Send again", false)}
             {reviewButton(true, "Review again")}
           </>
         );
       } else {
         action = (
           <>
-            {reviewButton(false, "Review again")}
-            {sendAll(fixLabel(groups.mustFix.length), true)}
+            {reviewButton(n === 0, "Review again")}
+            {n > 0 && sendAll(fixLabel(n), true)}
           </>
         );
       }
@@ -402,7 +317,7 @@ export function ReviewView({ task }: { task: TaskView }) {
       action = (
         <>
           {reviewButton(false, "Review again")}
-          {toPrs(false)}
+          {n > 0 ? sendAll(fixLabel(n), true) : toPrs(false)}
         </>
       );
       break;
@@ -410,7 +325,7 @@ export function ReviewView({ task }: { task: TaskView }) {
       action = (
         <>
           {reviewButton(false, "Review again")}
-          {toPrs(true)}
+          {n > 0 ? sendAll(fixLabel(n), true) : toPrs(true)}
         </>
       );
       break;
@@ -532,6 +447,8 @@ export function ReviewView({ task }: { task: TaskView }) {
         )}
 
       {record?.summary && <p className="rv-summary rv-read">{record.summary}</p>}
+
+      {showPicks && <PickHead picked={picks.picked} main={picks.main} onPick={setPicks} />}
 
       {groups.mustFix.length > 0 && (
         <div className="rv-sec">{groups.mustFix.map((f, i) => item(f, i === 0))}</div>

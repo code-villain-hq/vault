@@ -61,6 +61,8 @@ export interface ReviewRecord {
   findings: ReviewFinding[];
   rejected: number;
   fixed: string[];
+  /** Findings that wanted work in the reviews before and were gone in the next, added up (REVW-24). */
+  fixed_total: number;
   /** Findings an agent disputed that the verifiers then disproved. */
   agreed: string[];
   risk: Risk;

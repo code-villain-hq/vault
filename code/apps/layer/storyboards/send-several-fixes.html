@@ -1,0 +1,1071 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Layer: send several fixes</title>
+    <link rel="stylesheet" href="../src/design/color.css" />
+    <link rel="stylesheet" href="../src/design/type.css" />
+    <link rel="stylesheet" href="../src/design/shape.css" />
+    <link rel="stylesheet" href="../src/design/components.css" />
+    <link rel="stylesheet" href="../src/components/review/review.css" />
+    <style>
+      @font-face {
+        font-family: "Atkinson Hyperlegible Next";
+        src: url("../src/design/fonts/atkinson-hyperlegible-next.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Atkinson Hyperlegible Mono";
+        src: url("../src/design/fonts/atkinson-hyperlegible-mono.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Grenze Gotisch";
+        src: url("../src/design/fonts/grenze-gotisch.ttf");
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font-reading);
+        font-size: var(--type-ui-size);
+        line-height: var(--type-ui-leading);
+        padding: 40px;
+        --read: 17px;
+        --read-small: calc(var(--read) * 0.85);
+        --read-title: calc(var(--read) * 1.25);
+      }
+      .page {
+        width: 1700px;
+        margin: 0 auto;
+        display: grid;
+        gap: 48px;
+      }
+      h1 {
+        font-family: var(--font-display);
+        font-size: 40px;
+      }
+      .lede,
+      .note {
+        color: var(--muted);
+        max-width: 95ch;
+        line-height: 1.6;
+        margin-top: 8px;
+      }
+      h2 {
+        font-size: var(--type-title-size);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin-top: 16px;
+        align-items: start;
+      }
+      .ground,
+      .tab {
+        color: var(--fg);
+      }
+      .ground {
+        background: var(--bg);
+        padding: 16px;
+        border-radius: var(--radius-lg);
+      }
+      .cap {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        margin-bottom: 8px;
+        max-width: 70ch;
+      }
+      .cap b {
+        color: var(--fg);
+      }
+      .tab {
+        background: var(--panel);
+        border-radius: var(--radius-lg);
+      }
+      .tab .rv-view {
+        overflow: visible;
+      }
+      .select {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        font-size: var(--type-control-size);
+        color: var(--fg);
+        max-width: 230px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .select::after {
+        content: "▾";
+        color: var(--faint);
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        display: inline-block;
+        flex: none;
+      }
+      .toast {
+        justify-self: end;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        padding: 8px 12px;
+        font-size: var(--type-ui-small-size);
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .toast .ok {
+        color: var(--status-ok-ink);
+      }
+      /* Proposed: what was sent, and to whom, under the verdict. */
+      .sent {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        font-size: var(--read-small);
+        color: var(--muted);
+        margin-top: -6px;
+      }
+      .sent b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .sent .grow {
+        margin-right: auto;
+      }
+      .sent .quote {
+        display: block;
+        color: var(--fg);
+        font-size: var(--read-small);
+        margin-top: 4px;
+        line-height: 1.5;
+      }
+      .sent .dot.idle {
+        background: var(--status-warn-ink);
+      }
+      .chip-sent {
+        font-size: var(--read-small);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .marked {
+        outline: 2px dashed var(--accent);
+        outline-offset: 3px;
+        border-radius: var(--radius-sm);
+      }
+      ul.why {
+        margin: 8px 0 0 20px;
+        color: var(--muted);
+        line-height: 1.6;
+        max-width: 95ch;
+      }
+      ul.why b {
+        color: var(--fg);
+      }
+      /* Proposed: the agent's answer on a finding. */
+      .ans {
+        font-size: var(--read-small);
+        white-space: nowrap;
+        padding: 0 6px;
+      }
+      .ans-dispute {
+        color: var(--status-warn-ink);
+        font-weight: 600;
+      }
+      .ans-fixed {
+        color: var(--muted);
+      }
+      .ans-fixed::before {
+        content: "✓ ";
+        color: var(--status-ok-ink);
+      }
+      .says {
+        display: grid;
+        gap: 4px;
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        background: var(--panel);
+        border-left: 3px solid var(--status-warn-ink);
+        max-width: 72ch;
+      }
+      .says .who {
+        color: var(--muted);
+        font-size: var(--read-small);
+        font-weight: 600;
+      }
+      .says .who b {
+        color: var(--fg);
+      }
+      .says p {
+        font-size: var(--read);
+        line-height: 1.6;
+      }
+      .says code,
+      .rv-read code {
+        font-family: var(--font-mono);
+        font-size: var(--read-small);
+      }
+      .folded-says {
+        color: var(--muted);
+        font-size: var(--read-small);
+      }
+      .folded-says b {
+        color: var(--fg);
+      }
+      .chev {
+        color: var(--faint);
+        font-style: normal;
+      }
+      .rv-acts .marked {
+        margin-right: 6px;
+      }
+      .tool {
+        font-family: var(--font-mono);
+        font-size: 14px;
+        background: var(--surface);
+        border-radius: var(--radius-md);
+        padding: 12px 14px;
+        margin-top: 10px;
+        max-width: 95ch;
+        line-height: 1.6;
+        white-space: pre-wrap;
+      }
+
+      .pick {
+        width: 16px;
+        height: 16px;
+        accent-color: var(--fg);
+        margin: 0;
+      }
+      .rv-find.picks {
+        grid-template-columns: 18px 92px 1fr auto;
+      }
+      .ui-row.on {
+        background: var(--selected);
+        border-radius: var(--radius-md);
+      }
+      .listhead {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 4px 8px 8px;
+        color: var(--muted);
+        font-size: var(--read-small);
+      }
+      .listhead label {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        cursor: pointer;
+      }
+      .listhead b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .tabs {
+        display: flex;
+        gap: 22px;
+        padding: 0 0 10px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 14px;
+        font-size: var(--type-control-size);
+        color: var(--muted);
+      }
+      .tabs span.on {
+        color: var(--fg);
+        font-weight: 600;
+        box-shadow: 0 12px 0 -10px var(--fg);
+      }
+      .tabs i {
+        font-style: normal;
+        color: var(--faint);
+        margin-left: 5px;
+      }
+      .tabs .on i {
+        color: var(--fg);
+      }
+      .tabs .count-ok {
+        color: var(--status-ok-ink);
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="page">
+      <header>
+        <h1>Send several fixes</h1>
+        <p class="lede">
+          Today a finding that only is <i>worth a look</i> goes to the agent one Fix at a time. Send
+          the fixes exists only for must-fix findings, and always sends all of them. Proposed: a box
+          on every open finding, a box above the list that picks them all, and one Send button in
+          the header for what's picked. And the Review tab counts what is fixed, as Spec does:
+          <b>1/5</b>. Dashed outlines mark what's new.
+        </p>
+      </header>
+
+      <section>
+        <h2>1 · Nothing picked yet</h2>
+        <p class="note">
+          The boxes are there from the start, so you see that you can pick. Fix on a row still sends
+          that one at once. With nothing picked the header stays as it is: Review again, Pull
+          requests.
+        </p>
+        <div class="pair">
+          <div>
+            <p class="cap"><b>Today</b> (REVW-9): one at a time.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="tabs">
+                  <span>Agents<i>1</i></span
+                  ><span>Spec<i>17/19</i></span
+                  ><span>Diff</span><span class="on">Review</span><span>Pull requests<i>3</i></span>
+                </div>
+                <div class="rv-verdict">
+                  <h3>Worth a look before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button
+                    ><button class="ui-button">Pull requests →</button>
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>web 3abcd27</b> · <b>api 466ccbd</b> · 12 hours ago</p>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>A failed details request leaves the old place selected</b
+                        ><span>web/src/places/search.ts:81</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>Searching the same text again after a pick does nothing</b
+                        ><span>web/src/places/search.ts:42</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Each pick sends a new autocomplete request</b
+                        ><span>web/src/taxi/usePredictions.ts:12</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>The places client uses other method names than agreed</b
+                        ><span>packages/api/places/index.ts:1</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Every 400 from the details call becomes a 404</b
+                        ><span>api/places/Details.java:58</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap"><b>Proposed</b>: a box per row, and one above them.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="tabs">
+                  <span>Agents<i>1</i></span
+                  ><span>Spec<i>17/19</i></span
+                  ><span>Diff</span><span class="on">Review<i>0/5</i></span
+                  ><span>Pull requests<i>3</i></span>
+                </div>
+                <div class="rv-verdict">
+                  <h3>Worth a look before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button
+                    ><button class="ui-button">Pull requests →</button>
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>web 3abcd27</b> · <b>api 466ccbd</b> · 12 hours ago</p>
+                <div class="listhead marked">
+                  <label><input type="checkbox" class="pick" />Pick to send several</label>
+                </div>
+                <div class="rv-sec marked">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>A failed details request leaves the old place selected</b
+                        ><span>web/src/places/search.ts:81</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>Searching the same text again after a pick does nothing</b
+                        ><span>web/src/places/search.ts:42</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Each pick sends a new autocomplete request</b
+                        ><span>web/src/taxi/usePredictions.ts:12</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>The places client uses other method names than agreed</b
+                        ><span>packages/api/places/index.ts:1</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Every 400 from the details call becomes a 404</b
+                        ><span>api/places/Details.java:58</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>2 · Three picked: Send leads</h2>
+        <p class="note">
+          Picking turns the header into where to send them and how many: the agent picker and
+          <b>Send the 3 fixes</b>, as primary. Pull requests steps back. One prompt carries all
+          three, each with its own "what the agent will be asked" (REVW-21), and the agent answers
+          each one (REVW-23). The box above says how many are picked, and picks all of them with one
+          click.
+        </p>
+        <div class="pair ground" data-theme="day">
+          <div>
+            <p class="cap"><b>Today</b>: three clicks on Fix, three prompts.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="tabs">
+                  <span>Agents<i>1</i></span
+                  ><span>Spec<i>17/19</i></span
+                  ><span>Diff</span><span class="on">Review</span><span>Pull requests<i>3</i></span>
+                </div>
+                <div class="rv-verdict">
+                  <h3>Worth a look before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button
+                    ><button class="ui-button">Pull requests →</button>
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>web 3abcd27</b> · <b>api 466ccbd</b> · 12 hours ago</p>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>A failed details request leaves the old place selected</b
+                        ><span>web/src/places/search.ts:81</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>Searching the same text again after a pick does nothing</b
+                        ><span>web/src/places/search.ts:42</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Each pick sends a new autocomplete request</b
+                        ><span>web/src/taxi/usePredictions.ts:12</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>The places client uses other method names than agreed</b
+                        ><span>packages/api/places/index.ts:1</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Every 400 from the details call becomes a 404</b
+                        ><span>api/places/Details.java:58</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap"><b>Proposed</b>: one Send for what's picked.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="tabs">
+                  <span>Agents<i>1</i></span
+                  ><span>Spec<i>17/19</i></span
+                  ><span>Diff</span><span class="on">Review<i>0/5</i></span
+                  ><span>Pull requests<i>3</i></span>
+                </div>
+                <div class="rv-verdict">
+                  <h3>Worth a look before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button
+                    ><span class="marked" style="display: inline-flex; gap: 6px"
+                      ><span class="select"><span class="dot"></span>Fix login race · web</span
+                      ><button class="ui-button ui-button-primary">Send the 3 fixes</button></span
+                    >
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>web 3abcd27</b> · <b>api 466ccbd</b> · 12 hours ago</p>
+                <div class="listhead marked">
+                  <label><input type="checkbox" class="pick" /><b>3 of 5 picked</b></label
+                  ><span>·</span><a class="ui-link">Pick all 5</a>
+                </div>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row on">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" checked /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>A failed details request leaves the old place selected</b
+                        ><span>web/src/places/search.ts:81</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row on">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" checked /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>Searching the same text again after a pick does nothing</b
+                        ><span>web/src/places/search.ts:42</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Each pick sends a new autocomplete request</b
+                        ><span>web/src/taxi/usePredictions.ts:12</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row on">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" checked /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>The places client uses other method names than agreed</b
+                        ><span>packages/api/places/index.ts:1</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Every 400 from the details call becomes a 404</b
+                        ><span>api/places/Details.java:58</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>3 · Must fix: picked from the start</h2>
+        <p class="note">
+          When something must be fixed, those rows start picked, so Send the fixes does what it does
+          today. You can add a worth-a-look one before sending, or take one out.
+        </p>
+        <div class="pair">
+          <div>
+            <p class="cap"><b>Today</b>: Send the 2 fixes sends both must-fix, nothing else.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="tabs">
+                  <span>Agents<i>1</i></span
+                  ><span>Spec<i>17/19</i></span
+                  ><span>Diff</span><span class="on">Review<i>2</i></span
+                  ><span>Pull requests<i>3</i></span>
+                </div>
+                <div class="rv-verdict">
+                  <h3>2 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button
+                    ><span class="select"><span class="dot"></span>Fix login race · web</span
+                    ><button class="ui-button ui-button-primary">Send the 2 fixes</button>
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>web 3abcd27</b> · <b>api 466ccbd</b> · 12 hours ago</p>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Two logins can both refresh the same session</b
+                        ><span>api/src/auth/session.ts:88</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Web still reads the removed expires field</b
+                        ><span>web/src/login/useSession.ts:31</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>A failed details request leaves the old place selected</b
+                        ><span>web/src/places/search.ts:81</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap"><b>Proposed</b>: the two must-fix are picked; one more added by hand.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="tabs">
+                  <span>Agents<i>1</i></span
+                  ><span>Spec<i>17/19</i></span
+                  ><span>Diff</span><span class="on">Review<i class="marked">0/3</i></span
+                  ><span>Pull requests<i>3</i></span>
+                </div>
+                <div class="rv-verdict">
+                  <h3>2 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button
+                    ><span class="select"><span class="dot"></span>Fix login race · web</span
+                    ><button class="ui-button ui-button-primary">Send the 3 fixes</button>
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>web 3abcd27</b> · <b>api 466ccbd</b> · 12 hours ago</p>
+                <div class="listhead marked">
+                  <label><input type="checkbox" class="pick" checked /><b>3 of 3 picked</b></label>
+                </div>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row on">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" checked /><span
+                        class="ui-status ui-status-danger rv-pill"
+                        >Must fix</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Two logins can both refresh the same session</b
+                        ><span>api/src/auth/session.ts:88</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row on">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" checked /><span
+                        class="ui-status ui-status-danger rv-pill"
+                        >Must fix</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Web still reads the removed expires field</b
+                        ><span>web/src/login/useSession.ts:31</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row on">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" checked /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>A failed details request leaves the old place selected</b
+                        ><span>web/src/places/search.ts:81</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>4 · The count: fixed out of all</h2>
+        <p class="note">
+          The Review tab says how far the fixing is, like Spec's 17/19. <b>1/5</b>: one of five
+          findings fixed. A row is fixed once the agent answers "fixed" with a commit (REVW-23), or
+          once the next review finds it gone. After Review again the count goes on: the ones fixed
+          before stay counted, so 1/5 becomes 3/5, not 0/3. Dismissed findings don't count. With
+          nothing left to fix the count turns green.
+        </p>
+        <div class="pair ground" data-theme="day">
+          <div>
+            <p class="cap"><b>Today</b>: the tab counts only must-fix, and only while blocked.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="tabs">
+                  <span>Agents<i>1</i></span
+                  ><span>Spec<i>17/19</i></span
+                  ><span>Diff</span><span class="on">Review</span><span>Pull requests<i>3</i></span>
+                </div>
+                <div class="rv-verdict">
+                  <h3>Worth a look before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button
+                    ><button class="ui-button">Pull requests →</button>
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>web 3abcd27</b> · <b>api 466ccbd</b> · 12 hours ago</p>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>A failed details request leaves the old place selected</b
+                        ><span>web/src/places/search.ts:81</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>Searching the same text again after a pick does nothing</b
+                        ><span>web/src/places/search.ts:42</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Each pick sends a new autocomplete request</b
+                        ><span>web/src/taxi/usePredictions.ts:12</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>The places client uses other method names than agreed</b
+                        ><span>packages/api/places/index.ts:1</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Every 400 from the details call becomes a 404</b
+                        ><span>api/places/Details.java:58</span></span
+                      ><span class="rv-acts"
+                        ><span class="ans ans-fixed">Fixed in c91e4f2</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap"><b>Proposed</b>: 1/5 on the tab.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="tabs">
+                  <span>Agents<i>1</i></span
+                  ><span>Spec<i>17/19</i></span
+                  ><span>Diff</span><span class="on">Review<i class="marked">1/5</i></span
+                  ><span>Pull requests<i>3</i></span>
+                </div>
+                <div class="rv-verdict">
+                  <h3>Worth a look before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button
+                    ><button class="ui-button">Pull requests →</button>
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>web 3abcd27</b> · <b>api 466ccbd</b> · 12 hours ago</p>
+                <div class="listhead">
+                  <label><input type="checkbox" class="pick" />Pick to send several</label>
+                </div>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>A failed details request leaves the old place selected</b
+                        ><span>web/src/places/search.ts:81</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>Searching the same text again after a pick does nothing</b
+                        ><span>web/src/places/search.ts:42</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Each pick sends a new autocomplete request</b
+                        ><span>web/src/taxi/usePredictions.ts:12</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <input type="checkbox" class="pick" /><span
+                        class="ui-status ui-status-warn rv-pill"
+                        >Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>The places client uses other method names than agreed</b
+                        ><span>packages/api/places/index.ts:1</span></span
+                      ><span class="rv-acts"
+                        ><button class="ui-button">Fix</button
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find picks">
+                      <span></span><span class="ui-status ui-status-warn rv-pill">Worth a look</span
+                      ><span class="rv-what"
+                        ><i class="chev">›</i><b>Every 400 from the details call becomes a 404</b
+                        ><span>api/places/Details.java:58</span></span
+                      ><span class="rv-acts"
+                        ><span class="ans ans-fixed">Fixed in c91e4f2</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="cap" style="margin-top: 14px">
+              And all five fixed:
+              <span class="tabs" style="display: inline-flex; border: 0; padding: 0; margin: 0"
+                ><span class="on">Review<i class="count-ok">5/5</i></span></span
+              >
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

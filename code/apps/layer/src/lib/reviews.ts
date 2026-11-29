@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api } from "./api";
-import type { ReviewProgress, ReviewState } from "./types-review";
+import type { ReviewFinding, ReviewProgress, ReviewRecord, ReviewState } from "./types-review";
 
 /**
  * Each task's review (§30), read when its Review tab or its count needs
@@ -77,4 +77,20 @@ export function reviewSays(r: ReviewState | undefined): { text: string; count: n
     default:
       return null;
   }
+}
+
+/** What the tab asks to have fixed, and counts (REVW-24): an open, confirmed must-fix or worth-a-look. */
+export function wantsWork(f: ReviewFinding): boolean {
+  return !f.dismissed && !f.pre_existing && f.check === "confirmed" && f.tier !== "could_fix";
+}
+
+/**
+ * How far the fixing is, as the Review tab counts it (REVW-24): of what the
+ * task's reviews asked to have fixed, how much is. Fixed is gone in a later
+ * review, or answered fixed with a commit in this one.
+ */
+export function fixedCount(r: ReviewRecord): { fixed: number; all: number } {
+  const open = r.findings.filter(wantsWork);
+  const answered = open.filter((f) => f.answer?.answer === "fixed").length;
+  return { fixed: r.fixed_total + answered, all: r.fixed_total + open.length };
 }

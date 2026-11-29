@@ -33,7 +33,7 @@ import { useLair } from "./lib/henchman-lair";
 import { chatAtWork, isHenchman, waitingCount } from "./lib/lair";
 import { pressKeys } from "./lib/press";
 import { headerTicket } from "./lib/refresh-tickets";
-import { useReviews } from "./lib/reviews";
+import { fixedCount, useReviews } from "./lib/reviews";
 import { isRoutineRun, useRoutines } from "./lib/routines";
 import { specProgress, useSpecs } from "./lib/specs";
 import { ticketConnectionScope, trackerOfKey } from "./lib/tracker";
@@ -265,6 +265,8 @@ function TaskMain({ task }: { task: TaskView }) {
   // The Review tab's count is the must-fix findings that block a push, or a
   // dot while a review runs (REVW-1), so the review is read with the task.
   const review = useReviews((s) => s.byTask[task.id]);
+  // Fixed of all it asked for, carried across reviews (REVW-24).
+  const fixes = review?.record ? fixedCount(review.record) : null;
   const loadReview = useReviews((s) => s.load);
   useEffect(() => {
     void loadReview(task.id).catch(() => {});
@@ -403,7 +405,15 @@ function TaskMain({ task }: { task: TaskView }) {
           {review?.verdict === "reviewing" ? (
             <span className="ui-live-dot" title="Reviewing" />
           ) : (
-            review?.verdict === "blocked" && <span className="ui-tab-count">{review.must_fix}</span>
+            fixes &&
+            fixes.all > 0 && (
+              <span
+                className={`ui-tab-count${fixes.fixed === fixes.all ? " rv-tab-done" : ""}`}
+                title={`${fixes.fixed} of ${fixes.all} fixed`}
+              >
+                {fixes.fixed}/{fixes.all}
+              </span>
+            )
           )}
         </button>
         <button

@@ -79,6 +79,38 @@
   align-items: center;
   min-height: 40px;
 }
+/* With a box to pick it (REVW-9). */
+.rv-find.rv-picks {
+  grid-template-columns: 18px 92px 1fr auto;
+}
+.rv-pick,
+.rv-pickhead input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.rv-row.rv-on {
+  background: var(--selected);
+  border-radius: var(--radius-md);
+}
+/* The Review tab's count once everything it asked for is fixed (REVW-24). */
+.rv-tab-done {
+  color: var(--status-ok-ink);
+}
+.rv-pickhead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: var(--read-small);
+}
+.rv-pickhead label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
 .rv-what {
   display: flex;
   align-items: center;
@@ -169,6 +201,10 @@
   margin-left: 104px;
   display: grid;
   gap: 6px;
+}
+/* Past the box as well, when the row has one. */
+.rv-opened:has(.rv-picks) :is(.rv-code, .rv-why) {
+  margin-left: 134px;
 }
 .rv-why p {
   margin: 0;

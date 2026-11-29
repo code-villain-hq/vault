@@ -4854,7 +4854,13 @@ code only inside a finding.
   finding stays dismissed in later reviews of the task, unless its tier
   goes up.
 - **REVW-9** Layer MUST type into an agent only on a click: Fix on a
-  finding, or Send the fixes for every open `must_fix`. It goes to the
+  finding, or Send the N fixes for the findings picked. With two or more
+  findings that can be sent (not dismissed, not answered fixed), each has
+  a box, and a box above them picks every one REVW-24 counts, or none, and
+  says how many are picked ("2 of 5 picked · Pick all 5"). Until the user
+  picks, the open `must_fix` ones are picked; after a send, picking starts
+  over. While any is picked, the verdict's own action is Send the N fixes
+  (Pull requests waits until none is). It goes to the
   task's agent the user picks (the one in that repository first), through
   the same hand-off as PR feedback (PR-6). With no agent running, it
   starts the agent the user picks with the fixes as its first prompt, and
@@ -4960,6 +4966,13 @@ code only inside a finding.
   it is counted as "agreed with the agent", apart from the disproved ones;
   kept, its verifier's note reads "Kept by the verifier, against the
   agent's answer", with the agent's answer folded under it.
+- **REVW-24** The Review tab MUST count what it asked to have fixed:
+  fixed of all ("1/5"), counting the confirmed `must_fix` and
+  `should_fix` findings that are open, not dismissed or pre-existing. A
+  finding is fixed when the agent answered it fixed (REVW-23), or when a
+  later review no longer finds it; the count carries across reviews, so
+  1/5 can become 3/5. It is green when everything is fixed, and not shown
+  when nothing was asked.
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
 (stages, verifiers), `commands/review_progress.rs` (what a running review

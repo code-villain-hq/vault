@@ -123,6 +123,7 @@ export function ReviewFinding({
   sentTo = null,
   nameOf,
   onDismiss,
+  pick,
 }: {
   f: Finding;
   open?: boolean;
@@ -142,6 +143,8 @@ export function ReviewFinding({
   /** The answering agent's name, as the picker names it now (REVW-23). */
   nameOf: (a: AgentAnswer) => string;
   onDismiss: () => void;
+  /** Its box, to send several together (REVW-9); `can` false keeps the column empty. */
+  pick?: { on: boolean; can: boolean; onChange: (on: boolean) => void };
 }) {
   const [open, setOpen] = useState(startOpen);
   const [why, setWhy] = useState(false);
@@ -156,7 +159,19 @@ export function ReviewFinding({
     </button>
   );
   const row = (
-    <div className="rv-find">
+    <div className={`rv-find${pick ? " rv-picks" : ""}`}>
+      {pick &&
+        (pick.can ? (
+          <input
+            type="checkbox"
+            className="rv-pick"
+            aria-label={`Pick ${f.title}`}
+            checked={pick.on}
+            onChange={(e) => pick.onChange(e.target.checked)}
+          />
+        ) : (
+          <span />
+        ))}
       <span className={`${tier.cls} rv-pill`}>{tier.label}</span>
       <button
         type="button"
@@ -193,7 +208,8 @@ export function ReviewFinding({
       )}
     </div>
   );
-  if (!open) return <div className="ui-row rv-row">{row}</div>;
+  if (!open)
+    return <div className={`ui-row rv-row${pick?.can && pick.on ? " rv-on" : ""}`}>{row}</div>;
   const kept = checkLine(f);
   const ask = f.dismissed ? null : (edit ?? reviewersFix(f));
   return (
