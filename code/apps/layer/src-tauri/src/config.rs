@@ -32,7 +32,7 @@ pub use integrations::{
 };
 pub use layer_domain::TrackerKind;
 pub use phone::{PhoneConfig, PhoneDevice};
-pub use project::{Project, SpecCommit};
+pub use project::{Project, SignalSource, SpecCommit};
 pub use shared::Shared;
 pub use ui::UiPrefs;
 

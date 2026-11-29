@@ -1,0 +1,112 @@
+/* Signals (§31): the Reviews view's lists and cards, with a sparkline,
+   a chart and the newest lines. Tokens only. */
+.sig-spark {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 14px;
+}
+.sig-spark i {
+  display: block;
+  width: 3px;
+  background: var(--faint);
+  border-radius: 1px;
+  opacity: 0.55;
+}
+.sig-spark i.zero {
+  opacity: 0.25;
+}
+.sig-spark i.hot {
+  background: var(--status-warn-ink);
+  opacity: 1;
+}
+.sig-actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.sig-actions .ui-button {
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--type-ui-small-size);
+}
+.sig-quiet.ui-button {
+  background: transparent;
+  color: var(--muted);
+}
+.sig-broken {
+  margin-top: 4px;
+  color: var(--status-warn-ink);
+  font-size: var(--type-ui-small-size);
+}
+.sig-detail {
+  max-width: 860px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 12px;
+  cursor: auto;
+}
+.sig-chart {
+  display: grid;
+  gap: 4px;
+  padding-top: 14px;
+}
+.sig-chart .bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 56px;
+  border-bottom: 1px solid var(--line);
+}
+.sig-chart .bars i {
+  flex: 1;
+  background: color-mix(in srgb, var(--fg) 22%, transparent);
+  border-radius: 1px 1px 0 0;
+}
+.sig-chart .bars i.zero {
+  background: transparent;
+}
+.sig-chart .bars i.hot {
+  background: color-mix(in srgb, var(--status-warn-ink) 70%, transparent);
+}
+.sig-chart .release {
+  position: absolute;
+  top: -4px;
+  bottom: 0;
+  border-left: 1px dashed var(--muted);
+}
+.sig-chart .release span {
+  position: absolute;
+  top: -14px;
+  left: 4px;
+  font-size: var(--type-ui-small-size);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sig-chart .axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--type-ui-small-size);
+  color: var(--faint);
+}
+.sig-lines {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--panel);
+  font: var(--type-ui-code-weight) var(--type-ui-code-size) / var(--type-ui-code-leading)
+    var(--font-mono);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 360px;
+  overflow-y: auto;
+  user-select: text;
+}
+.sig-lines .at {
+  color: var(--faint);
+  margin-right: 10px;
+}

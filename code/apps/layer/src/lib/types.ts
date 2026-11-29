@@ -10,6 +10,7 @@ import type {
   SlackBotConfig,
   SlackConfig,
 } from "./types-integrations";
+import type { SignalSource } from "./types-signals";
 import type { SpecCommit, SpecSettings } from "./types-spec";
 
 export interface Project {
@@ -36,6 +37,8 @@ export interface Project {
   spec_commit?: SpecCommit;
   /** Host-qualified registered origin, or a local path. */
   remote?: string | null;
+  /** Where its problems are, per environment (SIG-3). */
+  signals?: SignalSource[];
 }
 
 /** How a registered repository is doing (REPO-5). */

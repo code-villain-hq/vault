@@ -504,6 +504,7 @@ mod tests {
             spec_commit: Default::default(),
             remote: remote.map(String::from),
             repository_id: None,
+            signals: Vec::new(),
         }
     }
 

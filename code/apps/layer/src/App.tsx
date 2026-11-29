@@ -17,6 +17,7 @@ import { RoutinesView } from "./components/routines/RoutinesView";
 import { Settings } from "./components/Settings";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { SidebarGrip } from "./components/sidebar/SidebarGrip";
+import { SignalsView } from "./components/signals/SignalsView";
 import { SpecView } from "./components/SpecView";
 import { Splash } from "./components/Splash";
 import { Terminals } from "./components/Terminals";
@@ -35,6 +36,7 @@ import { pressKeys } from "./lib/press";
 import { headerTicket } from "./lib/refresh-tickets";
 import { fixedCount, useReviews } from "./lib/reviews";
 import { isRoutineRun, useRoutines } from "./lib/routines";
+import { signalsCount, useSignals } from "./lib/signals";
 import { specProgress, useSpecs } from "./lib/specs";
 import { ticketConnectionScope, trackerOfKey } from "./lib/tracker";
 import type { TaskView } from "./lib/types";
@@ -80,6 +82,7 @@ function TopBar() {
   // Two strings rather than one object, so an unchanged count is no redraw.
   const toReview = useStore((s) => reviewCounts(s.reviewQueue).toReview);
   const yours = useStore((s) => reviewCounts(s.reviewQueue).yours);
+  const problems = useSignals((s) => signalsCount(s.view));
 
   const tabs: {
     id: View;
@@ -120,6 +123,13 @@ function TopBar() {
         : undefined,
       title: `${toReview ?? "?"} to review · ${yours ?? "?"} opened by you`,
       news: !!toReview && toReview !== "0",
+    },
+    {
+      id: "signals",
+      label: "Signals",
+      count: problems || undefined,
+      title: `${problems} problem${problems === 1 ? " needs" : "s need"} a look`,
+      news: true,
     },
     { id: "chat", label: "Chat", live: chatting },
     {
@@ -539,6 +549,7 @@ function Shell() {
         {view === "henchman" && <HenchmanView />}
         {view === "tickets" && <TicketsView key={ticketScope} />}
         {view === "reviews" && <ReviewsView />}
+        {view === "signals" && <SignalsView />}
         {view === "chat" && <ChatView />}
         {view === "routines" && <RoutinesView />}
         {view === "runs" && <UsageView />}

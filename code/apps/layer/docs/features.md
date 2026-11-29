@@ -5032,9 +5032,14 @@ ACME-118". Charts and queries stay in Grafana and PostHog (and in Raven,
 for the studio's own apps); Signals links to them. The sketch is
 `storyboards/signals.html`.
 
-**Not built yet.** These requirements are the plan, written first; until
-the code lands, nothing below is in the app, and §15 and §23 still say
-what is.
+**Built so far: Loki.** Grafana's Loki is the one source (SIG-2's PostHog
+is not built). Of the requirements below, these are still the plan, not
+the app: PostHog everywhere it is named; Being fixed and Quiet after a fix
+(SIG-6) and everything about a release's tasks (SIG-7, SIG-8, SIG-10);
+Fix and Open task (SIG-10); the stack trace (SIG-9); the banner (SIG-12);
+the MCP tools (SIG-13); grouping by source (SIG-15); the top bar's status
+after two failures (SIG-5); and a repository's error filter and release
+pattern as settings (SIG-3, SIG-8: the defaults are what the app uses).
 
 - **SIG-1** The top bar MUST have **Signals** after Reviews. Its count is
   the problems that need a look (SIG-6: started after a release, spiking,
@@ -5053,14 +5058,19 @@ what is.
   (`production`, `staging`, or a name the user types): for PostHog a
   project, and optionally an event property and value that pick this
   service out of a shared project; for Loki a stream selector
-  (`{app="api", env="production"}`), checked against the site's labels
-  (`grafana_labels`) before it is saved. Loki's lines are errors when they
-  match the repository's error filter, by default a level label or field
-  of `error`, `fatal` or `panic`, and otherwise the words `error`,
-  `exception` or `panic`. This is kept with the repository's setup and
-  shared through the workspace (§25) like the Grafana site; keys are not.
-  A repository with no source is listed under the view's empty state
-  (SIG-14), not silently left out.
+  (`{app="api", env="production"}`), checked before it is saved: it must
+  start with `{`, each environment is named once, and some stream must
+  match it in the last 7 days (the labels `grafana_labels` reads). Loki's
+  lines are errors when they match the repository's error filter: by
+  default Loki is asked for lines with the words `error`, `exception`,
+  `panic` or `fatal`, and a line whose own level label or field says
+  something else (`info`, `warn`) is dropped. A selector with a pipeline
+  (`{app="api"} | json | level="error"`) is the whole query, and no
+  filter is added. This is kept with the repository's setup and shared
+  through the workspace (§25) like the Grafana site; keys are not. *Built:
+  the selector is kept on this Mac only, not shared yet.* A repository
+  with no source is listed under the view's empty state (SIG-14), not
+  silently left out.
 - **SIG-4** A problem MUST be one group, in one repository and
   environment: PostHog's own issue, or, for Loki, the lines whose message
   is the same once numbers, ids (UUIDs, hex of eight or more characters),
@@ -5081,12 +5091,16 @@ what is.
     it moves to Known, marked solved. If it happens again it goes back to
     Needs a look as "came back after ACME-118".
   - **Started after a release:** first seen in the 24 hours after a
-    release of its repository, and not seen in the 7 days before it.
+    release of its repository, and not seen in the 7 days before it. It
+    stays in this state for 24 hours from when it was first seen.
   - **Spiking:** in the last hour at least 5 times its hourly average
     over the 24 hours before, and at least 20 times.
   - **New:** first seen in the view's time range and in no state above.
   - **Known:** everything else, and the solved ones.
   - **Dismissed:** dismissed by the user (SIG-11).
+  Whether a problem was seen before is read from Loki's own hourly count
+  of its lines over the 8 days before, once per problem. Until that count
+  is in, a problem is Known: nothing can be said to be new or unusual.
   Needs a look holds the first five, grouped under those headings in that
   order (Started after a release, Spiking, New, Being fixed, Quiet after a
   fix); Known and Dismissed are their own tabs.
@@ -5147,11 +5161,20 @@ what is.
   and what New means; the states' own windows (SIG-6) do not change with
   it. Both are remembered.
 
-Code: not built yet. It will sit beside §23's: `integrations/posthog.rs`
-(the client), `signals.rs` (reading, grouping, states, releases),
-`commands/signals.rs` (the view and the tools), `SignalsView.tsx`.
+Code: `signals.rs` (problems and their states), `signals/group.rs` (SIG-4's
+grouping), `signals/read.rs` (Loki's lines and hourly counts),
+`signals/run.rs` (the 5-minute loop, `signals:changed`), `git/tags.rs`
+(release tags), `commands/signals.rs` (the view, Refresh, Dismiss, a
+repository's sources); in the window `components/signals/`,
+`lib/signals.ts`, `lib/signal-words.ts` (what a card says; tests in
+`scripts/signals.test.ts`) and `RepoSignals` in `RepoSettings.tsx`.
 
 Known gaps:
+- A repository's Loki sources stay on the Mac they were set on (SIG-3).
+- Problems and dismissals are kept in `signals.json` beside
+  `config.json`; a source's first read goes back 24 hours, and Loki's
+  hourly counts are read for at most 30 problems per read, so a busy
+  first read leaves some Known until the next ones.
 - Grafana's Loki and PostHog only. Sentry, Datadog, Prometheus alerts and
   S3 logs (OBS-8) are not sources.
 - A release is a tag. A deploy that is not tagged, or a tag deployed

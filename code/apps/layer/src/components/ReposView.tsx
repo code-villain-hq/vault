@@ -8,13 +8,14 @@ import { syncSummary } from "../lib/report";
 import { ago } from "../lib/time";
 import type { Project, RepoHealth, RepoNote, SpecCommit, Synced, UpdateBy } from "../lib/types";
 import type { Elsewhere } from "../lib/types-profiles";
+import type { SignalSource } from "../lib/types-signals";
 import { useNow, useStore } from "../store";
 import { AddRepos } from "./AddRepos";
 import { CleanUp } from "./CleanUp";
 import { ChevronIcon } from "./icons";
 import { RepoNotes } from "./RepoNotes";
 import { ReposElsewhere } from "./ReposElsewhere";
-import { CheckCommand, RepoSpecs, UpdateByPicker } from "./RepoSettings";
+import { CheckCommand, RepoSignals, RepoSpecs, UpdateByPicker } from "./RepoSettings";
 import { BusyLabel, Combo, Confirm, ErrorMessage, useFailure } from "./ui";
 
 export function ReposView() {
@@ -41,6 +42,8 @@ export function ReposView() {
   const [notes, setNotes] = useState<Record<string, RepoNote[]>>({});
   const [notesOpen, setNotesOpen] = useState<Set<string>>(new Set());
   const [elsewhere, setElsewhere] = useState<Elsewhere[]>([]);
+  // Where each repository's problems are is asked only once Grafana is there (SIG-3).
+  const grafana = useStore((s) => s.settings?.grafana_connected);
   const [confirming, setConfirming] = useState<{
     title: string;
     body: ReactNode;
@@ -141,6 +144,18 @@ export function ReposView() {
       await refreshRepos();
     } catch (e) {
       row.fail(e);
+    }
+  }
+
+  async function setSignals(p: Project, sources: SignalSource[]): Promise<boolean> {
+    tryAt(p.id);
+    try {
+      await api.setSignalSources(p.id, sources);
+      await refreshRepos();
+      return true;
+    } catch (e) {
+      row.fail(e);
+      return false;
     }
   }
 
@@ -419,6 +434,7 @@ export function ReposView() {
                         void setSpecs(p, toolset, commit, folder)
                       }
                     />
+                    {grafana && <RepoSignals p={p} onSave={(s) => setSignals(p, s)} />}
                     {problem && (
                       <div className="repo-problem">
                         <span>

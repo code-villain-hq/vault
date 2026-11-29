@@ -23,6 +23,7 @@ mod routines;
 mod runs;
 mod secrets;
 mod shellenv;
+mod signals;
 mod slack_bot;
 mod spec;
 mod target;
@@ -167,6 +168,8 @@ pub fn run() {
             app.manage(state);
             // Each plan's limits as last read (§27).
             app.manage(limits::Limits::load(handle.state::<AppState>().config.folder()));
+            // The problems last read from the services' logs (§31).
+            app.manage(signals::Signals::load(handle.state::<AppState>().config.folder()));
             // The workspace's Postgres and server, in the background (PROF-11).
             app.manage(workspace::ThisMac::new());
             workspace::attach(handle);
@@ -252,6 +255,8 @@ pub fn run() {
             // open, every task's tabs kept Chrome at over a gigabyte.
             browser::sleep::spawn(handle.clone())?;
             news::spawn(handle.clone());
+            // Signals' reader: every 5 minutes, and on Refresh (SIG-5).
+            signals::run::spawn(handle.clone());
             // Pull requests read for the Henchman while the window is away (HEN-12).
             commands::spawn_henchman_watch(handle.clone());
             // The Slack bot's connection, when it is set up and on (BOT-1).
@@ -445,6 +450,10 @@ pub fn run() {
             commands::grafana_connect,
             commands::grafana_list_datasources,
             commands::grafana_set_datasource,
+            commands::signals_view,
+            commands::signals_refresh,
+            commands::signal_dismiss,
+            commands::set_signal_sources,
             commands::aws_setup,
             commands::s3_log_source_find,
             commands::s3_log_source_save,

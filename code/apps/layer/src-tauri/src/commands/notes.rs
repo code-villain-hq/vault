@@ -220,6 +220,7 @@ mod tests {
             spec_commit: Default::default(),
             remote: None,
             repository_id: None,
+            signals: Vec::new(),
         });
         let state = super::super::repos::tests::state(&root, cfg);
         (root, clone, state)

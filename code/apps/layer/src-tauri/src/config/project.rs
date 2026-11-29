@@ -74,6 +74,20 @@ pub struct Project {
     /// clone of it here. None until it is in a workspace.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository_id: Option<String>,
+    /// Where this repository's problems are, per environment (SIG-3). Kept
+    /// on this Mac for now; the workspace does not share it yet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub signals: Vec<SignalSource>,
+}
+
+/// One environment of a repository, and the Loki stream selector its
+/// lines are in (SIG-3). A selector with a pipeline (`|`) is a whole
+/// query, and its lines are taken as errors as they come.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignalSource {
+    pub environment: String,
+    pub selector: String,
 }
 
 impl Project {

@@ -275,3 +275,30 @@
   font-size: var(--type-ui-small-size);
   color: var(--muted);
 }
+/* Where a repository's problems are (SIG-3). */
+.repo-signals {
+  flex-wrap: wrap;
+  font-size: var(--type-ui-small-size);
+}
+.repo-signal code {
+  font-family: var(--font-mono);
+  color: var(--faint);
+}
+.repo-signals-edit .repo-sub .ui-field {
+  padding: 2px 7px;
+  font-size: var(--type-ui-small-size);
+}
+.repo-signal-env {
+  width: 120px;
+  flex: none;
+}
+.repo-signal-selector {
+  flex: 1;
+  min-width: 0;
+}
+.repo-signals .muted {
+  color: var(--muted);
+}
+.repo-signals .faint {
+  color: var(--faint);
+}

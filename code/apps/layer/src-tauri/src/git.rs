@@ -15,6 +15,7 @@ mod remote;
 mod review;
 mod snapshot;
 mod store;
+mod tags;
 mod upkeep;
 pub use landed::{all_landed, have_commit, landed_through};
 pub use only::{commit_only, committed_texts, head_commit};
@@ -30,6 +31,7 @@ pub use store::{
     adopt_worktree, belongs_to, changed_between, copy_local_config, create_store, default_tip, follow_clone_origin,
     is_own_clone, is_store_of, owner, reclaim_clone, relink_worktree, take_branch_from_clone, take_branch_from_origin,
 };
+pub use tags::release_tags;
 pub use upkeep::{
     branch_tips, delete_branch_at, delete_origin_branch, fast_forward, fetch_store, holds, is_bare, list_worktrees,
     only_here, origin_branches, origin_default, origin_url, remote_key, same_remote, standing, synced_at, update_style,

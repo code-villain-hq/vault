@@ -115,6 +115,70 @@ impl Grafana {
         Ok(lines(&v, q.limit))
     }
 
+    /// Lines for a LogQL query, newest first, as Loki has them: time in
+    /// nanoseconds, the line clipped, and its stream's labels. Signals
+    /// (§31) reads these; agents get `query_range`'s shape.
+    pub async fn raw_lines(&self, uid: &str, q: &LogQuery<'_>) -> Result<Vec<(i64, String, Value)>> {
+        let v = self
+            .get(
+                &Self::loki(uid, "query_range")?,
+                &[
+                    ("query", q.expr.to_string()),
+                    ("start", q.from_ns.to_string()),
+                    ("end", q.to_ns.to_string()),
+                    ("limit", q.limit.to_string()),
+                    ("direction", "backward".to_string()),
+                ],
+            )
+            .await?;
+        let mut rows = Vec::new();
+        for s in v.pointer("/data/result").and_then(Value::as_array).into_iter().flatten() {
+            let labels = s.get("stream").cloned().unwrap_or(json!({}));
+            for pair in s.get("values").and_then(Value::as_array).into_iter().flatten() {
+                let ts = pair.get(0).and_then(Value::as_str).and_then(|t| t.parse::<i64>().ok());
+                if let (Some(ts), Some(line)) = (ts, pair.get(1).and_then(Value::as_str)) {
+                    rows.push((ts, clip(line), labels.clone()));
+                }
+            }
+        }
+        rows.sort_by_key(|r| std::cmp::Reverse(r.0));
+        Ok(rows)
+    }
+
+    /// A metric query's series added together, as (seconds, value) at each
+    /// `step_secs` from `from_ns` to `to_ns`.
+    pub async fn metric_sum(
+        &self,
+        uid: &str,
+        expr: &str,
+        from_ns: i64,
+        to_ns: i64,
+        step_secs: i64,
+    ) -> Result<Vec<(i64, f64)>> {
+        let v = self
+            .get(
+                &Self::loki(uid, "query_range")?,
+                &[
+                    ("query", expr.to_string()),
+                    ("start", from_ns.to_string()),
+                    ("end", to_ns.to_string()),
+                    ("step", step_secs.to_string()),
+                ],
+            )
+            .await?;
+        let mut sum: std::collections::BTreeMap<i64, f64> = std::collections::BTreeMap::new();
+        for s in v.pointer("/data/result").and_then(Value::as_array).into_iter().flatten() {
+            for pair in s.get("values").and_then(Value::as_array).into_iter().flatten() {
+                let at = pair.get(0).and_then(Value::as_f64).map(|t| t as i64);
+                let n = pair.get(1).and_then(Value::as_str).and_then(|n| n.parse::<f64>().ok());
+                if let (Some(at), Some(n)) = (at, n) {
+                    *sum.entry(at).or_default() += n;
+                }
+            }
+        }
+        Ok(sum.into_iter().collect())
+    }
+
     /// A datasource's label names, or one label's values. `selector` narrows
     /// the values to the streams it matches.
     pub async fn labels(

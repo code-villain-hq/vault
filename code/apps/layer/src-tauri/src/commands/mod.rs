@@ -176,6 +176,7 @@ mod routines;
 mod runs;
 mod s3_logs;
 mod settings;
+mod signals;
 mod slack;
 mod slack_bot;
 mod spec;
@@ -250,6 +251,7 @@ pub use routines::*;
 pub use runs::*;
 pub use s3_logs::*;
 pub use settings::*;
+pub use signals::*;
 pub use slack::*;
 pub use slack_bot::*;
 pub use spec_commit::*;
@@ -289,6 +291,7 @@ mod tests {
             spec_commit: Default::default(),
             remote: None,
             repository_id: None,
+            signals: Vec::new(),
         }
     }
 

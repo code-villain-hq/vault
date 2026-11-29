@@ -10,6 +10,7 @@ import { useOrders } from "./lib/henchman-orders";
 import { useItemDetails } from "./lib/item-details-watcher";
 import { useReviews } from "./lib/reviews";
 import { useRoutines } from "./lib/routines";
+import { useSignals } from "./lib/signals";
 import { useSpecs } from "./lib/specs";
 import { useTheme } from "./lib/theme";
 import type { InstallState, Target, TaskTicketLinked } from "./lib/types";
@@ -57,6 +58,7 @@ export function Watchers() {
   const toast = useStore((s) => s.toast);
   const fail = useStore((s) => s.fail);
   useItemDetails();
+  useEffect(() => useSignals.getState().watch(), []);
 
   // The page's colours, and the terminals', which xterm draws itself (SET-5).
   const theme = useTheme(useStore((s) => s.settings?.ui.theme));

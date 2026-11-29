@@ -1044,6 +1044,7 @@ mod tests {
             spec_commit: Default::default(),
             remote: None,
             repository_id: None,
+            signals: Vec::new(),
         }
     }
 

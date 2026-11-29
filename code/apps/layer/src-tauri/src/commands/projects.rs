@@ -240,6 +240,7 @@ pub(super) fn describe_project(path: &str, group: Option<&str>) -> Result<Projec
         spec_commit: Default::default(),
         remote: git::origin_url(&root_path).map(|url| git::remote_key(&url)),
         repository_id: None,
+        signals: Vec::new(),
     })
 }
 

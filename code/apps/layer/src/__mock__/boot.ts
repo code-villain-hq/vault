@@ -67,6 +67,7 @@ import { profileAnswers } from "./profiles";
 import { reviewAnswers } from "./review";
 import { routineAnswers } from "./routines";
 import { runAnswers } from "./runs";
+import { seedSignals, signalAnswers } from "./signals";
 import { specAnswers, specDisk } from "./spec";
 import { githubTracker } from "./tracker";
 import { ago, reviewDetailFixture, SCENARIOS } from "./world";
@@ -87,6 +88,7 @@ if (theme) world.settings.ui.theme = theme as typeof world.settings.ui.theme;
 if (params.get("role") === "member" && world.settings.workspace)
   world.settings.workspace.admin = false;
 seedEpic(world);
+seedSignals(world);
 // After the epic, so its tickets become issues too.
 if (params.get("tracker") === "github") githubTracker(world);
 for (const p of world.panes) if (p.acp) seedAcp(p.id);
@@ -794,6 +796,8 @@ const answer: Record<string, Answer> = {
   ...profileAnswers(),
   // Layer's review before push (§30).
   ...reviewAnswers(world.tasks, () => world.panes),
+  // Signals (§31).
+  ...signalAnswers(world),
   spawn_agent: (a) => {
     const p = newPane(a, "agent", a.taskId as string);
     // An ACP agent is sent its opening prompt once its conversation opens.

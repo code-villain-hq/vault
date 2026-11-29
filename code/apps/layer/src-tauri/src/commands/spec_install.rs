@@ -678,6 +678,7 @@ mod tests {
                 spec_commit: Default::default(),
                 remote: None,
                 repository_id: None,
+                signals: Vec::new(),
             });
             cfg.checkouts.push(Checkout {
                 id: format!("c-{folder}"),

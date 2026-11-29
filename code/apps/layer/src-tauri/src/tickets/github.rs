@@ -292,6 +292,7 @@ mod tests {
                 spec_commit: Default::default(),
                 remote: Some(remote.to_string()),
                 repository_id: None,
+                signals: Vec::new(),
             });
         }
         assert_eq!(Issues::of(&cfg, "https://github.com").repos, ["acme/api", "acme/web"]);
