@@ -7,6 +7,15 @@
   overflow: auto;
   flex: 1;
   min-height: 0;
+  /* The whole tab is something you read (SET-18); only its buttons keep the
+     interface size. */
+  font-size: var(--read);
+}
+/* Pills and fold heads are shared controls sized for the frame; here they
+   label what you read, so they take its small size. */
+.rv-view .rv-pill,
+.rv-view .ui-disclosure {
+  font-size: var(--read-small);
 }
 .rv-verdict {
   display: flex;
@@ -15,7 +24,7 @@
   flex-wrap: wrap;
 }
 .rv-verdict h3 {
-  font-size: var(--type-title-size);
+  font-size: var(--read-title);
   font-weight: 700;
 }
 .rv-grow {
@@ -26,7 +35,7 @@
 }
 .rv-meta {
   color: var(--muted);
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
   margin-top: -12px;
 }
 .rv-meta b {
@@ -36,7 +45,7 @@
 /* What a review says in sentences (REVW-19): full ink, at Reading text. */
 .rv-read {
   color: var(--fg);
-  font-size: var(--read-text);
+  font-size: var(--read);
   line-height: 1.6;
   max-width: 72ch;
 }
@@ -98,7 +107,7 @@
 }
 .rv-what span {
   color: var(--faint);
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
   margin-left: 4px;
   white-space: nowrap;
   overflow: hidden;
@@ -117,7 +126,7 @@
 }
 .rv-opened .rv-what b {
   white-space: normal;
-  font-size: var(--read-text);
+  font-size: var(--read);
 }
 .rv-opened .rv-what span {
   grid-column: 2;
@@ -141,7 +150,7 @@
 /* On the panel with a red edge: a red-tinted ground was hard to read at night. */
 .rv-code {
   font-family: var(--font-mono);
-  font-size: var(--type-ui-code-size);
+  font-size: var(--read-small);
   line-height: 1.7;
   border-radius: var(--radius-sm);
   border-left: 3px solid var(--danger);
@@ -168,7 +177,7 @@
 }
 .rv-lbl {
   color: var(--muted);
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
   font-weight: 600;
 }
 .rv-folds {
@@ -219,7 +228,7 @@
 }
 .rv-took {
   color: var(--faint);
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -237,14 +246,14 @@
   gap: 8px;
   min-width: 0;
   color: var(--muted);
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
 }
 .rv-reads li:first-child,
 .rv-reads code {
   color: var(--fg);
 }
 .rv-reads code {
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -269,11 +278,11 @@
 }
 .rv-tier {
   color: var(--muted);
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
 }
 .rv-ans {
   color: var(--faint);
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
 }
 .rv-ans-kept {
   color: var(--status-ok-ink);

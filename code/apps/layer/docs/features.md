@@ -1717,7 +1717,7 @@ Known gaps:
 | Appearance: Theme | Nightshade Night | Nightshade Night or Day, another theme, or Match the Mac (SET-5) |
 | Appearance: Interface scale | 100% | 80–160% |
 | Appearance: Terminal text | 13px | 9–24px |
-| Appearance: Reading text | 15px | 9–24px, an agent over ACP (ACP-15) and the Review tab's long text (REVW-19) |
+| Appearance: Reading text | 15px | 9–24px, everything you read: conversations, the Review tab, PR comments, diff notes, tickets (SET-18) |
 | Notifications: New reviews and tickets | on | banners while the window is away (NOTE-*); the message center keeps them either way (MSG-2) |
 | Notifications: Agents waiting on you | on | banners and the dock count; the message center keeps them either way (MSG-2) |
 | Notifications: Slack | — | once the bot is connected: the channel, four switches (BOT-15, NOTE-5) |
@@ -1887,6 +1887,14 @@ Known gaps:
   by its source and API origin, including after a workspace settings change.
   A rejected reconnect does not replace a working credential. An upgrade
   keeps a profile's valid existing connection without asking for its token.
+- **SET-18** Each text size MUST have one job. Interface scale sizes what
+  you click: the top bar, the sidebar, tabs, buttons, menus, lists and
+  Settings. Reading text sizes everything you read: a conversation
+  (ACP-15), the whole Review tab (REVW-19), pull request comments and
+  Feedback → agent, diff notes, and a ticket's description. What you read
+  has three sizes, all from Reading text: text, small (×0.85: places,
+  times, labels, code quoted in it) and title (×1.25). Its buttons stay at
+  the interface size. Moving Reading text moves all three at once.
 
 Code: `commands/settings.rs`, `config.rs` (`UiPrefs`), `Settings.tsx`,
 `AppearanceSettings.tsx`, `NotificationSettings.tsx`, `AgentSettings.tsx`
@@ -3164,8 +3172,8 @@ count and banner treats it like any other.
   when the agent next works.
 - **ACP-15** A conversation's text MUST have a size of its own (Settings
   → Reading text, 9–24px), as a terminal's has, apart from the
-  interface scale: the conversation and the message box follow it, every
-  part in proportion, and open panes change at once. The bar under the
+  interface scale: the conversation and the message box follow it, in
+  the three sizes of SET-18, and open panes change at once. The bar under the
   message box (mode, model, usage) is the app's chrome and does not.
 - **ACP-16** An image pasted into the message box MUST go to the agent as
   an image (the protocol's `image` block), shown in the box until sent and
@@ -4887,10 +4895,12 @@ code only inside a finding.
   worktree (DISK-1); deleting the task removes it (DISK-2).
 - **REVW-19** What a review says in sentences MUST be easy to read, at
   night too: the summary, why a finding matters, the verifier's note and
-  what Fix sends are in full ink at Settings → Reading text (ACP-15), at
-  most 72 characters wide. Labels ("Kept by the verifier", "Fix sends"),
-  places and buttons stay at the interface size, and the labels stand
-  above their text rather than making it bold. An opened finding shows its
+  what Fix sends are in full ink at Settings → Reading text, at most 72
+  characters wide. The whole tab follows Reading text in the three sizes
+  of SET-18: its heading, the risk line, sections, findings, places and
+  steps; only its buttons stay at the interface size. Labels ("Kept by
+  the verifier", "Fix sends") stand above their text rather than making
+  it bold. An opened finding shows its
   whole title, with its place on the line under it.
 - **REVW-20** A running review MUST say what it is doing. The Review tab
   lists its steps (Copying the branch, Reading the ticket when there is

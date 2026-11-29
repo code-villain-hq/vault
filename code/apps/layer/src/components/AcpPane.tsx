@@ -81,7 +81,6 @@ function AcpPane({
   const failure = useFailure();
   const fail = failure.fail;
   const dropFailure = useFailure();
-  const textSize = useStore((s) => s.settings?.ui.conversation_font_size ?? 15);
   const keys = useIssueKeys();
   const shown = visible && appActive;
 
@@ -201,8 +200,6 @@ function AcpPane({
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- not a control: it hears Esc from anything in the pane
     <div
       className={`acp${visible ? "" : " hidden"}`}
-      // Every size in the conversation is a multiple of this (ACP-15).
-      style={{ ["--acp-text" as string]: `${textSize}px` }}
       onKeyDown={(e) => {
         // Esc stops the turn, as it does in a terminal (ACP-6).
         if (e.key === "Escape" && busy) {

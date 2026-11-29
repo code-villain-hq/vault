@@ -99,7 +99,7 @@ export function ReadTicketDialog({
       <h3
         style={{
           margin: "0 0 10px",
-          fontSize: "var(--type-ui-size)",
+          fontSize: "var(--read)",
           fontWeight: 700,
           lineHeight: 1.4,
         }}

@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Layer: text sizes</title>
+    <link rel="stylesheet" href="../../../../studio/design/tokens/color.css" />
+    <link rel="stylesheet" href="../../../../studio/design/tokens/type.css" />
+    <link rel="stylesheet" href="../../../../studio/design/tokens/shape.css" />
+    <link rel="stylesheet" href="../../../../studio/design/components.css" />
+    <style>
+      @font-face {
+        font-family: "Atkinson Hyperlegible Next";
+        src: url("../src/design/fonts/atkinson-hyperlegible-next.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Atkinson Hyperlegible Mono";
+        src: url("../src/design/fonts/atkinson-hyperlegible-mono.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Grenze Gotisch";
+        src: url("../src/design/fonts/grenze-gotisch.ttf");
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font-reading);
+        font-size: var(--type-ui-size);
+        line-height: var(--type-ui-leading);
+        padding: 40px;
+      }
+      .page {
+        width: 1400px;
+        margin: 0 auto;
+        display: grid;
+        gap: 48px;
+      }
+      h1 {
+        font-family: var(--font-display);
+        font-size: 40px;
+      }
+      .lede {
+        color: var(--muted);
+        max-width: 80ch;
+        margin-top: 8px;
+        line-height: 1.6;
+      }
+      h2 {
+        font-size: var(--type-title-size);
+        margin-bottom: 6px;
+      }
+      .note {
+        color: var(--muted);
+        max-width: 90ch;
+        line-height: 1.6;
+        margin-bottom: 16px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+      }
+      .cap {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        margin-bottom: 8px;
+      }
+      .cap b {
+        color: var(--fg);
+      }
+      .tab {
+        background: var(--panel);
+        color: var(--fg);
+        border-radius: var(--radius-lg);
+        padding: 22px 24px;
+        display: grid;
+        gap: 16px;
+        align-content: start;
+      }
+
+      /* ---- Today: what the app does now. ---- */
+      .today .head {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .today .head h3 {
+        font-size: var(--type-title-size);
+      }
+      .today .meta {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        margin-top: -8px;
+      }
+      .today .prose {
+        font-size: var(--R);
+        line-height: 1.6;
+      }
+      .today .fold {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        font-weight: 600;
+      }
+      .today .row {
+        display: grid;
+        grid-template-columns: 92px 1fr auto;
+        gap: 10px;
+        align-items: center;
+      }
+      .today .row b {
+        font-size: var(--type-ui-size);
+      }
+      .today .row .at {
+        color: var(--faint);
+        font-size: var(--type-ui-small-size);
+        margin-left: 6px;
+      }
+      .today .open b {
+        font-size: var(--R);
+      }
+      .today .comment {
+        font-size: var(--type-ui-small-size);
+        line-height: 1.55;
+      }
+
+      /* ---- Proposed: three steps of Reading text, nothing else. ---- */
+      .next {
+        --read: var(--R);
+        --read-small: calc(var(--R) * 0.85);
+        --read-title: calc(var(--R) * 1.25);
+        font-size: var(--read);
+        line-height: 1.6;
+      }
+      .next .head {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+      .next .head h3 {
+        font-size: var(--read-title);
+        line-height: 1.25;
+      }
+      .next .meta {
+        color: var(--muted);
+        font-size: var(--read-small);
+        margin-top: -8px;
+      }
+      .next .fold {
+        color: var(--muted);
+        font-size: var(--read-small);
+        font-weight: 600;
+      }
+      .next .row {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        gap: 10px;
+        align-items: baseline;
+      }
+      .next .row b {
+        font-weight: 600;
+      }
+      .next .row .at {
+        display: block;
+        color: var(--muted);
+        font-size: var(--read-small);
+      }
+      .next .comment {
+        font-size: var(--read);
+      }
+
+      .pill {
+        font-size: var(--type-ui-small-size);
+        padding: 2px 8px;
+        white-space: nowrap;
+      }
+      .next .pill {
+        font-size: var(--read-small);
+      }
+      .acts {
+        display: flex;
+        gap: 6px;
+      }
+      .ui-button {
+        font-size: var(--type-ui-size);
+      }
+      .sizes {
+        font-family: var(--font-mono);
+        font-size: var(--type-ui-code-size);
+        color: var(--faint);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        max-width: 1000px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px 12px 8px 0;
+        vertical-align: top;
+        line-height: 1.5;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+        font-size: var(--type-ui-small-size);
+      }
+      td.what {
+        color: var(--muted);
+      }
+      tr + tr td {
+        border-top: 1px solid var(--line);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>Text sizes</h1>
+        <p class="lede">
+          Two settings, each with one job. <b>Interface scale</b> sizes the frame you click: the
+          sidebar, tabs, buttons, lists. <b>Reading text</b> sizes everything you read, and the
+          words beside it follow it in three steps: text, small (×0.85) and title (×1.25). Today
+          Reading text reaches only conversations and parts of the Review tab, so a 17px summary
+          sits next to 13px lines, and pull request comments and tickets ignore it.
+        </p>
+      </header>
+
+      <section>
+        <h2>Where each setting reaches</h2>
+        <table>
+          <tr>
+            <th>Text</th>
+            <th>Today</th>
+            <th>Proposed</th>
+          </tr>
+          <tr>
+            <td>Sidebar, tabs, buttons, menus, task and PR lists, settings</td>
+            <td class="what">Interface scale (14 and 13px × scale)</td>
+            <td>Interface scale, unchanged</td>
+          </tr>
+          <tr>
+            <td>Conversation agents</td>
+            <td class="what">Reading text, in eight steps (×0.81 to ×1.41)</td>
+            <td>Reading text, in three steps</td>
+          </tr>
+          <tr>
+            <td>Review tab: summary, opened finding</td>
+            <td class="what">Reading text</td>
+            <td rowspan="2">Reading text, in three steps: the whole tab</td>
+          </tr>
+          <tr>
+            <td>Review tab: heading, risk line, sections, finding rows, steps</td>
+            <td class="what">Fixed 21, 14 and 13px</td>
+          </tr>
+          <tr>
+            <td>Pull request comments and Feedback → agent</td>
+            <td class="what">Fixed 13px</td>
+            <td>Reading text</td>
+          </tr>
+          <tr>
+            <td>Diff notes</td>
+            <td class="what">Fixed 13px</td>
+            <td>Reading text</td>
+          </tr>
+          <tr>
+            <td>A ticket's description (Read ticket, Start work)</td>
+            <td class="what">Fixed 14px</td>
+            <td>Reading text</td>
+          </tr>
+          <tr>
+            <td>Code inside what you read (quoted lines, diffs)</td>
+            <td class="what">Fixed 13px</td>
+            <td>Reading small (×0.85): mono reads larger than text</td>
+          </tr>
+        </table>
+      </section>
+
+      <section>
+        <h2>The Review tab, at your Reading text (17px)</h2>
+        <p class="note">
+          Left is today. Right: every line in the tab is one of three sizes, and they move together
+          when Reading text does. The buttons stay frame (Interface scale). Hierarchy comes from
+          weight and tone, not from more sizes.
+        </p>
+        <div class="pair">
+          <div>
+            <p class="cap"><b>Today</b> · <span class="sizes">21 · 17 · 14 · 13</span></p>
+            <div class="tab today" style="--R: 17px">
+              <div class="head">
+                <h3>Worth a look before you push</h3>
+                <span class="ui-status ui-status-danger pill">Risk high</span>
+              </div>
+              <p class="meta">
+                At <b>customer-portal 3abcd27</b> · <b>core-service 466ccbd</b> · 9 hours ago ·
+                risk: CI or deployment: customer-portal/.github/workflows/lint.yml, a dependency
+                manifest: customer-portal/apps/host/package.json, auth, payments or secrets: …
+              </p>
+              <p class="prose">
+                customer-portal: The branch moves every portal place field off Google's browser
+                script and onto core-service through a new places client. Most of the work matches
+                the requirements, but a failed pick leaves the old place selected.
+              </p>
+              <p class="fold">› Worth a look 5</p>
+              <div class="row">
+                <span class="ui-status ui-status-warn pill">Worth a look</span>
+                <span
+                  ><b>A failed details request leaves the old place selected</b
+                  ><span class="at">place-search.ts:81 · REQ-34</span></span
+                >
+                <span class="acts"
+                  ><button class="ui-button">Fix</button
+                  ><button class="ui-button">Dismiss</button></span
+                >
+              </div>
+              <div class="row open">
+                <span class="ui-status ui-status-danger pill">Must fix</span>
+                <span><b>Portal ships to staging before staging has a Places key</b></span>
+                <span class="acts"><button class="ui-button">Dismiss</button></span>
+              </div>
+              <p class="fold">Pull request comment</p>
+              <p class="comment">
+                Can we keep the old loader behind a flag until core-service is live in staging?
+              </p>
+            </div>
+          </div>
+          <div>
+            <p class="cap">
+              <b>Proposed</b> · <span class="sizes">read 17 · small 14.5 · title 21</span>
+            </p>
+            <div class="tab next" style="--R: 17px">
+              <div class="head">
+                <h3>Worth a look before you push</h3>
+                <span class="ui-status ui-status-danger pill">Risk high</span>
+              </div>
+              <p class="meta">
+                At <b>customer-portal 3abcd27</b> · <b>core-service 466ccbd</b> · 9 hours ago ·
+                risk: CI or deployment: customer-portal/.github/workflows/lint.yml, a dependency
+                manifest: customer-portal/apps/host/package.json, auth, payments or secrets: …
+              </p>
+              <p class="prose">
+                customer-portal: The branch moves every portal place field off Google's browser
+                script and onto core-service through a new places client. Most of the work matches
+                the requirements, but a failed pick leaves the old place selected.
+              </p>
+              <p class="fold">› Worth a look 5</p>
+              <div class="row">
+                <span class="ui-status ui-status-warn pill">Worth a look</span>
+                <span
+                  ><b>A failed details request leaves the old place selected</b
+                  ><span class="at">place-search.ts:81 · REQ-34</span></span
+                >
+                <span class="acts"
+                  ><button class="ui-button">Fix</button
+                  ><button class="ui-button">Dismiss</button></span
+                >
+              </div>
+              <div class="row">
+                <span class="ui-status ui-status-danger pill">Must fix</span>
+                <span
+                  ><b>Portal ships to staging before staging has a Places key</b
+                  ><span class="at">srv_core.tf:58 · REQ-30 · was there before</span></span
+                >
+                <span class="acts"
+                  ><button class="ui-button">Fix</button
+                  ><button class="ui-button">Dismiss</button></span
+                >
+              </div>
+              <p class="fold">Pull request comment</p>
+              <p class="comment">
+                Can we keep the old loader behind a flag until core-service is live in staging?
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>The same tab when Reading text changes</h2>
+        <p class="note">
+          At 14px it sits level with the frame; at 20px everything you read grows together, the
+          small lines too.
+        </p>
+        <div class="pair">
+          <div>
+            <p class="cap"><b>Proposed at 14px</b> · night</p>
+            <div class="tab next" style="--R: 14px">
+              <div class="head">
+                <h3>Worth a look before you push</h3>
+                <span class="ui-status ui-status-danger pill">Risk high</span>
+              </div>
+              <p class="meta">At <b>customer-portal 3abcd27</b> · 9 hours ago</p>
+              <p>
+                customer-portal: The branch moves every portal place field off Google's browser
+                script and onto core-service through a new places client.
+              </p>
+              <p class="fold">› Worth a look 5</p>
+              <div class="row">
+                <span class="ui-status ui-status-warn pill">Worth a look</span>
+                <span
+                  ><b>A failed details request leaves the old place selected</b
+                  ><span class="at">place-search.ts:81 · REQ-34</span></span
+                >
+                <span class="acts"
+                  ><button class="ui-button">Fix</button
+                  ><button class="ui-button">Dismiss</button></span
+                >
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap"><b>Proposed at 20px</b> · day</p>
+            <div class="tab next" data-theme="day" style="--R: 20px">
+              <div class="head">
+                <h3>Worth a look before you push</h3>
+                <span class="ui-status ui-status-danger pill">Risk high</span>
+              </div>
+              <p class="meta">At <b>customer-portal 3abcd27</b> · 9 hours ago</p>
+              <p>
+                customer-portal: The branch moves every portal place field off Google's browser
+                script and onto core-service through a new places client.
+              </p>
+              <p class="fold">› Worth a look 5</p>
+              <div class="row">
+                <span class="ui-status ui-status-warn pill">Worth a look</span>
+                <span
+                  ><b>A failed details request leaves the old place selected</b
+                  ><span class="at">place-search.ts:81 · REQ-34</span></span
+                >
+                <span class="acts"
+                  ><button class="ui-button">Fix</button
+                  ><button class="ui-button">Dismiss</button></span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>

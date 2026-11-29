@@ -91,7 +91,6 @@ export function ReviewView({ task }: { task: TaskView }) {
   const state = useReviews((s) => s.byTask[task.id]);
   const load = useReviews((s) => s.load);
   const toast = useStore((s) => s.toast);
-  const readSize = useStore((s) => s.settings?.ui.conversation_font_size ?? 15);
   const at = useAgentTarget(task);
   const failure = useFailure();
   const { fail, clear } = failure;
@@ -101,9 +100,7 @@ export function ReviewView({ task }: { task: TaskView }) {
     load(task.id).catch(fail);
   }, [task.id, load, fail]);
 
-  // Sentences at Settings → Reading text (REVW-19); chrome at the interface size.
-  const reading = { ["--read-text" as string]: `${readSize}px` };
-  if (!state) return <div className="rv-view" style={reading} />;
+  if (!state) return <div className="rv-view" />;
   const record = state.record;
   const groups = sorted(record?.findings ?? []);
 
@@ -200,7 +197,7 @@ export function ReviewView({ task }: { task: TaskView }) {
   const newCount = record?.findings.filter((f) => f.new && !f.dismissed).length ?? 0;
 
   return (
-    <div className="rv-view" style={reading}>
+    <div className="rv-view">
       <div className="rv-verdict">
         {state.verdict === "reviewing" && <span className="ui-live-dot" />}
         <h3>{heading(state)}</h3>

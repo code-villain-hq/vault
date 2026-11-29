@@ -14,7 +14,7 @@
 }
 .pr-comments h4 {
   margin: 0 0 6px;
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
 }
 .pr-comments p.muted {
   margin: 0;
@@ -31,14 +31,14 @@
   flex-wrap: wrap;
   justify-content: space-between;
   overflow-wrap: anywhere;
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
 }
 .pr-thread + .pr-thread {
   margin-top: 14px;
 }
 .pr-thread-heading {
   overflow-wrap: anywhere;
-  font-size: var(--type-ui-small-size);
+  font-size: var(--read-small);
 }
 .pr-thread-heading .ui-chip {
   margin-left: 6px;

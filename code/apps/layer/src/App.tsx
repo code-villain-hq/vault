@@ -493,9 +493,13 @@ function Shell() {
   );
   const sidebarHidden = useStore((s) => s.sidebarHidden);
   const scale = useStore((s) => s.settings?.ui.scale ?? 1);
+  const read = useStore((s) => s.settings?.ui.conversation_font_size ?? 15);
 
   return (
-    <div className="shell" style={{ ["--ui-scale" as string]: scale }}>
+    <div
+      className="shell"
+      style={{ ["--ui-scale" as string]: scale, ["--read" as string]: `${read}px` }}
+    >
       <TopBar />
 
       <div className="views">
