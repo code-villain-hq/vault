@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Layer: agents answer the review</title>
+    <link rel="stylesheet" href="../src/design/color.css" />
+    <link rel="stylesheet" href="../src/design/type.css" />
+    <link rel="stylesheet" href="../src/design/shape.css" />
+    <link rel="stylesheet" href="../src/design/components.css" />
+    <link rel="stylesheet" href="../src/components/review/review.css" />
+    <style>
+      @font-face {
+        font-family: "Atkinson Hyperlegible Next";
+        src: url("../src/design/fonts/atkinson-hyperlegible-next.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Atkinson Hyperlegible Mono";
+        src: url("../src/design/fonts/atkinson-hyperlegible-mono.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Grenze Gotisch";
+        src: url("../src/design/fonts/grenze-gotisch.ttf");
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font-reading);
+        font-size: var(--type-ui-size);
+        line-height: var(--type-ui-leading);
+        padding: 40px;
+        --read: 17px;
+        --read-small: calc(var(--read) * 0.85);
+        --read-title: calc(var(--read) * 1.25);
+      }
+      .page {
+        width: 1700px;
+        margin: 0 auto;
+        display: grid;
+        gap: 48px;
+      }
+      h1 {
+        font-family: var(--font-display);
+        font-size: 40px;
+      }
+      .lede,
+      .note {
+        color: var(--muted);
+        max-width: 95ch;
+        line-height: 1.6;
+        margin-top: 8px;
+      }
+      h2 {
+        font-size: var(--type-title-size);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin-top: 16px;
+        align-items: start;
+      }
+      .ground,
+      .tab {
+        color: var(--fg);
+      }
+      .ground {
+        background: var(--bg);
+        padding: 16px;
+        border-radius: var(--radius-lg);
+      }
+      .cap {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        margin-bottom: 8px;
+        max-width: 70ch;
+      }
+      .cap b {
+        color: var(--fg);
+      }
+      .tab {
+        background: var(--panel);
+        border-radius: var(--radius-lg);
+      }
+      .tab .rv-view {
+        overflow: visible;
+      }
+      .select {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        font-size: var(--type-control-size);
+        color: var(--fg);
+        max-width: 230px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .select::after {
+        content: "▾";
+        color: var(--faint);
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        display: inline-block;
+        flex: none;
+      }
+      .toast {
+        justify-self: end;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        padding: 8px 12px;
+        font-size: var(--type-ui-small-size);
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .toast .ok {
+        color: var(--status-ok-ink);
+      }
+      /* Proposed: what was sent, and to whom, under the verdict. */
+      .sent {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        font-size: var(--read-small);
+        color: var(--muted);
+        margin-top: -6px;
+      }
+      .sent b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .sent .grow {
+        margin-right: auto;
+      }
+      .sent .quote {
+        display: block;
+        color: var(--fg);
+        font-size: var(--read-small);
+        margin-top: 4px;
+        line-height: 1.5;
+      }
+      .sent .dot.idle {
+        background: var(--status-warn-ink);
+      }
+      .chip-sent {
+        font-size: var(--read-small);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .marked {
+        outline: 2px dashed var(--accent);
+        outline-offset: 3px;
+        border-radius: var(--radius-sm);
+      }
+      ul.why {
+        margin: 8px 0 0 20px;
+        color: var(--muted);
+        line-height: 1.6;
+        max-width: 95ch;
+      }
+      ul.why b {
+        color: var(--fg);
+      }
+      /* Proposed: the agent's answer on a finding. */
+      .ans {
+        font-size: var(--read-small);
+        white-space: nowrap;
+        padding: 0 6px;
+      }
+      .ans-dispute {
+        color: var(--status-warn-ink);
+        font-weight: 600;
+      }
+      .ans-fixed {
+        color: var(--muted);
+      }
+      .ans-fixed::before {
+        content: "✓ ";
+        color: var(--status-ok-ink);
+      }
+      .says {
+        display: grid;
+        gap: 4px;
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        background: var(--panel);
+        border-left: 3px solid var(--status-warn-ink);
+        max-width: 72ch;
+      }
+      .says .who {
+        color: var(--muted);
+        font-size: var(--read-small);
+        font-weight: 600;
+      }
+      .says .who b {
+        color: var(--fg);
+      }
+      .says p {
+        font-size: var(--read);
+        line-height: 1.6;
+      }
+      .says code,
+      .rv-read code {
+        font-family: var(--font-mono);
+        font-size: var(--read-small);
+      }
+      .folded-says {
+        color: var(--muted);
+        font-size: var(--read-small);
+      }
+      .folded-says b {
+        color: var(--fg);
+      }
+      .chev {
+        color: var(--faint);
+        font-style: normal;
+      }
+      .rv-acts .marked {
+        margin-right: 6px;
+      }
+      .tool {
+        font-family: var(--font-mono);
+        font-size: 14px;
+        background: var(--surface);
+        border-radius: var(--radius-md);
+        padding: 12px 14px;
+        margin-top: 10px;
+        max-width: 95ch;
+        line-height: 1.6;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>Agents answer the review</h1>
+        <p class="lede">
+          An agent that gets fixes can only commit, or say in its chat that the review is wrong.
+          Proposed: a tool, <b>answer_review</b>, lets it answer each finding (fixed, or disputes
+          with why), and the Review tab shows that answer on the finding. A dispute never clears a
+          finding by itself: the next review's verifier weighs it, or you agree. Dashed outlines
+          mark what's new.
+        </p>
+      </header>
+
+      <!-- 1 ------------------------------------------------------------ -->
+      <section>
+        <h2>1 · It disputes without a commit</h2>
+        <p class="note">
+          Today the line says only that it answered, and its reasons are on the Agents tab.
+          Proposed: the line counts its answers, and each row says what the agent said about it.
+        </p>
+        <div class="pair">
+          <div>
+            <p class="cap"><b>Today</b> (REVW-22, as built).</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>2 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Send again</button>
+                    <button class="ui-button ui-button-primary">Review again</button>
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>api 4a1c9e0</b> · <b>web b7d22f8</b> · 6 min ago</p>
+                <div class="rv-sentline rv-sentline-answered">
+                  <span class="rv-sentdot"></span>
+                  <span class="rv-sentsays"
+                    ><b>Fix login race · api</b> answered without a commit · 2 min ago</span
+                  >
+                  <button class="ui-button">Read its answer</button>
+                </div>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Two logins can both refresh the same session</b
+                        ><span>api/src/auth/session.ts:88</span></span
+                      >
+                      <span class="rv-acts"
+                        ><span class="rv-sent">Sent</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Web still reads the removed expires field</b
+                        ><span>web/src/login/useSession.ts:31</span></span
+                      >
+                      <span class="rv-acts"
+                        ><span class="rv-sent">Sent</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap">
+              <b>Proposed</b>: what it answered, counted, and per row. Review again still leads: the
+              verifier reads the agent's reasons.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>2 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Send again</button>
+                    <button class="ui-button ui-button-primary">Review again</button>
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>api 4a1c9e0</b> · <b>web b7d22f8</b> · 6 min ago</p>
+                <div class="rv-sentline rv-sentline-answered marked">
+                  <span class="rv-sentdot"></span>
+                  <span class="rv-sentsays"
+                    ><b>Fix login race · api</b> disputes both, without a commit · 2 min ago. Review
+                    again to have its reasons checked.</span
+                  >
+                  <button class="ui-button">Open the agent</button>
+                </div>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Two logins can both refresh the same session</b
+                        ><span>api/src/auth/session.ts:88</span></span
+                      >
+                      <span class="rv-acts"
+                        ><span class="ans ans-dispute marked">Agent disputes</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Web still reads the removed expires field</b
+                        ><span>web/src/login/useSession.ts:31</span></span
+                      >
+                      <span class="rv-acts"
+                        ><span class="ans ans-dispute marked">Agent disputes</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2 ------------------------------------------------------------ -->
+      <section>
+        <h2>2 · Opened: its reasons, under what's wrong</h2>
+        <p class="note">
+          The answer sits where the argument is: after what the reviewer found, before what the
+          agent would be asked again. You agree (Dismiss), send it back with your own words, or let
+          the next review decide.
+        </p>
+        <div class="pair ground" data-theme="day">
+          <div>
+            <p class="cap"><b>Today</b>: the finding knows only that it was sent.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-opened">
+                  <div class="rv-find">
+                    <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                    <span class="rv-what"
+                      ><i class="chev">›</i><b>Two logins can both refresh the same session</b
+                      ><span>api/src/auth/session.ts:88</span></span
+                    >
+                  </div>
+                  <pre
+                    class="rv-code"
+                  ><div><span class="rv-n">88</span>const s = await sessions.get(id);</div><div><span class="rv-n">89</span>if (s.expired) await refresh(s);</div></pre>
+                  <div class="rv-why">
+                    <span class="rv-lbl">What's wrong</span>
+                    <p class="rv-read">
+                      Two requests can read the same expired session and both refresh it; the second
+                      refresh revokes the first one's token.
+                    </p>
+                  </div>
+                  <div class="rv-why">
+                    <span class="rv-lbl">What the agent will be asked</span>
+                    <textarea class="ui-field rv-ask" rows="2">
+Take the session's refresh lock before reading it, so only one request refreshes.</textarea>
+                    <div class="rv-bar">
+                      <span class="rv-hint">Sent to Fix login race · api</span>
+                      <button class="ui-button">Dismiss</button>
+                      <button class="ui-button">Send again</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap">
+              <b>Proposed</b>: the agent's answer, with the commit it points at. Dismiss reads as
+              agreeing with it.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-opened">
+                  <div class="rv-find">
+                    <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                    <span class="rv-what"
+                      ><i class="chev">›</i><b>Two logins can both refresh the same session</b
+                      ><span>api/src/auth/session.ts:88</span></span
+                    >
+                  </div>
+                  <pre
+                    class="rv-code"
+                  ><div><span class="rv-n">88</span>const s = await sessions.get(id);</div><div><span class="rv-n">89</span>if (s.expired) await refresh(s);</div></pre>
+                  <div class="rv-why">
+                    <span class="rv-lbl">What's wrong</span>
+                    <p class="rv-read">
+                      Two requests can read the same expired session and both refresh it; the second
+                      refresh revokes the first one's token.
+                    </p>
+                  </div>
+                  <div class="rv-why">
+                    <div class="says marked">
+                      <span class="who"><b>Fix login race · api</b> disputes this · 2 min ago</span>
+                      <p>
+                        The lock is already taken in <code>withSession()</code> at line 72, which
+                        every caller of line 88 goes through (since <code>b427af0</code>). The
+                        reviewer read line 88 on its own.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="rv-why">
+                    <span class="rv-lbl">What the agent will be asked if you send it back</span>
+                    <textarea class="ui-field rv-ask" rows="2">
+Take the session's refresh lock before reading it, so only one request refreshes.</textarea>
+                    <div class="rv-bar">
+                      <span class="rv-hint marked">Review again to have its answer checked</span>
+                      <button class="ui-button">Agree and dismiss</button>
+                      <button class="ui-button">Send back</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3 ------------------------------------------------------------ -->
+      <section>
+        <h2>3 · It fixes one and disputes one, then commits</h2>
+        <p class="note">
+          The commit turns the tab Out of date, as now. Today the line about the agent goes with it.
+          Proposed: it stays, so you see what to expect from the next review before pressing it.
+        </p>
+        <div class="pair">
+          <div>
+            <p class="cap"><b>Today</b>: Out of date, and nothing about what the agent did.</p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>Out of date: 1 commit since api 4a1c9e0</h3>
+                  <div class="rv-grow">
+                    <button class="ui-button ui-button-primary">Review</button>
+                  </div>
+                </div>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Two logins can both refresh the same session</b
+                        ><span>api/src/auth/session.ts:88</span></span
+                      >
+                      <span class="rv-acts"
+                        ><span class="rv-sent">Sent</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Web still reads the removed expires field</b
+                        ><span>web/src/login/useSession.ts:31</span></span
+                      >
+                      <span class="rv-acts"
+                        ><span class="rv-sent">Sent</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap">
+              <b>Proposed</b>: the answers stay. "Fixed" names the commit; Layer refuses it from an
+              agent that hasn't committed.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>Out of date: 1 commit since api 4a1c9e0</h3>
+                  <div class="rv-grow">
+                    <button class="ui-button ui-button-primary">Review</button>
+                  </div>
+                </div>
+                <div class="rv-sentline rv-sentline-answered marked">
+                  <span class="rv-sentdot"></span>
+                  <span class="rv-sentsays"
+                    ><b>Fix login race · api</b> fixed 1 in <b>web c91e4f2</b>, disputes 1 · 1 min
+                    ago</span
+                  >
+                  <button class="ui-button">Open the agent</button>
+                </div>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Two logins can both refresh the same session</b
+                        ><span>api/src/auth/session.ts:88</span></span
+                      >
+                      <span class="rv-acts"
+                        ><span class="ans ans-dispute marked">Agent disputes</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find">
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><b>Web still reads the removed expires field</b
+                        ><span>web/src/login/useSession.ts:31</span></span
+                      >
+                      <span class="rv-acts"
+                        ><span class="ans ans-fixed marked">Fixed in c91e4f2</span
+                        ><button class="ui-button">Dismiss</button></span
+                      >
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4 ------------------------------------------------------------ -->
+      <section>
+        <h2>4 · The next review weighs the dispute</h2>
+        <p class="note">
+          The verifier is told what the agent said. Either it agrees, and the finding drops to
+          Disputed like any other the verifier doubts; or it keeps the finding, and says why,
+          against the agent. Only then is it yours to settle.
+        </p>
+        <div class="pair ground" data-theme="day">
+          <div>
+            <p class="cap">
+              <b>Proposed</b>, the verifier agrees with the agent: nothing blocks, and the fold says
+              why it's there.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>Ready to push</h3>
+                  <span class="ui-status ui-status-ok rv-pill">Risk low</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button>
+                    <button class="ui-button ui-button-primary">Pull requests →</button>
+                  </div>
+                </div>
+                <p class="rv-meta">At <b>api 4a1c9e0</b> · <b>web c91e4f2</b> · just now</p>
+                <div class="rv-folds">
+                  <div class="rv-fold">
+                    <button class="ui-disclosure">
+                      <b>Disputed</b>&nbsp;1 · doesn't block ·
+                      <span class="marked">the verifier agreed with the agent</span>
+                    </button>
+                  </div>
+                  <div class="rv-fold">
+                    <button class="ui-disclosure"><b>Could fix</b>&nbsp;1</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap">
+              <b>Proposed</b>, the verifier keeps it: its reason answers the agent's, and the
+              agent's answer folds to a line under it.
+            </p>
+            <div class="tab">
+              <div class="rv-view">
+                <div class="rv-verdict">
+                  <h3>1 to fix before you push</h3>
+                  <span class="ui-status ui-status-danger rv-pill">Risk high</span>
+                  <div class="rv-grow">
+                    <button class="ui-button">Review again</button>
+                    <span class="select">Fix login race · api</span>
+                    <button class="ui-button ui-button-primary">Send the fix</button>
+                  </div>
+                </div>
+                <div class="rv-opened">
+                  <div class="rv-find">
+                    <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                    <span class="rv-what"
+                      ><i class="chev">›</i><b>Two logins can both refresh the same session</b
+                      ><span>api/src/auth/session.ts:88</span></span
+                    >
+                  </div>
+                  <div class="rv-why">
+                    <span class="rv-lbl">What's wrong</span>
+                    <p class="rv-read">
+                      Two requests can read the same expired session and both refresh it; the second
+                      refresh revokes the first one's token.
+                    </p>
+                    <div class="rv-note marked">
+                      <span class="rv-lbl">Kept by the verifier, against the agent's answer</span>
+                      <p class="rv-read">
+                        <code>withSession()</code> takes the lock, but the token route at
+                        <code>routes/token.ts:40</code> calls line 88 directly, without it.
+                      </p>
+                    </div>
+                    <p class="folded-says">
+                      <b>Fix login race · api</b> had disputed it ·
+                      <b>Show its answer</b>
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- tool --------------------------------------------------------- -->
+      <section>
+        <h2>The tool</h2>
+        <div class="tool">
+          answer_review(task_id, finding_id, answer: "fixed" | "disputes", why)
+        </div>
+        <ul class="why">
+          <li>
+            <b>Fixed</b> needs a commit in the finding's repository since the review; Layer names
+            that commit and refuses the answer without one.
+          </li>
+          <li>
+            <b>Disputes</b> needs a reason. It never clears a finding: a must-fix still blocks until
+            the next review's verifier drops it, or you dismiss it.
+          </li>
+          <li>
+            Answers are kept with the review, so they outlast a restart, and a new review starts
+            with none, as the sent line does now.
+          </li>
+          <li>
+            The fix prompt asks the agent to answer every finding it was sent with the tool, as well
+            as in its chat.
+          </li>
+        </ul>
+      </section>
+    </div>
+  </body>
+</html>

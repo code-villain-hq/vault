@@ -17,8 +17,11 @@ use crate::oneshot::{oneshot_watched, Oneshot};
 use super::review::{
     self, Action, Check, Checking, Report, ReviewFinding, ReviewRecord, ReviewedRepo, Trigger, AUTO_LIMIT,
 };
-use super::review_prompts::{self as prompts, Found, Said};
+use super::review_prompts::{self as prompts, Said};
 use super::AppState;
+
+mod ids;
+use ids::{assign_ids, carry_disputes};
 
 /// Which model a run asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,29 +217,6 @@ fn make_copy(r: &RepoInput, into: &Path) -> Result<Vec<String>> {
     Ok(held)
 }
 
-/// Ids for what a review found: the earlier one's for the same problem,
-/// else the next free `R<n>` (REVW-11).
-fn assign_ids(found: Vec<Found>, earlier: Option<&ReviewRecord>) -> Vec<ReviewFinding> {
-    let known: Vec<&str> = earlier.map(|r| r.findings.iter().map(|f| f.id.as_str()).collect()).unwrap_or_default();
-    let mut next = known.iter().filter_map(|id| id.strip_prefix('R')?.parse::<u32>().ok()).max().unwrap_or(0) + 1;
-    let mut used = HashSet::new();
-    found
-        .into_iter()
-        .map(|Found { same_as, mut finding }| {
-            match same_as.filter(|id| known.contains(&id.as_str()) && !used.contains(id)) {
-                Some(id) => finding.id = id,
-                None => {
-                    finding.id = format!("R{next}");
-                    finding.new = earlier.is_some();
-                    next += 1;
-                }
-            }
-            used.insert(finding.id.clone());
-            finding
-        })
-        .collect()
-}
-
 /// The review of `inputs`, with copies under `work`. Returns the record and
 /// the brief the stages were given. A stage that fails is named in the
 /// record's error; what the others found is kept.
@@ -398,6 +378,7 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
     }
 
     let mut findings = assign_ids(found, earlier);
+    carry_disputes(&mut findings, earlier);
     for f in &mut findings {
         let input = f.repo.as_ref().and_then(|name| inputs.repos.iter().find(|r| &r.repo == name));
         f.pre_existing = match input {
@@ -408,7 +389,14 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
     let held = Held { per_repo: &held, in_work: &held_in_work };
     verify(&mut findings, &inputs.repos, &copies, &held, work, &brief, runner, report);
 
-    record.rejected = findings.iter().filter(|f| f.check == Check::Rejected).count() as u32;
+    // Disproved after the agent disputed it: the verifier agreed with the agent.
+    record.agreed = findings
+        .iter()
+        .filter(|f| f.check == Check::Rejected && f.disputed_before.is_some())
+        .map(|f| f.title.clone())
+        .collect();
+    record.rejected =
+        findings.iter().filter(|f| f.check == Check::Rejected && f.disputed_before.is_none()).count() as u32;
     findings.retain(|f| f.check != Check::Rejected);
     findings.sort_by_key(|f| std::cmp::Reverse(f.tier.rank()));
     if let Some(earlier) = earlier {

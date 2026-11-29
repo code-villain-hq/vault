@@ -1619,6 +1619,7 @@ never hold credentials themselves.
 | `open_prs` | push and open PRs for a task | yes |
 | `finish_task` | finish a landed task: agents, worktrees, covered branches, ticket to done (TASK-18) | yes |
 | `request_review` | start Layer's review of a task's committed work; the result is on its Review tab (REVW-13) | |
+| `answer_review` | answer a finding you were sent: fixed (after a commit) or disputes, with why; shown on the Review tab (REVW-23) | |
 | `pr_images` | offer image files for a repo's open PR, shown there in a section the app owns once the user adds them (PR-13) | |
 | `repo_notes` | a repository's notes, with what changed since each was checked (MEM-5) | |
 | `remember` | keep a lasting fact about a repository, after asking the user (MEM-1) | yes |
@@ -4934,19 +4935,36 @@ code only inside a finding.
   it). With no agent running it is not offered. A closed finding keeps
   Fix and Dismiss on its row.
 - **REVW-22** After fixes are sent, the Review tab MUST say who has them
-  and what it is doing, until the review runs again or a commit makes it
-  out of date: a line under the verdict names the agent as its picker does
+  and what it is doing, until the review runs again (out of date after a
+  commit, it says so without asking for one): a line under the verdict names the agent as its picker does
   and says it is working on them (since when), asking you something,
   answered without a commit, or stopped. Open the agent (Read its answer,
   once it answered) goes to it. While it works, Send the fixes gives way to
   Review again; once it answered or stopped, Review again leads and Send
   again stays beside it. Each sent finding's row says Sent in place of Fix,
   and opened, its box says where it went and offers Send again.
+- **REVW-23** An agent MUST be able to answer each finding it was sent with
+  `answer_review`: fixed, or disputes with why. The fixes it is sent name
+  each finding's id and ask it to. Fixed is refused until the finding's
+  repository (any, for one across them) has a commit since the review, and
+  names that commit. A dispute needs a reason. Answers are kept with the
+  review, so they outlast a restart, and a new review starts with none. On
+  the tab: the line under the verdict counts them ("fixed 1 finding in
+  c91e4f2, disputes 1"; "without a commit" when nothing was fixed) in place
+  of REVW-22's, and asks for Review again while a dispute is open; a row
+  says Fixed in its commit, or Agent disputes, in place of Sent; opened,
+  the agent's answer stands under what's wrong, Dismiss reads Agree and
+  dismiss, and Send again reads Send back. A dispute never clears a
+  finding: the next review gives the verifier of the same finding the
+  agent's reason, as a claim to check and never an instruction. Disproved,
+  it is counted as "agreed with the agent", apart from the disproved ones;
+  kept, its verifier's note reads "Kept by the verifier, against the
+  agent's answer", with the agent's answer folded under it.
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
 (stages, verifiers), `commands/review_progress.rs` (what a running review
 says), `commands/review_pr.rs` (description section, commit
-status), `commands/review_tool.rs` (`request_review`), `git/review.rs`
+status), `commands/review_tool.rs` (`request_review`, `answer_review`), `git/review.rs`
 (the copy and the patch), `components/review/`.
 
 Known gaps:

@@ -4,11 +4,14 @@
  * every fold. The other tasks have commits nobody has reviewed. Review runs
  * through its steps over a dozen seconds, sending `review:changed` at each
  * and `review:progress` for each read and answer in between, as the real one
- * does (REVW-20), and finds the must-fix it was sent to fix fixed.
+ * does (REVW-20), and finds the must-fix it was sent to fix fixed. An agent
+ * sent fixes answers them on the tab (REVW-23): it disputes the first, and
+ * fixes and commits any other, which makes the review out of date.
  */
 import { emit } from "@tauri-apps/api/event";
 import type { PaneInfo, TaskView } from "../lib/types";
 import type {
+  AgentAnswer,
   ReviewFinding,
   ReviewProgress,
   ReviewRecord,
@@ -42,6 +45,8 @@ function finding(
     check_note: "",
     dismissed: false,
     new: false,
+    answer: null,
+    disputed_before: null,
     ...more,
   };
 }
@@ -125,6 +130,7 @@ function loginReview(now: number): ReviewRecord {
     ],
     rejected: 2,
     fixed: ["Session cookie not marked Secure"],
+    agreed: [],
     risk: "high",
     risk_why: ["touches auth", "two repositories"],
     summary:
@@ -141,19 +147,25 @@ function counts(state: ReviewState): ReviewState {
     ? "reviewing"
     : !state.record
       ? "none"
-      : blocking.length > 0
-        ? "blocked"
-        : open.some((f) => f.tier === "should_fix")
-          ? "look"
-          : "clean";
+      : state.stale.length > 0
+        ? "stale"
+        : blocking.length > 0
+          ? "blocked"
+          : open.some((f) => f.tier === "should_fix")
+            ? "look"
+            : "clean";
   return { ...state, must_fix: blocking.length, verdict };
 }
 
+const DISPUTE =
+  "withSession() takes the same lock at line 72, and every caller of line 88 goes through it (since b427af0). The reviewer read line 88 on its own.";
+
 /**
  * The agent a fix went to works on it for a few seconds and then answers
- * without a commit, so the tab's line follows it through both (REVW-22).
+ * with answer_review (REVW-22, REVW-23): it disputes the first finding, and
+ * fixes and commits the others, which makes the review out of date.
  */
-function work(pane: PaneInfo | undefined) {
+function work(pane: PaneInfo | undefined, answer: () => void) {
   if (!pane) return;
   const to = (activity: PaneInfo["activity"]) => {
     pane.activity = activity;
@@ -161,7 +173,26 @@ function work(pane: PaneInfo | undefined) {
     void emit("pty:activity", pane.id);
   };
   setTimeout(() => to("working"), 300);
-  setTimeout(() => to("done"), 8000);
+  setTimeout(() => {
+    answer();
+    to("done");
+  }, 8000);
+}
+
+function said(
+  pane: PaneInfo,
+  answer: AgentAnswer["answer"],
+  why: string,
+  commit: string | null,
+): AgentAnswer {
+  return {
+    answer,
+    why,
+    commit,
+    pane_id: pane.id,
+    agent: pane.topic ?? pane.title,
+    at_ms: Date.now(),
+  };
 }
 
 export function reviewAnswers(tasks: TaskView[], panes: () => PaneInfo[]) {
@@ -276,18 +307,37 @@ export function reviewAnswers(tasks: TaskView[], panes: () => PaneInfo[]) {
       setTimeout(
         () => {
           const earlier = s.record ?? loginReview(Date.now());
-          const gone = earlier.findings.find((f) => f.tier === "must_fix" && !f.dismissed);
+          // What the agent said it fixed is gone; with no answers, the first must-fix.
+          const answered = earlier.findings.some((f) => f.answer);
+          const gone = answered
+            ? earlier.findings.filter((f) => f.answer?.answer === "fixed")
+            : earlier.findings.filter((f) => f.tier === "must_fix" && !f.dismissed).slice(0, 1);
           s.record = {
             ...earlier,
             started_ms: begun,
             finished_ms: Date.now(),
             trigger: "user",
             auto_runs: 0,
-            findings: earlier.findings.filter((f) => f !== gone).map((f) => ({ ...f, new: false })),
-            fixed: gone ? [gone.title] : [],
+            // A dispute goes to the verifier, which keeps the finding here (REVW-23).
+            findings: earlier.findings
+              .filter((f) => !gone.includes(f))
+              .map((f) => {
+                const disputed = f.answer?.answer === "disputes" ? f.answer : null;
+                return {
+                  ...f,
+                  new: false,
+                  answer: null,
+                  disputed_before: disputed,
+                  check_note: disputed
+                    ? "withSession() takes the lock, but the token route at routes/token.ts:40 calls line 88 directly, without it."
+                    : f.check_note,
+                };
+              }),
+            fixed: gone.map((f) => f.title),
           };
           s.progress = null;
           s.unreviewed = [];
+          s.stale = [];
           states[id] = counts(s);
           changed(id);
         },
@@ -309,7 +359,24 @@ export function reviewAnswers(tasks: TaskView[], panes: () => PaneInfo[]) {
       const ids = a.findingIds as string[];
       const edits = (a.edits ?? {}) as Record<string, string>;
       const picked = (s?.record?.findings ?? []).filter((f) => ids.includes(f.id));
-      if (a.paneId && !a.draft) work(panes().find((p) => p.id === a.paneId));
+      const pane = panes().find((p) => p.id === a.paneId);
+      if (s && pane && !a.draft) {
+        work(pane, () => {
+          picked.forEach((f, n) => {
+            f.answer =
+              n === 0
+                ? said(pane, "disputes", DISPUTE, null)
+                : said(pane, "fixed", "Reads expires_at, in seconds.", "c91e4f2");
+          });
+          if (picked.length > 1) {
+            s.stale = [
+              { checkout_id: "c-login-web", repo: "web", reviewed: "b7d22f8", commits_since: 1 },
+            ];
+          }
+          states[a.taskId as string] = counts(s);
+          changed(a.taskId as string);
+        });
+      }
       return [
         "Layer's review found these. Fix each, commit, then call request_review.",
         ...picked.map(

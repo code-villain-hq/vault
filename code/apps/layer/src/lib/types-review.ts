@@ -6,6 +6,18 @@ export type Risk = "low" | "medium" | "high" | "critical" | "unknown";
 export type Trigger = "user" | "agent" | "push";
 export type Verdict = "none" | "reviewing" | "failed" | "stale" | "blocked" | "look" | "clean";
 
+/** What an agent said about a finding it was sent (REVW-23). */
+export interface AgentAnswer {
+  answer: "fixed" | "disputes";
+  why: string;
+  /** For fixed: the commit it names. */
+  commit: string | null;
+  pane_id: string | null;
+  /** Its name when it answered, for when the pane is gone. */
+  agent: string;
+  at_ms: number;
+}
+
 export interface ReviewFinding {
   id: string;
   /** null for one across the repositories. */
@@ -24,6 +36,10 @@ export interface ReviewFinding {
   check_note: string;
   dismissed: boolean;
   new: boolean;
+  /** What an agent answered in this review. */
+  answer: AgentAnswer | null;
+  /** The agent's dispute in the review before, which this one's verifier weighed. */
+  disputed_before: AgentAnswer | null;
 }
 
 export interface ReviewedRepo {
@@ -45,6 +61,8 @@ export interface ReviewRecord {
   findings: ReviewFinding[];
   rejected: number;
   fixed: string[];
+  /** Findings an agent disputed that the verifiers then disproved. */
+  agreed: string[];
   risk: Risk;
   risk_why: string[];
   summary: string;

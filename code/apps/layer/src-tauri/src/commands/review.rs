@@ -357,7 +357,7 @@ pub async fn task_review_fix(
         if chosen.is_empty() {
             return Err(Error::Other("nothing chosen to fix".into()));
         }
-        let prompt = fix_prompt(&task.branch, &chosen, &edits);
+        let prompt = fix_prompt(&task.id, &task.branch, &chosen, &edits);
         match &pane_id {
             Some(pane) if draft => super::put_in_box(state, &task, pane, FIXES_FILE, &prompt)?,
             Some(pane) => super::hand_over(state, &task, pane, FIXES_FILE, &prompt)?,
@@ -370,7 +370,12 @@ pub async fn task_review_fix(
 
 /// What an agent is told to fix: each finding's place and instruction, and
 /// to say what it did.
-pub(crate) fn fix_prompt(branch: &str, findings: &[&ReviewFinding], edits: &HashMap<String, String>) -> String {
+pub(crate) fn fix_prompt(
+    task_id: &str,
+    branch: &str,
+    findings: &[&ReviewFinding],
+    edits: &HashMap<String, String>,
+) -> String {
     let mut out = format!(
         "Layer's review of `{branch}` found {} to fix before this is pushed:\n",
         if findings.len() == 1 { "one thing".to_string() } else { format!("{} things", findings.len()) }
@@ -378,16 +383,18 @@ pub(crate) fn fix_prompt(branch: &str, findings: &[&ReviewFinding], edits: &Hash
     for (i, f) in findings.iter().enumerate() {
         let repo = f.repo.as_deref().map(|r| format!("[{r}] ")).unwrap_or_default();
         let place = if f.place().is_empty() { String::new() } else { format!(" ({})", f.place()) };
-        out.push_str(&format!("\n{}. {repo}{}{place}\n", i + 1, f.title));
+        out.push_str(&format!("\n{}. {} {repo}{}{place}\n", i + 1, f.id, f.title));
         // The user's words over the reviewer's; an emptied box means theirs.
         let edited = edits.get(&f.id).map(|e| e.trim()).filter(|e| !e.is_empty());
         let todo = edited.unwrap_or(if f.fix_prompt.is_empty() { &f.detail } else { &f.fix_prompt });
         out.push_str(&format!("   {todo}\n"));
     }
-    out.push_str(
+    out.push_str(&format!(
         "\nFix each, and commit. Where you think the review is wrong, say so and why instead of \
-         changing the code. Then say what you did about each, by number.",
-    );
+         changing the code. Then answer each on Layer's Review tab with the answer_review tool \
+         (task_id `{task_id}`, the finding's id as above): fixed once it is committed, or disputes \
+         with why. Say what you did about each here too, by number."
+    ));
     out
 }
 
@@ -503,10 +510,11 @@ mod tests {
             detail: "The two sides disagree.".into(),
             ..finding("R2", Tier::MustFix, Check::Confirmed)
         };
-        let text = fix_prompt("dt-482", &[&a, &b], &HashMap::new());
+        let text = fix_prompt("t1", "dt-482", &[&a, &b], &HashMap::new());
         assert!(text.contains("found 2 things"));
-        assert!(text.contains("1. [api] R1 title (src/a.ts:3)\n   Round half up in partialRefund."));
-        assert!(text.contains("2. R2 title\n   The two sides disagree."));
+        assert!(text.contains("1. R1 [api] R1 title (src/a.ts:3)\n   Round half up in partialRefund."));
+        assert!(text.contains("2. R2 R2 title\n   The two sides disagree."));
+        assert!(text.contains("answer_review tool (task_id `t1`"), "asks for an answer on the tab (REVW-23)");
     }
 
     #[test]
@@ -519,7 +527,7 @@ mod tests {
             ("R1".to_string(), "  Round half to even, as finance asked.\n".to_string()),
             ("R2".to_string(), "   ".to_string()),
         ]);
-        let text = fix_prompt("dt-482", &[&a, &b], &edits);
+        let text = fix_prompt("t1", "dt-482", &[&a, &b], &edits);
         assert!(text.contains("(src/a.ts:3)\n   Round half to even, as finance asked.\n"));
         assert!(!text.contains("Round half up"));
         assert!(text.contains("Keep the reviewer's words."), "an emptied box falls back to the reviewer's");

@@ -780,6 +780,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
         n if commands::finish_owns(n) => commands::finish_call(app, args, caller).await,
         "set_base" => commands::base_call(app, args).await,
         "request_review" => commands::review_call(app, args).await,
+        "answer_review" => commands::answer_call(app, args, caller).await,
         n if commands::epic_owns(n) => commands::epic_call(app, n, args, caller).await,
         n if commands::henchman_owns(n) => commands::henchman_call(app, n, args, caller).await,
         n if commands::routine_owns(n) => commands::routine_call(app, n, args, caller).await,

@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { paneName } from "../../lib/derive";
 import { useReviews } from "../../lib/reviews";
 import type { PaneInfo, TaskView } from "../../lib/types";
-import type { ReviewFinding as Finding, ReviewState } from "../../lib/types-review";
+import type { AgentAnswer, ReviewFinding as Finding, ReviewState } from "../../lib/types-review";
 import { useStore } from "../../store";
 import { AgentTargetFields, useAgentTarget } from "../AgentTarget";
 import { Ago } from "../Ago";
@@ -106,6 +106,7 @@ function SentLine({
   name,
   following,
   since,
+  stale,
   onOpen,
 }: {
   sent: SentFixes;
@@ -113,6 +114,8 @@ function SentLine({
   name: string;
   following: Following;
   since: string | undefined;
+  /** It has committed already: the heading says Out of date. */
+  stale: boolean;
   onOpen: (() => void) | null;
 }) {
   const what = sent.ids.length === 1 ? "the fix" : `the ${sent.ids.length} fixes`;
@@ -123,8 +126,8 @@ function SentLine({
     case "working":
       says = (
         <>
-          is working on {what} · sent {at(new Date(sent.at).toISOString())}. When it commits, review
-          again.
+          is working on {what} · sent {at(new Date(sent.at).toISOString())}.
+          {!stale && " When it commits, review again."}
         </>
       );
       break;
@@ -155,6 +158,52 @@ function SentLine({
 }
 
 /**
+ * What the agent answered on the tab (REVW-23), counted: "fixed 1 finding in
+ * c91e4f2, disputes 1". It outlasts a restart, as the answers are kept with
+ * the review.
+ */
+function AnswerLine({
+  answers,
+  name,
+  stale,
+  onOpen,
+}: {
+  answers: AgentAnswer[];
+  name: string;
+  stale: boolean;
+  onOpen: (() => void) | null;
+}) {
+  const fixed = answers.filter((a) => a.answer === "fixed");
+  const disputed = answers.length - fixed.length;
+  const commits = new Set(fixed.map((a) => a.commit));
+  const parts: string[] = [];
+  if (fixed.length > 0) {
+    const one = commits.size === 1 ? ` in ${[...commits][0]}` : "";
+    parts.push(`fixed ${plural(fixed.length, "finding")}${one}`);
+  }
+  if (disputed > 0)
+    parts.push(
+      fixed.length > 0 ? `disputes ${disputed}` : `disputes ${plural(disputed, "finding")}`,
+    );
+  if (fixed.length === 0 && !stale) parts.push("without a commit");
+  const latest = Math.max(...answers.map((a) => a.at_ms));
+  return (
+    <div className={`rv-sentline rv-sentline-${disputed > 0 ? "answered" : "working"}`}>
+      <span className="rv-sentdot" />
+      <span className="rv-sentsays">
+        <b>{name}</b> {parts.join(", ")} · <Ago since={new Date(latest).toISOString()} />
+        {!stale && disputed > 0 && ". Review again to have its reasons checked."}
+      </span>
+      {onOpen && (
+        <button className="ui-button" onClick={onOpen}>
+          Open the agent
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
  * The task's Review tab (§30): the verdict and its one action, the
  * must-fix findings, and everything that doesn't block folded below.
  */
@@ -170,7 +219,8 @@ export function ReviewView({ task }: { task: TaskView }) {
   const setTab = useStore((s) => s.setTab);
   const [edits, edited] = useFixEdits(task.id, state?.record?.started_ms);
   const [sent, sentTo] = useSentFixes(task.id, state?.record?.started_ms);
-  const sentPane = useStore((s) => s.panes.find((p) => p.id === sent?.paneId));
+  const panes = useStore((s) => s.panes);
+  const sentPane = panes.find((p) => p.id === sent?.paneId);
 
   useEffect(() => {
     load(task.id).catch(fail);
@@ -243,13 +293,33 @@ export function ReviewView({ task }: { task: TaskView }) {
       ? "Starts an agent with it"
       : "";
   const target = at.pane;
-  // Only while the review is still of the work as it is: a commit makes it
-  // out of date, and the heading says so instead.
+  // Once the review is finished; a commit makes it out of date, and the
+  // line stays so you know what the next review will find.
+  const stale = state.verdict === "stale";
   const following: Following | null =
-    sent && (state.verdict === "blocked" || state.verdict === "look" || state.verdict === "clean")
+    sent &&
+    (stale || state.verdict === "blocked" || state.verdict === "look" || state.verdict === "clean")
       ? follow(sent, sentPane)
       : null;
   const sentIds = new Set(following ? sent?.ids : []);
+  // What agents answered on the tab (REVW-23), newest last.
+  const answers = (record?.findings ?? [])
+    .flatMap((f) => (!f.dismissed && f.answer ? [f.answer] : []))
+    .sort((a, b) => a.at_ms - b.at_ms);
+  const lastAnswer = answers[answers.length - 1];
+  const answerPane = panes.find((p) => p.id === lastAnswer?.pane_id) ?? sentPane;
+  const nameOf = (a: AgentAnswer) => {
+    const pane = panes.find((p) => p.id === a.pane_id);
+    return pane ? paneName(pane) : a.agent;
+  };
+  const answering = following === "working" || following === "asking";
+  const openAgent = (pane: PaneInfo | undefined) =>
+    pane
+      ? () => {
+          setTab("terminals");
+          showPane(pane.id);
+        }
+      : null;
   const item = (f: Finding, open = false, canFix = true) => (
     <ReviewFinding
       key={f.id}
@@ -263,6 +333,7 @@ export function ReviewView({ task }: { task: TaskView }) {
       sendLabel={noAgent ? "Start with fix" : "Send fix"}
       sendsTo={sendsTo}
       sentTo={sentIds.has(f.id) ? (sentPane ? paneName(sentPane) : (sent?.name ?? null)) : null}
+      nameOf={nameOf}
       onDismiss={() => void dismiss(f)}
     />
   );
@@ -309,9 +380,9 @@ export function ReviewView({ task }: { task: TaskView }) {
       action = reviewButton(true, "Review");
       break;
     case "blocked":
-      if (following === "working" || following === "asking") {
+      if (answering) {
         action = reviewButton(false, "Review again");
-      } else if (following) {
+      } else if (following || answers.length > 0) {
         action = (
           <>
             {sendAll(noAgent ? fixLabel(groups.mustFix.length) : "Send again", false)}
@@ -387,21 +458,25 @@ export function ReviewView({ task }: { task: TaskView }) {
 
       {p && <ReviewSteps progress={p} />}
 
-      {following && sent && (
-        <SentLine
-          sent={sent}
-          name={sentPane ? paneName(sentPane) : sent.name}
-          following={following}
-          since={sentPane?.activity_since}
-          onOpen={
-            sentPane
-              ? () => {
-                  setTab("terminals");
-                  showPane(sentPane.id);
-                }
-              : null
-          }
+      {lastAnswer && !answering && state.verdict !== "reviewing" ? (
+        <AnswerLine
+          answers={answers}
+          name={nameOf(lastAnswer)}
+          stale={stale}
+          onOpen={openAgent(answerPane)}
         />
+      ) : (
+        following &&
+        sent && (
+          <SentLine
+            sent={sent}
+            name={sentPane ? paneName(sentPane) : sent.name}
+            following={following}
+            since={sentPane?.activity_since}
+            stale={stale}
+            onOpen={openAgent(sentPane)}
+          />
+        )
       )}
 
       <ErrorMessage>{failure.error}</ErrorMessage>
@@ -428,21 +503,33 @@ export function ReviewView({ task }: { task: TaskView }) {
         </p>
       )}
 
-      {record && (record.fixed.length > 0 || newCount > 0 || record.rejected > 0) && (
-        <div className="rv-since">
-          {record.fixed.length > 0 && (
-            <span className="ui-status ui-status-ok" title={record.fixed.join("\n")}>
-              {record.fixed.length} fixed
-            </span>
-          )}
-          {newCount > 0 && <span className="ui-chip">{newCount} new</span>}
-          {record.rejected > 0 && (
-            <span className="ui-chip" title="The verifiers checked these and disproved them">
-              {record.rejected} disproved
-            </span>
-          )}
-        </div>
-      )}
+      {record &&
+        (record.fixed.length > 0 ||
+          newCount > 0 ||
+          record.rejected > 0 ||
+          record.agreed.length > 0) && (
+          <div className="rv-since">
+            {record.fixed.length > 0 && (
+              <span className="ui-status ui-status-ok" title={record.fixed.join("\n")}>
+                {record.fixed.length} fixed
+              </span>
+            )}
+            {newCount > 0 && <span className="ui-chip">{newCount} new</span>}
+            {record.rejected > 0 && (
+              <span className="ui-chip" title="The verifiers checked these and disproved them">
+                {record.rejected} disproved
+              </span>
+            )}
+            {record.agreed.length > 0 && (
+              <span
+                className="ui-chip"
+                title={`The agent disputed these, and the verifiers agreed:\n${record.agreed.join("\n")}`}
+              >
+                {record.agreed.length} agreed with the agent
+              </span>
+            )}
+          </div>
+        )}
 
       {record?.summary && <p className="rv-summary rv-read">{record.summary}</p>}
 

@@ -80,6 +80,34 @@ pub enum Trigger {
     Push,
 }
 
+/// What an agent said about a finding it was sent (REVW-23).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    Fixed,
+    Disputes,
+}
+
+/// An agent's answer to a finding, from `answer_review` (REVW-23). It never
+/// clears a finding: the next review's verifier weighs a dispute, or the
+/// user agrees by dismissing it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgentAnswer {
+    pub answer: Answer,
+    #[serde(default)]
+    pub why: String,
+    /// For fixed: the commit it names, the repository's HEAD when it answered.
+    #[serde(default)]
+    pub commit: Option<String>,
+    /// The pane that answered, to name it as the picker does while it runs.
+    #[serde(default)]
+    pub pane_id: Option<String>,
+    /// Its name then, for when the pane is gone.
+    #[serde(default)]
+    pub agent: String,
+    pub at_ms: i64,
+}
+
 /// One thing the review found (REVW-5).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ReviewFinding {
@@ -118,6 +146,13 @@ pub struct ReviewFinding {
     /// Not found by the review before this one.
     #[serde(default)]
     pub new: bool,
+    /// What an agent answered about it in this review (REVW-23).
+    #[serde(default)]
+    pub answer: Option<AgentAnswer>,
+    /// The agent's dispute of the same finding in the review before, which
+    /// this review's verifier was given (REVW-23).
+    #[serde(default)]
+    pub disputed_before: Option<AgentAnswer>,
 }
 
 impl ReviewFinding {
@@ -185,6 +220,10 @@ pub struct ReviewRecord {
     /// Titles of the findings before this review that it did not find again.
     #[serde(default)]
     pub fixed: Vec<String>,
+    /// Titles of the findings an agent disputed that this review's verifiers
+    /// then disproved: not counted in `rejected` (REVW-23).
+    #[serde(default)]
+    pub agreed: Vec<String>,
     #[serde(default)]
     pub risk: Risk,
     #[serde(default)]

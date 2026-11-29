@@ -196,6 +196,70 @@ mod cases {
     }
 
     #[test]
+    fn the_verifier_weighs_an_agents_dispute() {
+        let r = repo("api");
+        let work = r.dir.with_extension("work");
+        let disputed = |why: &str| review::AgentAnswer {
+            answer: review::Answer::Disputes,
+            why: why.into(),
+            commit: None,
+            pane_id: None,
+            agent: "Fix refunds".into(),
+            at_ms: 1,
+        };
+        let earlier = ReviewRecord {
+            findings: vec![
+                ReviewFinding {
+                    id: "R1".into(),
+                    repo: Some("api".into()),
+                    tier: Tier::MustFix,
+                    title: "Rounds down".into(),
+                    answer: Some(disputed("Finance asked for floor.")),
+                    ..Default::default()
+                },
+                ReviewFinding {
+                    id: "R2".into(),
+                    repo: Some("api".into()),
+                    tier: Tier::ShouldFix,
+                    title: "Old helper is odd".into(),
+                    answer: Some(disputed("It is only odd-looking.")),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let asked = Mutex::new(Vec::new());
+        let runner = |_: &Path, model: Model, prompt: &str, _: &dyn Fn(Action)| -> Result<String> {
+            if model == Model::Verify {
+                asked.lock().unwrap().push(prompt.to_string());
+                // Agrees with the agent about the helper only.
+                let verdict = if prompt.contains("only odd-looking") { "rejected" } else { "confirmed" };
+                return Ok(format!(r#"{{"verdict": "{verdict}", "note": "Read it."}}"#));
+            }
+            if prompt.contains("<patch>") {
+                return Ok(r#"{"findings": [
+                  {"same_as": "R1", "tier": "must_fix", "title": "Rounds down", "file": "src/refund.ts"},
+                  {"same_as": "R2", "tier": "should_fix", "title": "Old helper is odd", "file": "src/refund.ts"}
+                ]}"#
+                .into());
+            }
+            Ok("REQ-1".into())
+        };
+        let (record, _) = run(&inputs(vec![r], Some(earlier)), &work, &runner, &Quiet);
+        let asked = asked.into_inner().unwrap();
+        assert!(asked.iter().any(|p| p.contains("<agent_answer>\nFinance asked for floor.\n</agent_answer>")));
+        let kept: Vec<_> = record.findings.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(kept, ["R1"]);
+        assert_eq!(
+            record.findings[0].disputed_before.as_ref().map(|a| a.why.as_str()),
+            Some("Finance asked for floor.")
+        );
+        assert!(record.findings[0].answer.is_none(), "a new review starts with no answers");
+        assert_eq!(record.agreed, ["Old helper is odd"]);
+        assert_eq!(record.rejected, 0, "agreed with the agent is not counted as disproved");
+    }
+
+    #[test]
     fn two_repositories_are_reviewed_across_as_well() {
         let (api, web) = (repo("api"), repo("web"));
         let work = api.dir.with_extension("work");

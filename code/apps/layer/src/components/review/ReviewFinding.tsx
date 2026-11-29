@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { ReviewFinding as Finding } from "../../lib/types-review";
+import type { AgentAnswer, ReviewFinding as Finding } from "../../lib/types-review";
+import { Ago } from "../Ago";
 import { ChevronIcon } from "../icons";
 
 const TIER: Record<Finding["tier"], { label: string; cls: string }> = {
@@ -21,6 +22,14 @@ export function place(f: Finding): string {
 function checkLine(f: Finding): { label: string; note: string; folds: boolean } | null {
   switch (f.check) {
     case "confirmed":
+      // Kept against an agent's dispute (REVW-23): its reason answers the agent's.
+      if (f.disputed_before) {
+        return {
+          label: "Kept by the verifier, against the agent's answer",
+          note: f.check_note,
+          folds: false,
+        };
+      }
       return { label: "Kept by the verifier", note: f.check_note, folds: true };
     case "disputed":
       return {
@@ -37,6 +46,36 @@ function checkLine(f: Finding): { label: string; note: string; folds: boolean } 
     default:
       return null;
   }
+}
+
+/** What an agent answered about a finding (REVW-23), where the argument is. */
+function Says({ a, name }: { a: AgentAnswer; name: string }) {
+  const when = <Ago since={new Date(a.at_ms).toISOString()} />;
+  return (
+    <div className={`rv-says rv-says-${a.answer}`}>
+      <span className="rv-says-who">
+        <b>{name}</b>{" "}
+        {a.answer === "fixed" ? (
+          <>
+            fixed this in <code>{a.commit}</code>
+          </>
+        ) : (
+          "disputes this"
+        )}{" "}
+        · {when}
+      </span>
+      {a.why && <p className="rv-read">{a.why}</p>}
+    </div>
+  );
+}
+
+/** An agent's answer on a closed row (REVW-23). */
+function answerChip(a: AgentAnswer) {
+  return a.answer === "fixed" ? (
+    <span className="rv-ans-chip rv-ans-fixed">Fixed in {a.commit}</span>
+  ) : (
+    <span className="rv-ans-chip rv-ans-dispute">Agent disputes</span>
+  );
 }
 
 /** The reviewer's own words for what an agent should do. */
@@ -82,6 +121,7 @@ export function ReviewFinding({
   sendLabel,
   sendsTo,
   sentTo = null,
+  nameOf,
   onDismiss,
 }: {
   f: Finding;
@@ -99,15 +139,20 @@ export function ReviewFinding({
   sendsTo: string;
   /** The agent it was sent to from this review (REVW-22): Sent, not Fix. */
   sentTo?: string | null;
+  /** The answering agent's name, as the picker names it now (REVW-23). */
+  nameOf: (a: AgentAnswer) => string;
   onDismiss: () => void;
 }) {
   const [open, setOpen] = useState(startOpen);
   const [why, setWhy] = useState(false);
+  const [before, setBefore] = useState(false);
+  const answer = f.dismissed ? null : f.answer;
+  const disputes = answer?.answer === "disputes";
   const tier = TIER[f.tier];
   const marks = [f.new && "new", f.pre_existing && "was there before"].filter(Boolean).join(" · ");
   const dismiss = (
     <button className="ui-button" disabled={busy} onClick={onDismiss}>
-      {f.dismissed ? "Restore" : "Dismiss"}
+      {f.dismissed ? "Restore" : disputes ? "Agree and dismiss" : "Dismiss"}
     </button>
   );
   const row = (
@@ -129,7 +174,9 @@ export function ReviewFinding({
       {/* Opened, the actions stand under what they send. */}
       {!open && (
         <span className="rv-acts">
-          {sentTo && !f.dismissed ? (
+          {answer ? (
+            answerChip(answer)
+          ) : sentTo && !f.dismissed ? (
             <span className="rv-sent" title={`Sent to ${sentTo}`}>
               Sent
             </span>
@@ -191,12 +238,37 @@ export function ReviewFinding({
               {kept.note && <p className="rv-read">{kept.note}</p>}
             </div>
           )}
+          {f.disputed_before && (
+            <p className="rv-kept">
+              <b>{nameOf(f.disputed_before)}</b> had disputed it ·{" "}
+              <button
+                type="button"
+                className="rv-kept-why"
+                aria-expanded={before}
+                onClick={() => setBefore((b) => !b)}
+              >
+                {before ? "Hide its answer" : "Show its answer"}
+              </button>
+            </p>
+          )}
+          {f.disputed_before && before && (
+            <Says a={f.disputed_before} name={nameOf(f.disputed_before)} />
+          )}
+        </div>
+      )}
+      {answer && (
+        <div className="rv-why">
+          <Says a={answer} name={nameOf(answer)} />
         </div>
       )}
       <div className="rv-why">
         {ask !== null && (
           <>
-            <span className="rv-lbl">What the agent will be asked</span>
+            <span className="rv-lbl">
+              {disputes
+                ? "What the agent will be asked if you send it back"
+                : "What the agent will be asked"}
+            </span>
             <Grows value={ask} onChange={(t) => onEdit(t === reviewersFix(f) ? null : t)} />
           </>
         )}
@@ -210,7 +282,13 @@ export function ReviewFinding({
             </span>
           ) : (
             <span className="rv-hint">
-              {f.dismissed ? "" : sentTo ? `Sent to ${sentTo}` : sendsTo}
+              {f.dismissed
+                ? ""
+                : disputes
+                  ? "Review again to have its answer checked"
+                  : sentTo
+                    ? `Sent to ${sentTo}`
+                    : sendsTo}
             </span>
           )}
           {dismiss}
@@ -226,11 +304,11 @@ export function ReviewFinding({
           )}
           {onFix && !f.dismissed && (
             <button
-              className={`ui-button${sentTo ? "" : " ui-button-primary"}`}
+              className={`ui-button${sentTo || answer ? "" : " ui-button-primary"}`}
               disabled={busy || !ask?.trim()}
               onClick={onFix}
             >
-              {sentTo ? "Send again" : sendLabel}
+              {disputes ? "Send back" : sentTo || answer ? "Send again" : sendLabel}
             </button>
           )}
         </div>
