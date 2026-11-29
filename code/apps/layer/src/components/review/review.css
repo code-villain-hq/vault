@@ -49,8 +49,54 @@
   line-height: 1.6;
   max-width: 72ch;
 }
-.rv-summary {
-  white-space: pre-line;
+/* What the branch does (REVW-26): one row per repository, its name on the
+   left, a sentence, and a few points under it. */
+.rv-sum {
+  display: grid;
+  gap: 14px;
+  max-width: 80ch;
+}
+.rv-sum-row {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+.rv-sum-one {
+  grid-template-columns: 1fr;
+}
+.rv-sum-repo {
+  font-family: var(--font-mono);
+  font-size: var(--read-small);
+  color: var(--muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rv-sum-row p {
+  margin: 0;
+  color: var(--fg);
+  font-size: var(--read);
+  line-height: 1.55;
+}
+.rv-sum-row ul {
+  margin: 4px 0 0 18px;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--read-small);
+  line-height: 1.6;
+}
+.rv-sum-row li::marker {
+  color: var(--faint);
+}
+.rv-sum-row code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: var(--fg);
+}
+.rv-sum-also {
+  color: var(--status-warn-ink);
 }
 .rv-pill {
   padding: 3px 8px;

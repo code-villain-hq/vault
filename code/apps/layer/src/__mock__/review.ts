@@ -136,6 +136,24 @@ function loginReview(now: number): ReviewRecord {
     risk_why: ["touches auth", "two repositories"],
     summary:
       "api: Serialises session refresh behind a flag and renames expires to expires_at.\nweb: Shows the expiry banner from the new field.",
+    parts: [
+      {
+        repo: "api",
+        did: "Serialises session refresh behind a flag.",
+        points: [
+          "`expires` renamed to `expires_at`",
+          "Refresh lock per session",
+          "Tests for two tabs refreshing at once",
+        ],
+        unrelated: null,
+      },
+      {
+        repo: "web",
+        did: "Shows the expiry banner from the new `expires_at` field.",
+        points: ["Banner counts down the last five minutes"],
+        unrelated: "a lint rule change and a CI cache key",
+      },
+    ],
     error: null,
     dismissed: [],
   };

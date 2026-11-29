@@ -321,14 +321,12 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
             .collect()
     });
     let mut found = Vec::new();
-    let mut summaries = Vec::new();
+    let mut parts = Vec::new();
     let mut risk = review::Risk::Unknown;
     for (repo, s) in said {
         match s {
             Ok(s) => {
-                if !s.summary.is_empty() {
-                    summaries.push(if inputs.repos.len() > 1 { format!("{repo}: {}", s.summary) } else { s.summary });
-                }
+                parts.extend(s.part((inputs.repos.len() > 1).then_some(repo.as_str())));
                 risk = risk.at_least(s.risk);
                 found.extend(s.found);
             }
@@ -420,7 +418,8 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
     let (floor, why) = review::risk_floor(&touched);
     record.risk = risk.at_least(floor);
     record.risk_why = why;
-    record.summary = summaries.join("\n");
+    record.summary = review::summary_text(&parts);
+    record.parts = parts;
     record.repos = inputs
         .repos
         .iter()

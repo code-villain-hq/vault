@@ -4986,6 +4986,15 @@ code only inside a finding.
   what it says about the other tool's output, tone or settings is
   ignored. That repository's verifiers get it too, so a finding it
   supports is not disproved as only a matter of taste.
+- **REVW-26** The summary MUST say what the branch does, not how well:
+  one row per repository, its name on the left (left out when there is
+  one), one sentence, and at most four short points under it. What the
+  branch changes that the requirements do not ask for is its own point,
+  "Also carries: …", in warning ink. How it holds up is left to the
+  findings. A review from before the rows shows its summary's
+  `repo: …` lines as rows without points. `report.md` and the pull
+  request's section get the same, as a sentence and a list per
+  repository.
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
 (stages, verifiers; `review_run/guidance.rs`, other tools' review guidance), `commands/review_progress.rs` (what a running review

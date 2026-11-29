@@ -67,9 +67,21 @@ export interface ReviewRecord {
   agreed: string[];
   risk: Risk;
   risk_why: string[];
+  /** The parts as text; an older review has only this, as `repo: …` lines. */
   summary: string;
+  /** What the branch does, one part per repository (REVW-26). */
+  parts: SummaryPart[];
   error: string | null;
   dismissed: { id: string; tier: Tier }[];
+}
+
+/** What the branch does in one repository (REVW-26). */
+export interface SummaryPart {
+  /** Named only when the review covered several. */
+  repo: string | null;
+  did: string;
+  points: string[];
+  unrelated: string | null;
 }
 
 /** One read or search the reviewer made: "Read" `src/api.ts` (REVW-20). */

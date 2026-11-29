@@ -239,13 +239,53 @@ pub struct ReviewRecord {
     pub risk: Risk,
     #[serde(default)]
     pub risk_why: Vec<String>,
+    /// The parts as text, for `report.md` and the pull request; an older
+    /// review has only this, as `repo: two sentences` lines.
     #[serde(default)]
     pub summary: String,
+    /// What the branch does, one part per repository (REVW-26).
+    #[serde(default)]
+    pub parts: Vec<SummaryPart>,
     /// A stage that failed; what the others found is kept.
     #[serde(default)]
     pub error: Option<String>,
     #[serde(default)]
     pub dismissed: Vec<Dismissal>,
+}
+
+/// What the branch does in one repository (REVW-26): a sentence, a few short
+/// points, and what it changes that the requirements do not ask for. How
+/// well it does it is left to the findings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SummaryPart {
+    /// Named only when the review covered several.
+    #[serde(default)]
+    pub repo: Option<String>,
+    #[serde(default)]
+    pub did: String,
+    #[serde(default)]
+    pub points: Vec<String>,
+    #[serde(default)]
+    pub unrelated: Option<String>,
+}
+
+/// The parts as Markdown: each sentence, its points as a list under it.
+pub fn summary_text(parts: &[SummaryPart]) -> String {
+    let mut out = Vec::new();
+    for p in parts {
+        let mut text = match &p.repo {
+            Some(repo) => format!("{repo}: {}", p.did),
+            None => p.did.clone(),
+        };
+        for point in &p.points {
+            text.push_str(&format!("\n- {point}"));
+        }
+        if let Some(u) = &p.unrelated {
+            text.push_str(&format!("\n- Also carries: {u}"));
+        }
+        out.push(text);
+    }
+    out.join("\n\n")
 }
 
 /// A repository whose HEAD moved since it was reviewed (REVW-10).

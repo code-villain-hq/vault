@@ -309,7 +309,9 @@ mod cases {
                 return Ok(r#"{"findings": [{"tier": "must_fix", "title": "Web calls the old field", "repo": "web", "file": "src/refund.ts", "line": 1}]}"#.into());
             }
             if prompt.contains("<patch>") {
-                return Ok(r#"{"summary": "Fine.", "findings": []}"#.into());
+                return Ok(
+                    r#"{"summary": "Fine.", "points": ["Rounds half up"], "unrelated": null, "findings": []}"#.into()
+                );
             }
             Err(Error::Other("no ticket stage today".into()))
         };
@@ -320,7 +322,9 @@ mod cases {
         let f = &record.findings[0];
         assert_eq!((f.repo.as_deref(), f.check, f.pre_existing), (Some("web"), Check::Disputed, false));
         assert_eq!(review::verdict(Some(&record), false, false), "look", "disputed never blocks");
-        assert_eq!(record.summary, "api: Fine.\nweb: Fine.");
+        let named: Vec<_> = record.parts.iter().map(|p| (p.repo.as_deref(), p.did.as_str())).collect();
+        assert_eq!(named, [(Some("api"), "Fine."), (Some("web"), "Fine.")], "one part per repository, named");
+        assert_eq!(record.summary, "api: Fine.\n- Rounds half up\n\nweb: Fine.\n- Rounds half up");
     }
 
     /// What a run says, as lines in the order it said them.

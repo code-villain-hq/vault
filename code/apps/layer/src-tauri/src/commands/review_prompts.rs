@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use super::review::{Check, ReviewFinding, ReviewRecord, Risk, Tier};
+use super::review::{Check, ReviewFinding, ReviewRecord, Risk, SummaryPart, Tier};
 
 const CATEGORIES: &str =
     "requirement, correctness, security, data, performance, stability, tests, maintainability, contract";
@@ -12,7 +12,9 @@ const ANSWER: &str = r#"Answer with one JSON object and nothing after it:
 
 ```json
 {
-  "summary": "two sentences on what the change does and how it holds up",
+  "summary": "one sentence on what the branch does, without judging it",
+  "points": ["at most four things it changes, a few words each"],
+  "unrelated": "a few words on what it changes that the requirements do not ask for, else null",
   "risk": "low | medium | high | critical",
   "findings": [
     {
@@ -220,8 +222,23 @@ pub(crate) struct Found {
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Said {
     pub summary: String,
+    pub points: Vec<String>,
+    pub unrelated: Option<String>,
     pub risk: Risk,
     pub found: Vec<Found>,
+}
+
+impl Said {
+    /// What it said the branch does, for the summary (REVW-26); `repo` when
+    /// the review covers several. None when it said nothing.
+    pub(crate) fn part(&self, repo: Option<&str>) -> Option<SummaryPart> {
+        (!self.summary.is_empty()).then(|| SummaryPart {
+            repo: repo.map(str::to_string),
+            did: self.summary.clone(),
+            points: self.points.clone(),
+            unrelated: self.unrelated.clone(),
+        })
+    }
 }
 
 fn text(v: &Value, key: &str) -> String {
@@ -268,7 +285,21 @@ pub(crate) fn parse_review(answer: &str, repo: Option<&str>) -> Option<Said> {
                 .collect()
         })
         .unwrap_or_default();
-    Some(Said { summary: text(&v, "summary"), risk, found })
+    // Four at most: a summary that lists everything is the prose again.
+    let points = v
+        .get("points")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .take(4)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(Said { summary: text(&v, "summary"), points, unrelated: some_text(&v, "unrelated"), risk, found })
 }
 
 /// Read a verifier's answer. Anything unreadable is unverified.
@@ -299,7 +330,8 @@ mod tests {
     fn a_fenced_answer_is_read_with_its_findings() {
         let answer = r#"I looked at it.
 ```json
-{"summary": "Adds refunds.", "risk": "high", "findings": [
+{"summary": "Adds refunds.", "points": ["A refund endpoint", " ", "Tests", "c", "d", "e"],
+ "unrelated": "a CI change", "risk": "high", "findings": [
   {"same_as": "R2", "tier": "must_fix", "category": "correctness", "title": "Rounds down",
    "file": "./src/refund.ts", "line": 41, "quote": "Math.floor(x)", "requirement": "REQ-2",
    "fix_prompt": "Round half up."},
@@ -309,6 +341,9 @@ mod tests {
 ```"#;
         let said = parse_review(answer, Some("api")).unwrap();
         assert_eq!((said.summary.as_str(), said.risk), ("Adds refunds.", Risk::High));
+        assert_eq!(said.points, ["A refund endpoint", "Tests", "c", "d"], "four at most, none empty");
+        let part = said.part(None).unwrap();
+        assert_eq!((part.repo, part.unrelated.as_deref()), (None, Some("a CI change")));
         assert_eq!(said.found.len(), 2, "one with no title is dropped");
         let first = &said.found[0];
         assert_eq!(first.same_as.as_deref(), Some("R2"));
@@ -324,6 +359,7 @@ mod tests {
             parse_review(r#"{"findings":[{"tier":"must_fix","title":"Old field","repo":"web"}]}"#, None).unwrap();
         assert_eq!(said.found[0].finding.repo.as_deref(), Some("web"));
         assert_eq!(said.risk, Risk::Unknown);
+        assert_eq!((said.part(Some("web")), said.unrelated), (None, None), "no sentence, no part");
         assert!(parse_review("I could not decide.", None).is_none());
     }
 

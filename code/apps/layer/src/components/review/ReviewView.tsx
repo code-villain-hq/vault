@@ -16,6 +16,7 @@ import { PickHead, picksOf, usePicks } from "./picks";
 import { ReviewFinding } from "./ReviewFinding";
 import { ReviewSteps } from "./ReviewSteps";
 import { follow, useSentFixes, type Following } from "./sentFixes";
+import { ReviewSummary } from "./Summary";
 import "./review.css";
 
 const RISK_CLS: Record<string, string> = {
@@ -444,7 +445,7 @@ export function ReviewView({ task }: { task: TaskView }) {
           </div>
         )}
 
-      {record?.summary && <p className="rv-summary rv-read">{record.summary}</p>}
+      <ReviewSummary record={record} />
 
       {showPicks && (
         <PickHead picked={picks.picked} main={picks.main} onPick={setPicks} actions={pickActions} />
