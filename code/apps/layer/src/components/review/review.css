@@ -168,12 +168,71 @@
 .rv-why {
   margin-left: 104px;
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
-.rv-fix {
+.rv-why p {
+  margin: 0;
+}
+/* What the agent will be asked (REVW-21): the reviewer's words, to change
+   before they are sent. Read like the rest, so the reading face and size. */
+.rv-ask {
+  display: block;
+  width: 100%;
+  max-width: 72ch;
+  min-height: 0;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--fg) var(--chip-tint), transparent);
+  font-family: var(--font-reading);
+  font-size: var(--read);
+  line-height: 1.6;
+  resize: none;
+  overflow: hidden;
+  /* A field on the card's own tone vanished into it: the code's panel tone. */
+  background: var(--panel);
+}
+/* Its actions: where it goes on the left, the buttons together on the right
+   under the box's edge, the one that sends last. */
+.rv-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 72ch;
+  margin-top: 6px;
+}
+.rv-hint {
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: var(--read-small);
+}
+.rv-changed {
+  color: var(--status-warn-ink);
+}
+.rv-changed .ui-link {
+  font-size: var(--read-small);
+}
+/* Kept by the verifier, folded to a line under what's wrong (REVW-19). */
+.rv-kept {
+  color: var(--muted);
+  font-size: var(--read-small);
+}
+.rv-kept-mark {
+  color: var(--status-ok-ink);
+}
+.rv-kept-why {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rv-note {
+  display: grid;
+  gap: 4px;
 }
 .rv-lbl {
   color: var(--muted);

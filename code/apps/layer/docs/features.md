@@ -4854,6 +4854,7 @@ code only inside a finding.
   the same hand-off as PR feedback (PR-6). With no agent running, it
   starts the agent the user picks with the fixes as its first prompt, and
   the button says so. A finished review never types anything by itself.
+  What it sends is what the findings' boxes say (REVW-21).
 - **REVW-10** A review MUST say when it is out of date: when a
   repository's HEAD is no longer the commit it reviewed, the verdict is
   "Out of date: N commits since <sha>", and Review runs it again.
@@ -4898,10 +4899,13 @@ code only inside a finding.
   what Fix sends are in full ink at Settings → Reading text, at most 72
   characters wide. The whole tab follows Reading text in the three sizes
   of SET-18: its heading, the risk line, sections, findings, places and
-  steps; only its buttons stay at the interface size. Labels ("Kept by
-  the verifier", "Fix sends") stand above their text rather than making
-  it bold. An opened finding shows its
-  whole title, with its place on the line under it.
+  steps; only its buttons stay at the interface size. An opened finding
+  shows its whole title, with its place on the line under it, then reads
+  in one order: the lines it quotes, "What's wrong", and "What the agent
+  will be asked" (REVW-21). Those labels stand above their text rather
+  than making it bold. The verifier's note folds into one line under
+  what's wrong ("Kept by the verifier · Why"), which opens it; a disputed
+  or unverified finding shows its note open.
 - **REVW-20** A running review MUST say what it is doing. The Review tab
   lists its steps (Copying the branch, Reading the ticket when there is
   one, Reviewing each repository, Across repositories when there is more
@@ -4914,6 +4918,17 @@ code only inside a finding.
   verifier answers; the verifiers' own reads are not shown. Nothing of
   this is kept after the review. The Pull requests tab and the PR status
   (REVW-16) say only the step.
+- **REVW-21** The user MUST be able to change what Fix sends before an
+  agent works on it. An opened finding's fix is a box to edit, and Send
+  fix, and Send the fixes, send what the boxes say. An edited box says
+  "Changed", and Reset puts the reviewer's words back; edits last until
+  the review runs again. Under the box are where Send goes, Dismiss, Edit
+  in chat and Send fix (Start with fix when no agent runs). Edit in chat
+  opens the agent with the message in its box, not sent, to finish there: a conversation's message box
+  (ACP-21), or a terminal agent's prompt, typed without Enter (a message
+  too long to type is left in a file, as PR-6 does, and the prompt names
+  it). With no agent running it is not offered. A closed finding keeps
+  Fix and Dismiss on its row.
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
 (stages, verifiers), `commands/review_progress.rs` (what a running review

@@ -292,10 +292,13 @@ export function reviewAnswers(tasks: TaskView[]) {
     task_review_fix: (a: Record<string, unknown>) => {
       const s = states[a.taskId as string];
       const ids = a.findingIds as string[];
+      const edits = (a.edits ?? {}) as Record<string, string>;
       const picked = (s?.record?.findings ?? []).filter((f) => ids.includes(f.id));
       return [
         "Layer's review found these. Fix each, commit, then call request_review.",
-        ...picked.map((f) => `- ${f.id} ${f.title}: ${f.fix_prompt || f.detail}`),
+        ...picked.map(
+          (f) => `- ${f.id} ${f.title}: ${edits[f.id]?.trim() || f.fix_prompt || f.detail}`,
+        ),
       ].join("\n");
     },
   };

@@ -1,13 +1,16 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { offerDraft } from "../../lib/acpPool";
 import { api } from "../../lib/api";
+import { paneName } from "../../lib/derive";
 import { useReviews } from "../../lib/reviews";
-import type { TaskView } from "../../lib/types";
+import type { PaneInfo, TaskView } from "../../lib/types";
 import type { ReviewFinding as Finding, ReviewState } from "../../lib/types-review";
 import { useStore } from "../../store";
 import { AgentTargetFields, useAgentTarget } from "../AgentTarget";
 import { Ago } from "../Ago";
 import { ChevronIcon } from "../icons";
 import { BusyLabel, ErrorMessage, useFailure } from "../ui";
+import { useFixEdits } from "./fixEdits";
 import { ReviewFinding } from "./ReviewFinding";
 import { ReviewSteps } from "./ReviewSteps";
 import "./review.css";
@@ -95,6 +98,9 @@ export function ReviewView({ task }: { task: TaskView }) {
   const failure = useFailure();
   const { fail, clear } = failure;
   const [busy, setBusy] = useState(false);
+  const showPane = useStore((s) => s.showPane);
+  const setTab = useStore((s) => s.setTab);
+  const [edits, edited] = useFixEdits(task.id, state?.record?.started_ms);
 
   useEffect(() => {
     load(task.id).catch(fail);
@@ -122,8 +128,24 @@ export function ReviewView({ task }: { task: TaskView }) {
     clear();
     setBusy(true);
     try {
-      const who = await at.send((paneId) => api.taskReviewFix(task.id, ids, paneId));
+      const who = await at.send((paneId) => api.taskReviewFix(task.id, ids, edits, paneId));
       toast("success", `${ids.length === 1 ? "The fix" : `${ids.length} fixes`} sent to ${who}`);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Into the agent's box, unsent, and over to it, to finish there. */
+  async function draft(f: Finding, pane: PaneInfo) {
+    clear();
+    setBusy(true);
+    try {
+      const text = await api.taskReviewFix(task.id, [f.id], edits, pane.id, true);
+      if (pane.acp) offerDraft(pane.id, text);
+      setTab("terminals");
+      showPane(pane.id);
     } catch (e) {
       fail(e);
     } finally {
@@ -144,13 +166,24 @@ export function ReviewView({ task }: { task: TaskView }) {
   const noAgent = at.running.length === 0;
   const fixLabel = (n: number) =>
     `${noAgent ? "Start an agent with" : "Send"} ${n === 1 ? "the fix" : `the ${n} fixes`}`;
+  const sendsTo = at.pane
+    ? `Goes to ${paneName(at.pane)}`
+    : noAgent && !at.stuck
+      ? "Starts an agent with it"
+      : "";
+  const target = at.pane;
   const item = (f: Finding, open = false, canFix = true) => (
     <ReviewFinding
       key={f.id}
       f={f}
       open={open}
       busy={busy}
+      edit={edits[f.id]}
+      onEdit={(t) => edited(f.id, t)}
       onFix={canFix && !at.stuck ? () => void fix([f.id]) : null}
+      onDraft={canFix && target ? () => void draft(f, target) : null}
+      sendLabel={noAgent ? "Start with fix" : "Send fix"}
+      sendsTo={sendsTo}
       onDismiss={() => void dismiss(f)}
     />
   );

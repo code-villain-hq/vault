@@ -3,6 +3,7 @@
 //! that start one, dismiss a finding and send the fixes to an agent. The run
 //! itself is `review_run.rs`; the pull request's side is `review_pr.rs`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Emitter};
@@ -335,14 +336,18 @@ pub async fn task_review_dismiss(app: AppHandle, task_id: String, finding_id: St
     Ok(())
 }
 
-/// The fixes for `finding_ids` as one prompt, typed into `pane_id` when
-/// given (REVW-9), and returned either way, for the clipboard.
+/// The fixes for `finding_ids` as one prompt, with the user's words for any
+/// finding in `edits` (REVW-21), typed into `pane_id` when given (REVW-9),
+/// and returned either way, for the clipboard or to start an agent with.
+/// With `draft`, it is only put in the agent's box, not sent.
 #[tauri::command]
 pub async fn task_review_fix(
     app: AppHandle,
     task_id: String,
     finding_ids: Vec<String>,
+    edits: HashMap<String, String>,
     pane_id: Option<String>,
+    draft: bool,
 ) -> Result<String> {
     super::blocking(app, move |state| {
         let task = state.config.task(&task_id)?;
@@ -352,9 +357,11 @@ pub async fn task_review_fix(
         if chosen.is_empty() {
             return Err(Error::Other("nothing chosen to fix".into()));
         }
-        let prompt = fix_prompt(&task.branch, &chosen);
-        if let Some(pane) = &pane_id {
-            super::hand_over(state, &task, pane, FIXES_FILE, &prompt)?;
+        let prompt = fix_prompt(&task.branch, &chosen, &edits);
+        match &pane_id {
+            Some(pane) if draft => super::put_in_box(state, &task, pane, FIXES_FILE, &prompt)?,
+            Some(pane) => super::hand_over(state, &task, pane, FIXES_FILE, &prompt)?,
+            None => {}
         }
         Ok(prompt)
     })
@@ -363,7 +370,7 @@ pub async fn task_review_fix(
 
 /// What an agent is told to fix: each finding's place and instruction, and
 /// to say what it did.
-pub(crate) fn fix_prompt(branch: &str, findings: &[&ReviewFinding]) -> String {
+pub(crate) fn fix_prompt(branch: &str, findings: &[&ReviewFinding], edits: &HashMap<String, String>) -> String {
     let mut out = format!(
         "Layer's review of `{branch}` found {} to fix before this is pushed:\n",
         if findings.len() == 1 { "one thing".to_string() } else { format!("{} things", findings.len()) }
@@ -372,7 +379,9 @@ pub(crate) fn fix_prompt(branch: &str, findings: &[&ReviewFinding]) -> String {
         let repo = f.repo.as_deref().map(|r| format!("[{r}] ")).unwrap_or_default();
         let place = if f.place().is_empty() { String::new() } else { format!(" ({})", f.place()) };
         out.push_str(&format!("\n{}. {repo}{}{place}\n", i + 1, f.title));
-        let todo = if f.fix_prompt.is_empty() { &f.detail } else { &f.fix_prompt };
+        // The user's words over the reviewer's; an emptied box means theirs.
+        let edited = edits.get(&f.id).map(|e| e.trim()).filter(|e| !e.is_empty());
+        let todo = edited.unwrap_or(if f.fix_prompt.is_empty() { &f.detail } else { &f.fix_prompt });
         out.push_str(&format!("   {todo}\n"));
     }
     out.push_str(
@@ -494,10 +503,26 @@ mod tests {
             detail: "The two sides disagree.".into(),
             ..finding("R2", Tier::MustFix, Check::Confirmed)
         };
-        let text = fix_prompt("dt-482", &[&a, &b]);
+        let text = fix_prompt("dt-482", &[&a, &b], &HashMap::new());
         assert!(text.contains("found 2 things"));
         assert!(text.contains("1. [api] R1 title (src/a.ts:3)\n   Round half up in partialRefund."));
         assert!(text.contains("2. R2 title\n   The two sides disagree."));
+    }
+
+    #[test]
+    fn the_fix_prompt_sends_the_users_words_over_the_reviewers() {
+        let mut a = finding("R1", Tier::MustFix, Check::Confirmed);
+        a.fix_prompt = "Round half up in partialRefund.".into();
+        let mut b = finding("R2", Tier::MustFix, Check::Confirmed);
+        b.fix_prompt = "Keep the reviewer's words.".into();
+        let edits = HashMap::from([
+            ("R1".to_string(), "  Round half to even, as finance asked.\n".to_string()),
+            ("R2".to_string(), "   ".to_string()),
+        ]);
+        let text = fix_prompt("dt-482", &[&a, &b], &edits);
+        assert!(text.contains("(src/a.ts:3)\n   Round half to even, as finance asked.\n"));
+        assert!(!text.contains("Round half up"));
+        assert!(text.contains("Keep the reviewer's words."), "an emptied box falls back to the reviewer's");
     }
 
     #[test]

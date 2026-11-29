@@ -12,6 +12,13 @@ export const reviewApi = {
   taskReviewDismiss: (taskId: string, findingId: string, dismissed: boolean) =>
     invoke<void>("task_review_dismiss", { taskId, findingId, dismissed }),
   /** Typed into `paneId` when given; returned either way, to start an agent with (REVW-9). */
-  taskReviewFix: (taskId: string, findingIds: string[], paneId: string | null) =>
-    invoke<string>("task_review_fix", { taskId, findingIds, paneId }),
+  /** `edits`: the user's words for a finding's fix, by its id (REVW-21). With
+   * `draft`, put in the agent's box rather than sent. */
+  taskReviewFix: (
+    taskId: string,
+    findingIds: string[],
+    edits: Record<string, string>,
+    paneId: string | null,
+    draft = false,
+  ) => invoke<string>("task_review_fix", { taskId, findingIds, edits, paneId, draft }),
 };

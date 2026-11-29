@@ -520,6 +520,23 @@ pub(crate) fn hand_over(state: &AppState, task: &Task, pane_id: &str, file: &str
     state.ptys.submit(pane_id, &typed)
 }
 
+/// Put `text` in a running agent's box without sending it, for the user to
+/// finish there (REVW-21). A conversation's box is the window's (ACP-21), so
+/// there is nothing to do here; a terminal gets it typed at its prompt, on one
+/// line, since a newline would be Enter.
+pub(crate) fn put_in_box(state: &AppState, task: &Task, pane_id: &str, file: &str, text: &str) -> Result<()> {
+    if state.ptys.is_acp(pane_id) {
+        return Ok(());
+    }
+    let typed = typeable(agent_file_dir(state, task).as_deref(), file, text)?;
+    state.ptys.type_only(pane_id, &one_line(&typed))
+}
+
+/// `text` with its line breaks as spaces, so typing it presses no Enter.
+fn one_line(text: &str) -> String {
+    text.split(['\r', '\n']).map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 /// Left in a task folder by others, and going with it all the same: Claude
 /// Code's record of what was allowed there (left, it was the one file
 /// keeping a deleted task's folder on disk) and Finder's `.DS_Store`.
@@ -1037,5 +1054,12 @@ mod tests {
         assert!(format!("{}", henchman.unwrap_err()).contains("read-only file system"), "and says why");
         assert!(context_written(false, unwritable()).is_ok(), "a chat starts anyway");
         assert!(context_written(true, Ok(())).is_ok());
+    }
+
+    #[test]
+    fn a_message_put_in_a_terminal_box_presses_no_enter() {
+        let typed = one_line("Layer's review found one thing:\r\n\n1. Fix it  \n   Round half up.\n");
+        assert_eq!(typed, "Layer's review found one thing: 1. Fix it Round half up.");
+        assert!(!typed.contains(['\r', '\n']));
     }
 }

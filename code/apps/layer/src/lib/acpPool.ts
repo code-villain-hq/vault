@@ -79,3 +79,25 @@ export function holdDraft(paneId: string, draft: HeldDraft) {
   if (draft.text === "" && draft.images.length === 0) drafts.delete(paneId);
   else drafts.set(paneId, draft);
 }
+
+const offers = new Map<string, (text: string) => void>();
+
+/**
+ * Put `text` in `paneId`'s message box, unsent, after anything already typed
+ * there (REVW-21). A pane on screen shows it at once; one that isn't finds it
+ * when it mounts.
+ */
+export function offerDraft(paneId: string, text: string) {
+  const held = heldDraft(paneId);
+  const joined = held.text.trim() ? `${held.text.trimEnd()}\n\n${text}` : text;
+  holdDraft(paneId, { ...held, text: joined });
+  offers.get(paneId)?.(joined);
+}
+
+/** While mounted, a pane's box takes what `offerDraft` puts in it. */
+export function onDraftOffered(paneId: string, take: (text: string) => void): () => void {
+  offers.set(paneId, take);
+  return () => {
+    if (offers.get(paneId) === take) offers.delete(paneId);
+  };
+}

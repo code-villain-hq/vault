@@ -876,6 +876,13 @@ impl PtyManager {
         Ok(())
     }
 
+    /// Type `text` into a terminal and leave it there, unsent: the user
+    /// finishes it (REVW-21). At most `MAX_TYPED` bytes, as `submit`.
+    pub fn type_only(&self, id: &str, text: &str) -> Result<()> {
+        too_long_to_type(text)?;
+        self.write(id, text).map(|_| ())
+    }
+
     pub fn resize(&self, id: &str, rows: u16, cols: u16) -> Result<()> {
         let pane = self.get(id)?;
         let Io::Pty { master, .. } = &pane.io else {

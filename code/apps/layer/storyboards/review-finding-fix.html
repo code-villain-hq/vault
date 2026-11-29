@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Layer: a finding you can act on</title>
+    <link rel="stylesheet" href="../../../../studio/design/tokens/color.css" />
+    <link rel="stylesheet" href="../../../../studio/design/tokens/type.css" />
+    <link rel="stylesheet" href="../../../../studio/design/tokens/shape.css" />
+    <link rel="stylesheet" href="../../../../studio/design/components.css" />
+    <style>
+      @font-face {
+        font-family: "Atkinson Hyperlegible Next";
+        src: url("../src/design/fonts/atkinson-hyperlegible-next.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Atkinson Hyperlegible Mono";
+        src: url("../src/design/fonts/atkinson-hyperlegible-mono.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Grenze Gotisch";
+        src: url("../src/design/fonts/grenze-gotisch.ttf");
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font-reading);
+        font-size: var(--type-ui-size);
+        line-height: var(--type-ui-leading);
+        padding: 40px;
+        --read: 17px;
+        --read-small: calc(var(--read) * 0.85);
+        --read-title: calc(var(--read) * 1.25);
+      }
+      .page {
+        width: 1400px;
+        margin: 0 auto;
+        display: grid;
+        gap: 40px;
+      }
+      h1 {
+        font-family: var(--font-display);
+        font-size: 40px;
+      }
+      .lede,
+      .note {
+        color: var(--muted);
+        max-width: 90ch;
+        line-height: 1.6;
+        margin-top: 8px;
+      }
+      h2 {
+        font-size: var(--type-title-size);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin-top: 16px;
+      }
+      .cap {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        margin-bottom: 8px;
+      }
+      .cap b {
+        color: var(--fg);
+      }
+      .tab {
+        background: var(--panel);
+        color: var(--fg);
+        border-radius: var(--radius-lg);
+        padding: 16px;
+        font-size: var(--read);
+      }
+      .opened {
+        background: var(--surface);
+        border-radius: var(--radius-lg);
+        padding: 10px 14px 14px 10px;
+        display: grid;
+        gap: 12px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 92px 1fr auto;
+        gap: 12px;
+        align-items: start;
+      }
+      .pill {
+        font-size: var(--read-small);
+        padding: 3px 8px;
+        white-space: nowrap;
+        justify-self: start;
+      }
+      .what b {
+        display: block;
+        font-weight: 600;
+      }
+      .what span {
+        display: block;
+        color: var(--muted);
+        font-size: var(--read-small);
+      }
+      .acts {
+        display: flex;
+        gap: 6px;
+      }
+      .body {
+        margin-left: 104px;
+        display: grid;
+        gap: 12px;
+      }
+      .code {
+        font-family: var(--font-mono);
+        font-size: var(--read-small);
+        line-height: 1.7;
+        border-left: 3px solid var(--danger);
+        background: var(--panel);
+        border-radius: var(--radius-sm);
+        padding: 6px 12px;
+        white-space: pre;
+        overflow: hidden;
+      }
+      .n {
+        color: var(--faint);
+        display: inline-block;
+        width: 32px;
+      }
+      .read {
+        line-height: 1.6;
+        max-width: 72ch;
+      }
+      .lbl {
+        color: var(--muted);
+        font-size: var(--read-small);
+        font-weight: 600;
+      }
+      .fixbox {
+        padding: 10px 12px;
+        border-radius: var(--radius-md);
+        background: color-mix(in srgb, var(--fg) var(--chip-tint), transparent);
+        display: grid;
+        gap: 6px;
+      }
+      /* Proposed */
+      .step {
+        display: grid;
+        gap: 4px;
+      }
+      .step h4 {
+        font-size: var(--read-small);
+        font-weight: 700;
+        color: var(--muted);
+      }
+      .kept {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        color: var(--muted);
+        font-size: var(--read-small);
+      }
+      .kept .ok {
+        color: var(--status-ok-ink);
+      }
+      .kept u {
+        text-decoration: none;
+        color: var(--fg);
+        cursor: pointer;
+      }
+      .ask {
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        background: var(--panel);
+        display: grid;
+      }
+      .ask textarea {
+        all: unset;
+        font-family: var(--font-reading);
+        font-size: var(--read);
+        line-height: 1.6;
+        padding: 10px 12px;
+        min-height: 120px;
+        color: var(--fg);
+        white-space: pre-wrap;
+      }
+      .ask .bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-top: 1px solid var(--line);
+      }
+      .ask .bar .hint {
+        color: var(--faint);
+        font-size: var(--read-small);
+        margin-right: auto;
+        white-space: nowrap;
+      }
+      .ask .bar .edited {
+        color: var(--status-warn-ink);
+      }
+      .ask.focus {
+        border-color: var(--accent);
+      }
+      ul.why {
+        margin: 8px 0 0 20px;
+        color: var(--muted);
+        line-height: 1.6;
+        max-width: 90ch;
+      }
+      ul.why b {
+        color: var(--fg);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header>
+        <h1>A finding you can act on</h1>
+        <p class="lede">
+          Opened, a finding shows three blocks of the same size, and Fix sits far away at the top
+          right, sending text you can't change. The proposal reads top to bottom as one decision:
+          what's wrong, then the message the agent will get, in a box you can edit, with the actions
+          under it.
+        </p>
+      </header>
+
+      <section>
+        <h2>Today and proposed, night</h2>
+        <div class="pair">
+          <div>
+            <p class="cap">
+              <b>Today</b>: what is wrong, why it was kept, what Fix sends. Same weight, no order;
+              Fix is up in the row.
+            </p>
+            <div class="tab">
+              <div class="opened">
+                <div class="row">
+                  <span class="ui-status ui-status-warn pill">Worth a look</span>
+                  <div class="what">
+                    <b
+                      >A failed details request after a pick leaves the old place selected while the
+                      field shows the new one</b
+                    >
+                    <span>customer-portal/…/place-search.ts:81 · requirement REQ-40</span>
+                  </div>
+                  <span class="acts"
+                    ><button class="ui-button">Fix</button
+                    ><button class="ui-button">Dismiss</button></span
+                  >
+                </div>
+                <div class="body">
+                  <div class="code">
+                    <span class="n">81</span>return this.places.getDetails(placeId,
+                    sessionToken).pipe( <span class="n">82</span> catchError((error: unknown) =&gt;
+                    { <span class="n">83</span> this.failed(true); <span class="n">84</span> return
+                    EMPTY;
+                  </div>
+                  <p class="read">
+                    When a suggestion is picked, mat-autocomplete puts it into the input. If the
+                    details request then fails, PlaceSearch.details swallows the error and returns
+                    EMPTY, so select never runs. The parent keeps the old place: the user sees
+                    "Bergen" while the form saves "Oslo".
+                  </p>
+                  <div class="step">
+                    <span class="lbl">Kept by the verifier</span>
+                    <p class="read">
+                      PlaceSearch.details catches the error and returns EMPTY, so
+                      LocationSearchComponent.select never runs after a failed pick. The
+                      hotel-preferences template doesn't bind searchFailed, so nothing tells the
+                      user the pick failed.
+                    </p>
+                  </div>
+                  <div class="fixbox">
+                    <span class="lbl">Fix sends</span>
+                    <p class="read">
+                      In LocationSearchComponent, when the details request for a picked suggestion
+                      fails, put the input back to the last shown place's text (or clear it) and
+                      emit locationChanged(undefined); add a spec for a pick whose details request
+                      fails.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <p class="cap">
+              <b>Proposed</b>: one order, and the actions under the message they send.
+            </p>
+            <div class="tab">
+              <div class="opened">
+                <div class="row">
+                  <span class="ui-status ui-status-warn pill">Worth a look</span>
+                  <div class="what">
+                    <b
+                      >A failed details request after a pick leaves the old place selected while the
+                      field shows the new one</b
+                    >
+                    <span>customer-portal/…/place-search.ts:81 · requirement REQ-40</span>
+                  </div>
+                  <span></span>
+                </div>
+                <div class="body">
+                  <div class="code">
+                    <span class="n">81</span>return this.places.getDetails(placeId,
+                    sessionToken).pipe( <span class="n">82</span> catchError((error: unknown) =&gt;
+                    { <span class="n">83</span> this.failed(true); <span class="n">84</span> return
+                    EMPTY;
+                  </div>
+                  <div class="step">
+                    <h4>What's wrong</h4>
+                    <p class="read">
+                      When a suggestion is picked, mat-autocomplete puts it into the input. If the
+                      details request then fails, PlaceSearch.details swallows the error and returns
+                      EMPTY, so select never runs. The parent keeps the old place: the user sees
+                      "Bergen" while the form saves "Oslo".
+                    </p>
+                    <p class="kept">
+                      <span class="ok">✓</span> Kept by the verifier · <u>Why ›</u>
+                    </p>
+                  </div>
+                  <div class="step">
+                    <h4>What the agent will be asked</h4>
+                    <div class="ask">
+                      <textarea>
+In LocationSearchComponent, when the details request for a picked suggestion fails, put the input back to the last shown place's text (or clear it) and emit locationChanged(undefined); add a spec for a pick whose details request fails.</textarea>
+                      <div class="bar">
+                        <span class="hint">Edit it before you send.</span>
+                        <button class="ui-button">Dismiss</button>
+                        <button class="ui-button">Put in the chat box</button>
+                        <button class="ui-button ui-button-primary">
+                          Send to Fix login redirect loop
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Edited, and closed, day</h2>
+        <p class="note">
+          Once you change the text it says so, and Reset puts the reviewer's back. "Send the 2
+          fixes" at the top sends what the boxes say now. Closed rows don't change: Fix sends the
+          reviewer's text, as today.
+        </p>
+        <div
+          class="pair"
+          data-theme="day"
+          style="background: var(--bg); padding: 16px; border-radius: var(--radius-lg)"
+        >
+          <div>
+            <p class="cap"><b>Edited</b></p>
+            <div class="tab">
+              <div class="opened">
+                <div class="body" style="margin-left: 0">
+                  <div class="step">
+                    <h4>What the agent will be asked</h4>
+                    <div class="ask focus">
+                      <textarea>
+In LocationSearchComponent, when the details request for a picked suggestion fails, clear the input and emit locationChanged(undefined). Show the existing "couldn't load that place" error under the field. Add a spec for it.</textarea>
+                      <div class="bar">
+                        <span class="hint edited"
+                          >Changed ·
+                          <u style="text-decoration: none; color: var(--fg); cursor: pointer"
+                            >Reset</u
+                          ></span
+                        >
+                        <button class="ui-button">Dismiss</button>
+                        <button class="ui-button">Put in the chat box</button>
+                        <button class="ui-button ui-button-primary">
+                          Send to Fix login redirect loop
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap"><b>Closed rows</b>, unchanged</p>
+            <div class="tab" style="display: grid; gap: 6px">
+              <div class="row" style="align-items: center">
+                <span class="ui-status ui-status-warn pill">Worth a look</span>
+                <div class="what">
+                  <b>distinctUntilChanged blocks searching again for the same text after a pick</b
+                  ><span>…/place-search.ts:42 · requirement REQ-34</span>
+                </div>
+                <span class="acts"
+                  ><button class="ui-button">Fix</button
+                  ><button class="ui-button">Dismiss</button></span
+                >
+              </div>
+              <div class="row" style="align-items: center">
+                <span class="ui-status ui-status-warn pill">Worth a look</span>
+                <div class="what">
+                  <b>The session token is never renewed after a pick</b
+                  ><span>…/place-search.ts:58 · requirement REQ-41</span>
+                </div>
+                <span class="acts"
+                  ><button class="ui-button">Fix</button
+                  ><button class="ui-button">Dismiss</button></span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>What changes</h2>
+        <ul class="why">
+          <li>
+            <b>One order.</b> Code, what's wrong, what the agent will be asked. Small headings name
+            each step; the text stays at Reading text.
+          </li>
+          <li>
+            <b>The verifier's note folds</b> into one line under what's wrong. It mostly says the
+            same thing again; "Why ›" opens it. A disputed finding keeps its note open, because
+            there it matters.
+          </li>
+          <li>
+            <b>The message is a box you can edit.</b> What it says is what Send sends, alone or with
+            "Send the N fixes". An edit lasts until the review runs again.
+          </li>
+          <li>
+            <b>Put in the chat box</b> opens the agent with the message in its box, not sent, for
+            when you'd rather finish it there.
+          </li>
+          <li>
+            <b>Opened, the actions move under the message</b>; closed, Fix and Dismiss stay in the
+            row.
+          </li>
+        </ul>
+      </section>
+    </div>
+  </body>
+</html>

@@ -13,6 +13,7 @@ import { layerSaid } from "../lib/acpEntries";
 import {
   heldConversation,
   heldDraft,
+  onDraftOffered,
   holdConversation,
   holdDraft,
   pruneConversations,
@@ -140,6 +141,8 @@ function AcpPane({
   const [draft, setDraft] = useState(() => heldDraft(pane.id).text);
   const [images, setImages] = useState<PastedImage[]>(() => heldDraft(pane.id).images);
   useEffect(() => holdDraft(pane.id, { text: draft, images }), [pane.id, draft, images]);
+  // Put here unsent by the Review tab, to finish before sending (REVW-21).
+  useEffect(() => onDraftOffered(pane.id, setDraft), [pane.id]);
   const over = !pane.running || (view?.exited ?? false);
   const { dragging, setDragging, saving, savingRef, drop } = useChatDrop(
     pane.id,
