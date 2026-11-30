@@ -11,6 +11,7 @@ use crate::error::{Error, Result};
 mod landed;
 mod only;
 mod outgoing;
+mod pushes;
 mod remote;
 mod review;
 mod snapshot;
@@ -20,6 +21,7 @@ mod upkeep;
 pub use landed::{all_landed, have_commit, landed_through};
 pub use only::{commit_only, committed_texts, head_commit};
 pub use outgoing::{outgoing_commits, outgoing_from, outgoing_patch};
+pub use pushes::last_push;
 pub(crate) use remote::effective_origin_url;
 pub use remote::{
     clone_at, clone_by_key, forget_origins, github_origin, github_origin_cached, verify_github_push_origin,

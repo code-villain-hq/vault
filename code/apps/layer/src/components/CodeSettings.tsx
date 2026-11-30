@@ -65,7 +65,7 @@ function ReviewSettings() {
       <div className="switch-list">
         <Switch
           label="Review again after each push"
-          detail="When Layer pushes to a branch whose pull request is open, its review starts by itself, and the pull request's status follows it. After five in a row it waits for you to click Review."
+          detail="When a branch whose pull request is open is pushed, by Layer or by an agent, its review starts by itself, and the pull request's status follows it. After five in a row it waits for you to click Review."
           checked={ui.review_after_push}
           onChange={(v) => void saveUi({ review_after_push: v }, "review")}
         />

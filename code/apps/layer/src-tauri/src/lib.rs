@@ -264,6 +264,8 @@ pub fn run() {
             // Pull requests still saying the step of a review the app quit in
             // the middle of get the tab's status again (REVW-16).
             commands::review_after_restart(handle);
+            // A review after a push an agent made in its terminal (REVW-12).
+            commands::spawn_push_watch(handle.clone());
             // Phones, if a way in was left on (PHONE-1). Nothing when not.
             tauri::async_runtime::spawn(phone::apply(handle.clone()));
 

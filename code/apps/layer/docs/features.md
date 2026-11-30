@@ -1738,7 +1738,7 @@ Known gaps:
 | Keep awake (the cup in the top bar) | off | STATE-7, PHONE-8 |
 | Code: Always write a spec first | off | every agent is told to write the spec before any code, then wait for your go (SPEC-38), and Start work's "Write a spec first" is on and locked; `set_spec_first` |
 | Code: Default toolset | Kiro | the spec toolset a new task gets unless Start work's pick, or a sub-task's epic, says otherwise (SPEC-28, SPEC-29); `set_default_toolset`, which refuses an id no toolset has |
-| Code: Review again after each push | on | a push Layer makes to a repository with an open PR starts a review (REVW-12) |
+| Code: Review again after each push | on | a push to a repository with an open PR, Layer's or an agent's, starts a review (REVW-12) |
 | Code: Custom toolsets | none | the user's own toolsets as the JSON of their manifests, on this Mac only, never shared; one whose `run` steps execute as written (SPEC-27; `set_custom_toolsets`, refused whole when one is not a manifest) |
 | Repos: a repository's spec toolset, Commit spec mode and spec folder | no toolset (the app's), `whole`, `specs` | which toolset Start work starts from for it; what Commit spec puts in it (`whole`, `own`, `none`); and, for Kiro, the folder (SPEC-28, SPEC-35); `set_project_specs`, shared with the team |
 | Browser: sites agents may use | none: this machine's pages only | BRW-3, BRW-11 |
@@ -4879,11 +4879,14 @@ code only inside a finding.
   the earlier findings with their ids and keeps an id for the same
   problem, so a dismissal holds and the tab can say what is new, fixed or
   still open.
-- **REVW-12** After a push Layer makes (Push, Open PRs) to a repository
-  whose pull request is open, a review MUST start by itself, unless
-  Settings → Code says not to. After five automatic reviews in a row, the
-  next waits for Review, and the tab says why: a builder and a reviewer
-  that disagree must not loop for ever.
+- **REVW-12** After a push to a repository whose pull request is open, a
+  review MUST start by itself: Layer's own (Push, Open PRs) and any `git
+  push` from the task's folder, an agent's in its terminal included. Layer
+  sees those in the reflog of the app's copy of the repository, which logs
+  a push as "update by push" and a fetch of someone else's as a fetch,
+  which starts nothing. Settings → Code can turn this off. After five
+  automatic reviews in a row, the next waits for Review, and the tab says
+  why: a builder and a reviewer that disagree must not loop for ever.
 - **REVW-13** An agent MUST be able to ask for a review with
   `request_review`. It starts one, or says one is already running, and
   returns at once; the result is the user's, on the Review tab.
