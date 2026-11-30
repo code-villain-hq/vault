@@ -261,6 +261,9 @@ pub fn run() {
             commands::spawn_henchman_watch(handle.clone());
             // The Slack bot's connection, when it is set up and on (BOT-1).
             handle.state::<AppState>().slack_bot.spawn(handle.clone());
+            // Pull requests still saying the step of a review the app quit in
+            // the middle of get the tab's status again (REVW-16).
+            commands::review_after_restart(handle);
             // Phones, if a way in was left on (PHONE-1). Nothing when not.
             tauri::async_runtime::spawn(phone::apply(handle.clone()));
 

@@ -38,6 +38,26 @@ pub(crate) fn reviews_dir(state: &AppState, task: &Task) -> PathBuf {
     }
 }
 
+/// Left in `.reviews/` while a review runs. A review the app quit in the
+/// middle of (a release installed over it, a crash) left its pull requests
+/// pending on the step it was on, "Checking findings…", for good (REVW-16).
+const RUNNING_MARK: &str = "running";
+
+pub(crate) fn mark_running(dir: &Path) {
+    if let Err(e) = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(dir.join(RUNNING_MARK), "")) {
+        eprintln!("villain-layer: could not mark a review running in {}: {e}", dir.display());
+    }
+}
+
+pub(crate) fn unmark_running(dir: &Path) {
+    let _ = std::fs::remove_file(dir.join(RUNNING_MARK));
+}
+
+/// Whether a review was running here when the app last quit; the mark goes.
+pub(crate) fn take_interrupted(dir: &Path) -> bool {
+    std::fs::remove_file(dir.join(RUNNING_MARK)).is_ok()
+}
+
 pub(crate) fn load(dir: &Path) -> Option<ReviewRecord> {
     serde_json::from_str(&std::fs::read_to_string(dir.join("latest.json")).ok()?).ok()
 }
@@ -548,5 +568,19 @@ mod tests {
         let report = std::fs::read_to_string(dir.join("report.md")).unwrap();
         assert!(report.starts_with("# Layer review: Partial refunds"));
         assert!(report.contains("## Must fix") && report.contains("2 more were checked and disproved"));
+    }
+
+    #[test]
+    fn a_review_the_app_quit_in_the_middle_of_is_found_once_at_the_next_start() {
+        let dir = std::env::temp_dir().join(format!("vl-review-mark-{}", uuid::Uuid::new_v4()));
+
+        mark_running(&dir);
+        assert!(take_interrupted(&dir));
+        assert!(!take_interrupted(&dir), "the mark goes once it is found");
+
+        mark_running(&dir);
+        unmark_running(&dir);
+        assert!(!take_interrupted(&dir), "a review that finished leaves nothing");
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

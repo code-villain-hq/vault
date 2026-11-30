@@ -543,6 +543,7 @@ pub(crate) fn start(app: &AppHandle, task_id: &str, trigger: Trigger) -> Result<
             return Err(e);
         }
     };
+    review::mark_running(&dir);
     review::changed(app, task_id);
     super::review_pr::publish_later(app, task_id);
     let (app, id) = (app.clone(), task_id.to_string());
@@ -555,6 +556,7 @@ pub(crate) fn start(app: &AppHandle, task_id: &str, trigger: Trigger) -> Result<
         if let Err(e) = review::save(&dir, &task, &record) {
             eprintln!("villain-layer: review of {id} could not be saved: {e}");
         }
+        review::unmark_running(&dir);
         review::end(&id);
         review::changed(&app, &id);
         super::review_pr::publish_later(&app, &id);

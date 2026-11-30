@@ -20,9 +20,36 @@ use super::AppState;
 /// carry the review into the task's open pull requests, off to the side.
 /// A failure is written to the log; the tab still has the review.
 pub(crate) fn publish_later(app: &AppHandle, task_id: &str) {
+    spawn_publish(app, task_id, false);
+}
+
+/// At start: the pull requests of each review the app quit in the middle of
+/// get what the tab says again, not the step it stopped on (REVW-16). Off
+/// the startup path, as it reads every task's folder.
+pub fn after_restart(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let tasks = state.config.with(|c| c.tasks.clone());
+        for task in tasks {
+            if review::progress_of(&task.id).is_none() && review::take_interrupted(&review::reviews_dir(&state, &task))
+            {
+                spawn_publish(&app, &task.id, true);
+            }
+        }
+    });
+}
+
+/// One update at a time, each reading the review when its turn comes. Two
+/// at once could land out of order: a step's "Checking findings…" after the
+/// finished review's status, left on the PR for good (REVW-16).
+static PUBLISHING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn spawn_publish(app: &AppHandle, task_id: &str, interrupted: bool) {
     let (app, id) = (app.clone(), task_id.to_string());
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = publish(&app, &id).await {
+        let _turn = PUBLISHING.lock().await;
+        if let Err(e) = publish(&app, &id, interrupted).await {
             eprintln!("villain-layer: the review of {id} could not reach its pull requests: {e}");
         }
     });
@@ -88,7 +115,9 @@ struct Part {
     reviewed: Option<String>,
 }
 
-async fn publish(app: &AppHandle, task_id: &str) -> Result<()> {
+/// `interrupted`: a review stopped with the app, so even a repository it
+/// never covered gets its status put right.
+async fn publish(app: &AppHandle, task_id: &str, interrupted: bool) -> Result<()> {
     let state = app.state::<AppState>();
     let task = state.config.task(task_id)?;
     let (record, running, parts) = {
@@ -115,7 +144,8 @@ async fn publish(app: &AppHandle, task_id: &str) -> Result<()> {
     for part in parts {
         // A repository the review never covered gets nothing; neither does
         // one whose origin is not on GitHub.
-        let Some(reviewed) = part.reviewed.clone().or_else(|| running.as_ref().map(|_| String::new())) else {
+        let Some(reviewed) = part.reviewed.clone().or_else(|| (running.is_some() || interrupted).then(String::new))
+        else {
             continue;
         };
         let Ok((origin, client)) = checkout_client(&state, &part.path.to_string_lossy()).await else { continue };
@@ -191,7 +221,10 @@ fn status(
     if let Some(step) = running {
         return (StatusState::Pending, format!("{step}…"));
     }
-    let Some(record) = record else { return (StatusState::Pending, "Not reviewed yet".into()) };
+    // No commit reviewed: a review that stopped before it covered this one.
+    let Some(record) = record.filter(|_| !reviewed.is_empty()) else {
+        return (StatusState::Pending, "Not reviewed yet".into());
+    };
     if head != reviewed {
         let commits = match since {
             0 => String::new(),
@@ -289,6 +322,17 @@ mod tests {
             status(Some(&r), "api", AT, "b7d22f81aa", 0, None),
             (StatusState::Pending, "Out of date: since 4a1c9e0".into())
         );
+    }
+
+    #[test]
+    fn a_repository_the_stopped_review_never_covered_is_not_reviewed_yet() {
+        let r = record(vec![]);
+
+        assert_eq!(
+            status(Some(&r), "api", "", "b7d22f81aa", 0, None),
+            (StatusState::Pending, "Not reviewed yet".into())
+        );
+        assert_eq!(status(None, "api", "", "b7d22f81aa", 0, None), (StatusState::Pending, "Not reviewed yet".into()));
     }
 
     #[test]

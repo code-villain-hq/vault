@@ -4903,6 +4903,11 @@ code only inside a finding.
   at <sha>", pending with the step it is on ("Reviewing api…") while one
   runs, and pending "Out of
   date: N commits since <sha>" when the head is not what was reviewed.
+  The status MUST end as what the tab says: a review the app quit in the
+  middle of is marked in `.reviews/` while it runs, and at the next start
+  its pull requests get the last finished review's status again (or "Not
+  reviewed yet"), never the step it stopped on. Two updates never land
+  out of order, so a step's status never comes after the finished one.
   Whether a team makes it required is its own branch protection.
 - **REVW-17** Ready for review on a draft (PR-15) MUST ask first while the
   review is not clean, saying what it says, and go ahead on the user's
