@@ -1169,7 +1169,9 @@ offers Start work.
   with nothing chosen goes as the switch in General that came before
   said, on or off. That switch was out of sight of the other stages, and
   a ticket moved to the first in-progress status of a workflow with
-  several could only be left or taken there.
+  several could only be left or taken there. A routine on a ticket
+  (ROUT-14) starts work the same way without the dialog, assigning the
+  ticket to the user first.
 - **TKT-2** Nothing MUST depend on a site's names. Epics are types at
   hierarchy level 1 or above. "In progress" and "done" are status
   categories. The Epic Link field is found by its schema. The default type
@@ -1646,9 +1648,9 @@ never hold credentials themselves.
 | `leave_alone` | the Henchman's: hear nothing of a task or chat until handed back (HEN-8) | |
 | `need_you` | the Henchman's: reach the user, a banner and a count on the dock, for what really needs them (HEN-13) | |
 | `list_routines` | a chat's: the routines on this Mac, when each runs next, and its newest runs (ROUT-11) | |
-| `create_routine` | a chat's: make a routine, its prompt, schedule and agent (ROUT-11) | |
-| `update_routine` | a chat's: change a routine; a field left out stays (ROUT-11) | |
-| `run_routine` | a chat's: run a routine now, as a new chat (ROUT-11) | |
+| `create_routine` | a chat's: make a routine, its prompt, what starts it, its agent and limits (ROUT-11, ROUT-12, ROUT-18); made off when it starts on a ticket or a signal | |
+| `update_routine` | a chat's: change a routine; a field left out stays (ROUT-11) | to turn on one that starts on a ticket or a signal, or raise a limit |
+| `run_routine` | a chat's: run a routine on a schedule now, or look now for one on a ticket or a signal (ROUT-5, ROUT-11) | |
 | `delete_routine` | a chat's: delete a routine and its runs (ROUT-11) | yes |
 | `browser_navigate` | open a page in the task's browser tab (BRW-3), and get its outline | |
 | `browser_back` | back one page | |
@@ -1688,7 +1690,9 @@ never hold credentials themselves.
   in a 0600 file, an environment variable, or an ACP agent's stdin (ACP-3). Status reports (`/hook`) use
   a separate token that can do nothing but set a pane's state.
 - **MCP-3** A tool that changes shared state irreversibly MUST need
-  `confirm: true`, and says so in its schema.
+  `confirm: true`, and says so in its schema. In a routine's run, a call
+  within one of the routine's limits is made without it, and one past
+  them is refused (ROUT-18).
 - **MCP-4** Reading other panes' output MUST be off by default.
 - **MCP-5** A new tool MUST be added to the table above (**guard**). If
   agents should reach for it without being told, it goes in the tool list
@@ -4579,9 +4583,11 @@ Slack come later.
   when it finishes) or asks the user, for a task left alone (HEN-8), and
   for a task with no agent and no open pull request unless the user
   asked the Henchman to start it (`asked: true`): starting a ticket is
-  the user's, and their word is enough. A ticket with no task gets one
-  from `start_work`. Past 8 agents started or picked up in an hour, it is
-  refused until the user says more. Two outward steps it may have a
+  the user's, and their word is enough, or a routine's the user set up
+  (ROUT-13). A ticket with no task gets one from `start_work`. Past 8
+  agents started or picked up in an hour, it is refused until the user
+  says more; agents a routine starts count against its own limits
+  (ROUT-18), not these 8. Two outward steps it may have a
   task's agent take without asking: mark the task's own pull request
   ready once the agent says its work is done and the only failing checks
   have a cause outside the task, and post the progress comment the agent
@@ -4620,6 +4626,10 @@ Slack come later.
   (finished or removed); at most 20 are kept, the oldest going first.
   The same words within 12 hours are refused, and so is a seventh in an
   hour. Stopped, it holds nothing on the dock: the agents ping again.
+  A routine's run whose plan is ready, or that asks past its limits,
+  reaches the user itself (ROUT-21), with or without the Henchman; the
+  Henchman never tells such a run to go on, whatever its standing
+  orders.
 - **HEN-14** The lair MUST list what the Henchman did for the user,
   under "Done for you": one line each, newest first, with the time, the
   task's key (which opens it) and what it did, in plain words ("told its
@@ -4629,8 +4639,10 @@ Slack come later.
   tools that changes something (`pane_tell`, `pane_restart`,
   `task_work`, `chat_start`, `order_add`, `order_remove`,
   `leave_alone`), for `start_work`, and for any tool it calls with
-  `confirm: true`; reading writes none. Five are shown and the rest
-  behind "N more"; 100 are kept. The needs (HEN-13) and these lines are
+  `confirm: true`; reading writes none. What a routine started or filed
+  is a line here too (ROUT-22), named by the routine, not the Henchman.
+  Five are shown and the rest behind "N more"; 100 are kept. The needs
+  (HEN-13) and these lines are
   kept in `henchman.json` beside the config, so Layer quit and opened
   again shows the same lair; a file that cannot be read is kept beside
   it as `henchman.json.unreadable`, and the lair starts empty.
@@ -4716,43 +4728,70 @@ as a new chat with an agent, and keeps what each run said. If Layer was
 closed (or the Mac asleep) when a routine was due, it runs once when
 Layer is back.
 
+A routine is also how work starts without a click. Inside a task that
+has started, the Henchman already acts alone (HEN-11): checks, review
+comments, conflicts. Starting the task was always the user's. A routine
+can start on a ticket (a label added in the tracker, from anywhere, the
+phone too) or on a signal (a new production error, §31) as well as on a
+clock, and it has limits on what it may do without asking, which Layer's
+tools count and enforce. A ticket's agent plans first and waits for the
+user's Go on, unless the routine says otherwise. The storyboard is
+`storyboards/automation.html`; the idea came from a self-hosted
+"software factory" where a label on an issue starts an agent and each
+scheduled job declares the outputs it may make.
+
+**Built so far:** routines on a schedule that run as a chat. ROUT-12 to
+ROUT-22, and what ROUT-1 to ROUT-11 say about them, are the plan, not
+the app yet.
+
 - **ROUT-1** Routines MUST be their own view, the tab after Chat in the
   top bar, named Routines. The list of routines is down the left, each
-  with when it runs next or how its last run went; the routine chosen
-  fills the rest. The tab's count is the runs that ask for permission,
-  with the live dot while any run works. With none, the view says what a
-  routine is and offers New routine.
-- **ROUT-2** A routine MUST have a name, what it asks (its prompt), when
-  it runs, the agent it runs with, and a switch that turns it on or off.
-  When is every hour at a minute, every day, every weekday (Monday to
-  Friday) or once a week on a day, at a time, on the Mac's own clock.
-  The agent is any that runs as a conversation (§20), on a model and
-  effort chosen as for the Henchman (HEN-15). Each field saves when it
-  changes or loses focus; there is no Save button. Deleting one asks
-  first, says its runs go with it, and stops a run still at work.
+  with when it runs next or how its last run went, grouped by what starts
+  it (ROUT-12): On a ticket, On a signal, On a schedule, a group shown
+  only when it has a routine; the routine chosen fills the rest. The
+  tab's count is the runs that ask for permission or wait for the user's
+  Go on (ROUT-21), with the live dot while any run works. With none, the
+  view says what a routine is and offers New routine.
+- **ROUT-2** A routine MUST have a name, what starts it (ROUT-12), what
+  it asks (its prompt), the agent it runs with, and a switch that turns
+  it on or off. One on a schedule runs every hour at a minute, every
+  day, every weekday (Monday to Friday) or once a week on a day, at a
+  time, on the Mac's own clock. The agent is any that runs as a
+  conversation (§20), on a model and effort chosen as for the Henchman
+  (HEN-15). Each field saves when it changes or loses focus; there is no
+  Save button. Deleting one asks first, says its runs go with it, and
+  stops a run still at work; a task a run started stays, as any task.
 - **ROUT-3** Routines and their runs MUST be kept on this Mac, in
   `routines.json` beside the config, one set per profile (§25). They are
   not shared with the workspace.
-- **ROUT-4** A run MUST be a new chat over ACP in a room of its own,
+- **ROUT-4** A run on a schedule MUST be, where the routine works in a
+  chat (ROUT-19), a new chat over ACP in a room of its own,
   `<worktree root>/_chat/routines/<routine>/<run>`, with the routine's
   prompt as its first message, in auto mode where its agent has one, on
   the routine's model and effort. It gets a chat's context and Layer's
   MCP tools, as any chat (§5), and its context also says it is this
-  routine's run: its name, id and schedule, and that doing something
-  automatically means changing this routine, not making another. It is
-  not listed in Chat, does not count as a chat at work, is not put back
-  at launch (PANE-7) and is not heard by the Henchman (HEN-9).
-- **ROUT-5** A routine that is on MUST run when its time comes while
-  Layer runs, with the window open or closed. A routine made, turned on,
-  or given another time waits for its next time; it does not run at
-  once for a time already past. Run now runs it whatever its schedule.
+  routine's run: its name, id and what starts it, the limits it works
+  within (ROUT-18), and that doing something automatically means
+  changing this routine, not making another. It is not listed in Chat,
+  does not count as a chat at work, is not put back at launch (PANE-7)
+  and is not heard by the Henchman (HEN-9). A run in a task (ROUT-14,
+  ROUT-17, ROUT-19) gets the same lines in its task's context, and is
+  heard by the Henchman as any task's agent.
+- **ROUT-5** A routine on a schedule that is on MUST run when its time
+  comes while Layer runs, with the window open or closed. A routine
+  made, turned on, or given another time waits for its next time; it
+  does not run at once for a time already past. Run now runs it whatever
+  its schedule. A routine on a ticket or a signal has **Look now**
+  instead, which reads its tracker or its signals at once (ROUT-13,
+  ROUT-17).
 - **ROUT-6** When a routine's time passed while Layer was closed or the
   Mac slept, it MUST run once when Layer is back, however many times it
   missed, and its run says it caught up. At launch it waits a minute
   first, so the agents Layer puts back start before it (LOOP-11).
-- **ROUT-7** A routine MUST run one at a time. When its time comes while
-  its previous run still works or asks, the time is skipped and listed
-  as skipped. A run that cannot start (its agent gone, the pane limit
+- **ROUT-7** A routine on a schedule MUST run one at a time. When its
+  time comes while its previous run still works or asks, the time is
+  skipped and listed as skipped. A routine on a ticket or a signal runs
+  as many at once as its limit allows (ROUT-18). A run that cannot start (its agent gone, the pane limit
   reached, PANE-2) is listed as failed, with why.
 - **ROUT-8** The routine's page MUST list its runs, newest first: when
   it was due (or Run now), the first line of what its agent last said,
@@ -4772,10 +4811,127 @@ Layer is back.
 - **ROUT-11** A chat's agent (§5), the Henchman's and a run's included,
   MUST be able to do what the view does through Layer's MCP tools (§12):
   list the routines with their next times and newest runs, make one,
-  change any of its fields, run it now and delete it. The same checks
-  refuse the same mistakes, and the view shows each change at once.
-  Deleting needs `confirm` (the user's yes). An agent at work in a task
-  is not offered them.
+  change any of its fields, run it now (or look now) and delete it. The
+  same checks refuse the same mistakes, and the view shows each change
+  at once. Deleting needs `confirm` (the user's yes), and so does turning
+  on a routine that starts on a ticket or a signal, or raising one of
+  its limits (ROUT-18): it then acts while nobody watches. An agent at
+  work in a task is not offered them.
+- **ROUT-12** What starts a routine MUST be one of: **On a schedule**
+  (ROUT-2), **On a ticket** (ROUT-13) or **On a signal** (ROUT-17),
+  chosen on its page under Starts. A new routine starts on a schedule.
+  On a ticket is offered only while the workspace has a tracker
+  (TKT-15), On a signal only while Signals has a source (SIG-2); a
+  routine whose tracker or sources went away stays, says why it cannot
+  start anything, and starts nothing.
+- **ROUT-13** A routine on a ticket MUST name a project of the
+  workspace's tracker (a Jira project, a GitHub repository, a Forge
+  team: TKT-17) and a label. A ticket is its when it has that label, is
+  not done (status category), is unassigned or assigned to the user, is
+  not epic-level (TKT-2), and has no task on this Mac. The backend reads
+  the tracker for them (never a timer in the window): every 5 minutes
+  while Layer runs, on Look now, and a minute after launch, oldest
+  ticket first, at most 50 a read, saying so when there were more
+  (`more`). A label typed is matched as the tracker matches it; a label
+  is validated as any outside text that reaches a query (TKT-4,
+  TKT-19). A routine turned on does not start the tickets that already
+  have the label: it lists them on its page with **Start them** (each
+  under the limits), so turning one on never starts twenty at once.
+- **ROUT-14** Starting a ticket MUST be Start work (TKT-1) without its
+  dialog: the repositories TKT-1 suggests, each on its default base, the
+  workspace's spec toolset (SPEC-18), and the routine's agent, model and
+  effort. The ticket is assigned to the user if nobody has it, then
+  moved as the project's "work starts →" says. It is then read again:
+  assigned to someone else by then (another Mac's routine, a person),
+  the run lets it go, removes the task it made, and is listed as "taken
+  by <name>". The agent's first message is the ticket as Start work
+  gives it, then what the routine adds (its prompt, optional). **What it
+  does** is **Plan, then ask you** (the default): the task starts as
+  with "Write a spec first", and its agent stops once the spec is ready
+  (SPEC-38); or **Straight to a pull request**: it is told to implement
+  the ticket, commit, run the repository's checks and open its pull
+  requests as drafts within the limits (ROUT-18). With no repository to
+  suggest, the run fails, saying to start the ticket by hand once. Each
+  ticket is started once per routine: the routine remembers the newest
+  500 it started, and a ticket whose task was deleted is not started
+  again.
+- **ROUT-15** A run in a task MUST push only as any task's agent does:
+  Layer's review before push (§30) runs first, and its findings go back
+  to the same agent. Its pull requests are drafts. Marking one ready for
+  review, merging, finishing the task, Slack, and any step others see
+  that its limits do not list stay the user's, or a standing order's
+  (HEN-7). The Henchman's two outward steps (HEN-11) still apply.
+- **ROUT-16** Taking a ticket MUST leave its label as it was. The
+  ticket's task is a task like any other in Work, with a line under its
+  title naming the routine that started it.
+- **ROUT-17** A routine on a signal MUST name repositories and
+  environments (SIG-3), and the states that start it: Started after a
+  release, New, Spiking (SIG-6; the first two by default). A problem
+  starts a run when it enters one of them, once per problem and state;
+  the first read after launch is a snapshot, not news, as for banners
+  (SIG-12). Dismissed problems and problems Being fixed start nothing.
+  **What it does** is **Investigate, then ask you** (the default): the
+  card's Investigate (SIG-10), a chat the problem keeps, whose first
+  ticket filed is the problem's; or **Fix it**, the card's Fix without
+  its dialog: the ticket is filed in the repository's Jira project with
+  the fields Fix fills, and started as ROUT-14 always starts one, plan
+  first. Fix is offered only with Jira (SIG-10); a ticket whose required
+  fields cannot be filled from the problem fails the run, saying which.
+  Look now reads the sources at once (SIG-5).
+- **ROUT-18** A routine MUST say what it may do on its own, and Layer
+  MUST hold its runs to it. The limits, each shown with what happens
+  past it:
+  - **at work at once** (on a ticket or a signal; 2 by default): runs
+    working, asking or waiting for Go on. More wait their turn, oldest
+    first, and are listed as waiting.
+  - **started a day** (on a ticket 6, on a signal 3, by default), on
+    the Mac's clock. Past it, the rest wait for the next day.
+  - **pull requests, each run** (on a ticket: one per repository; else
+    0 by default): `open_prs` from the run opens drafts without
+    `confirm` up to it.
+  - **tickets it files, each run** (on a signal 1; else 0 by default):
+    `jira_create_issue`, `github_create_issue` and Forge's.
+  - **comments, each run** (on a ticket: on its own ticket and pull
+    requests only, on by default; else 0): `jira_comment`,
+    `github_comment`.
+  Layer's MCP server knows which run a pane belongs to and counts each
+  call there. A call within a limit is made without `confirm`; one past
+  it, or a tool a routine's run is never given without the user (any
+  other that needs `confirm`, `slack_post`), is refused with a message
+  saying the limit and to ask the user, and the run then asks (ROUT-21).
+  A limit is a number from 0 to 20; raising one through an agent needs
+  `confirm` (ROUT-11).
+- **ROUT-19** A routine on a schedule MUST say where it works: **a
+  chat** (ROUT-4, the default), which reads and talks, or **a task of
+  its own** in chosen repositories, so a run can change code and open a
+  pull request. Each run then gets a new task with no ticket
+  (`create_task`), named after the routine and the day, its worktrees
+  cut from each repository's newest default branch, with the prompt as
+  its agent's first message. Its limits (ROUT-18) apply. A run whose
+  task has no commits when its agent finishes removes the task.
+- **ROUT-20** A run on a ticket or a signal MUST be listed on its
+  routine's page (ROUT-8) by the ticket's key and title, or the
+  problem's message, with how it went: working, waits for your Go on,
+  asking, done (and what it left: "Draft PR #212", "filed ACME-152"),
+  waiting (its turn, or the next day), taken by someone else, stopped,
+  failed with why. Clicking one opens its task in Work, or its chat for
+  an Investigate. Each run line keeps a link to the task it started
+  after the task is finished or deleted ("task gone").
+- **ROUT-21** A run whose agent says its spec is ready (ROUT-14,
+  ROUT-17) MUST wait for the user: the lair's Needs you (HEN-5) lists it
+  first as "Plan ready" with the plan's steps in one line and the
+  routine's name, with **Go on** as its primary button and Open. Go on
+  tells the agent, marked as from the user: "Go on: implement the spec
+  step by step, ticking each step." The Henchman never says go on to it,
+  whatever its standing orders: a plan from a routine is the user's to
+  approve. A run past a limit that asks is listed the same way, with
+  Open. Both make a message and, with *Notify when agents need you* on
+  and the window away, a banner (ROUT-10), whether or not the Henchman
+  runs (HEN-13).
+- **ROUT-22** What a routine started MUST be in the lair's Done for you
+  (HEN-14), one line each: "started it: it got the label layer (Ready
+  tickets)", "filed it: a new error in api (New errors in production)",
+  "investigated it: …", with the ticket's key or the task opening it.
 
 Code: `src-tauri/src/routines.rs` (ROUT-2, ROUT-3, ROUT-5 to ROUT-7: the
 schedule and what is kept), `commands/routines.rs` (the commands, and
@@ -4784,11 +4940,22 @@ ROUT-10), `commands/routine_tools.rs` (ROUT-11), `commands/acp_panes.rs`
 (presets), `components/routines/`, `lib/routines.ts`.
 
 Known gaps:
-- A run waits for nothing but its schedule: no trigger on a pull request
-  or a ticket.
-- A run's first message is the prompt alone: no files, no task to work in.
+- A run waits for nothing but its schedule, a ticket's label or a
+  signal: no trigger on a pull request (the Henchman handles those inside
+  a task, HEN-12).
+- A run's first message is the prompt, the ticket or the problem: no
+  files.
 - Routines are not shared with the team, and run only on this Mac while
   Layer is open; one missed while the Mac was off runs when Layer opens.
+  Two Macs with a routine on the same label both try; the ticket's
+  assignee decides who keeps it (ROUT-14).
+- A label is seen up to 5 minutes after it is added: the tracker is read,
+  not told (no webhooks reach a Mac).
+- Agents run as the user on this Mac, with what the user can reach. A
+  routine's limits hold what goes through Layer's tools, not what an
+  agent can do in a shell; auto mode's classifier and the review before
+  push are the other guards. Running agents on another machine, or in a
+  sandbox, is not planned yet.
 - Whether a time was missed because Layer was closed or because the Mac
   slept is not told apart: both are "caught up".
 
@@ -5173,7 +5340,9 @@ settings (SIG-3, SIG-8: the defaults are what the app uses).
   is linked to the problem. Without Jira, Fix is not offered: tasks start
   from work that exists (TASK-15), and the chat's agent can still make
   one (`create_task`). A task already linked shows instead, as a live dot
-  and its key, with **Open task**.
+  and its key, with **Open task**. A routine on a signal (ROUT-17) does
+  Investigate or Fix without the click; its card then names the routine
+  ("Investigated by New errors in production").
 - **SIG-11** **Dismiss** MUST take a problem out of Needs a look until it
   spikes (SIG-6) or comes back after 7 quiet days; either brings it back
   saying it was dismissed. Dismissed lists them, with Restore.
