@@ -3,15 +3,18 @@
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use super::{blocking, grafana_client, issue_link, posthog_client, AppState};
 use crate::config::{SignalKind, SignalSource};
 use crate::error::{Error, Result};
 use crate::integrations::posthog::project_id;
 use crate::mcp::{arg, str_prop, tool};
+use crate::pty::PaneInfo;
 use crate::signals::posthog::property_ok;
-use crate::signals::{self, counts, decide, read, Problem, Release, Signals, Stack, State, DAY_MS, FINE_MS, HOUR_MS};
+use crate::signals::{
+    self, counts, decide, read, Filed, Problem, Release, Signals, Stack, State, DAY_MS, FINE_MS, HOUR_MS,
+};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -71,6 +74,10 @@ pub struct ProblemView {
     /// Its source cannot be read now: why, and since when it last could.
     pub source_error: Option<String>,
     pub read_at: Option<i64>,
+    /// The room of the chat its last Investigate opened, and the ticket
+    /// that chat filed (SIG-10).
+    pub chat: Option<String>,
+    pub ticket: Option<Filed>,
 }
 
 #[derive(Debug, Serialize)]
@@ -173,6 +180,8 @@ fn view(state: &AppState, signals: &Signals, range: i64, now: i64) -> SignalsVie
                 link: link(p),
                 source_error: source.and_then(|s| s.error.clone()),
                 read_at: source.and_then(|s| s.read_at),
+                chat: p.chat.clone(),
+                ticket: p.ticket.clone(),
             }
         })
         .collect();
@@ -228,6 +237,50 @@ pub async fn signal_dismiss(app: AppHandle, id: String, dismissed: bool) -> Resu
         Ok(())
     })
     .await
+}
+
+/// Investigate (SIG-10): a chat whose first prompt is the problem. The
+/// problem keeps the chat's room, so a ticket its agent files shows on the
+/// card; before, nothing tied the two and the card never said one existed.
+#[tauri::command]
+pub async fn signal_investigate(app: AppHandle, id: String, agent_id: String, prompt: String) -> Result<PaneInfo> {
+    let handle = app.clone();
+    blocking(app, move |state| {
+        let pane =
+            super::panes::open_chat(&handle, state, agent_id, Some(prompt), None, super::panes::Resume::No, false)?;
+        let signals = handle.state::<Signals>();
+        if let Some(p) = signals.kept.lock().problems.get_mut(&id) {
+            p.chat = Some(pane.cwd.clone());
+        }
+        signals.save();
+        Ok(pane)
+    })
+    .await
+}
+
+/// After an agent's `*_create_issue` in `chat`: the ticket is the problem's
+/// that chat was opened for, if any. What the tool returned is passed on.
+pub async fn signal_ticket_filed(app: &AppHandle, tool: &str, filed: Value, chat: Option<String>) -> Result<Value> {
+    let (Some(room), Some(key)) =
+        (chat, filed.get("key").and_then(Value::as_str).filter(|_| tool.ends_with("_create_issue")))
+    else {
+        return Ok(filed);
+    };
+    let key = key.to_string();
+    let url = filed.get("url").and_then(Value::as_str).map(str::to_string);
+    let handle = app.clone();
+    blocking(app.clone(), move |state| {
+        let url = url.or_else(|| state.config.with(|c| crate::tickets::url_of(c, &key)));
+        let signals = handle.state::<Signals>();
+        let took = signals.kept.lock().filed(&room, &key, url);
+        if took {
+            signals.save();
+            let _ = handle.emit("signals:changed", ());
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(filed)
 }
 
 /// Say where a repository's problems are, per environment (SIG-3). Each

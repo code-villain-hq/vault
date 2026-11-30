@@ -30,6 +30,18 @@
   padding: 0 10px;
   font-size: var(--type-ui-small-size);
 }
+/* A ticket filed for it (SIG-10): its key, as the storyboard's Being fixed card has it. */
+.sig-ticket {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: 6px;
+  color: var(--muted);
+}
+.sig-task {
+  font-family: var(--font-mono);
+  color: var(--status-info-ink);
+}
 .sig-quiet.ui-button {
   background: transparent;
   color: var(--muted);

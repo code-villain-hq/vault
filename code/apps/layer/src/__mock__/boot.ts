@@ -206,6 +206,13 @@ function newPane(args: Args, kind: PaneInfo["kind"], task: string): PaneInfo {
   return p;
 }
 
+/** A chat in a room of its own, as `open_chat` makes one. */
+function chatPane(args: Args): PaneInfo {
+  const p = newPane(args, "agent", "chat");
+  p.cwd = `/Users/you/.villain-worktrees/_chat/${p.id.slice(-8)}`;
+  return p;
+}
+
 /** What the panes started that still runs (HEN-6), in the busy world. */
 const processes: Process[] = [
   {
@@ -804,7 +811,7 @@ const answer: Record<string, Answer> = {
   // Layer's review before push (§30).
   ...reviewAnswers(world.tasks, () => world.panes),
   // Signals (§31).
-  ...signalAnswers(world),
+  ...signalAnswers(world, chatPane),
   spawn_agent: (a) => {
     const p = newPane(a, "agent", a.taskId as string);
     // An ACP agent is sent its opening prompt once its conversation opens.
@@ -813,11 +820,7 @@ const answer: Record<string, Answer> = {
   },
   spawn_shell: (a) => newPane(a, "shell", a.taskId as string),
   // Each in a room of its own, as `open_chat` makes (CHAT-1): pins are kept by room (CHAT-6).
-  spawn_chat: (a) => {
-    const p = newPane(a, "agent", "chat");
-    p.cwd = `/Users/you/.villain-worktrees/_chat/${p.id.slice(-8)}`;
-    return p;
-  },
+  spawn_chat: chatPane,
   // The Henchman (§28): one, in its own room, asked for a brief.
   spawn_henchman: (a) => {
     if (!world.settings.henchman_on) throw new Error(HENCHMAN_OFF);

@@ -81,6 +81,15 @@ export interface SignalProblem {
   link: string | null;
   sourceError: string | null;
   readAt: number | null;
+  /** The room of the chat its last Investigate opened (SIG-10). */
+  chat: string | null;
+  /** The ticket that chat filed for it (SIG-10). */
+  ticket: SignalTicket | null;
+}
+
+export interface SignalTicket {
+  key: string;
+  url: string | null;
 }
 
 export interface SignalSourceRead {

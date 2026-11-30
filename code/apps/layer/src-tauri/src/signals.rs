@@ -75,6 +75,21 @@ pub struct Problem {
     /// Its newest stack trace (PostHog only, SIG-9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack: Option<Stack>,
+    /// The room of the chat its last Investigate opened (SIG-10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<String>,
+    /// The ticket that chat filed for it (SIG-10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<Filed>,
+}
+
+/// A ticket filed for a problem, by its key and where it is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filed {
+    pub key: String,
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 /// People it happened to in each of the view's ranges. Counts of distinct
@@ -292,6 +307,19 @@ impl Kept {
         &mut self.sources[last]
     }
 
+    /// A ticket the chat in `room` filed belongs to the problems that chat
+    /// was opened to investigate. The first one filed stays theirs: an agent
+    /// that goes on to file a sub-task has not changed what the problem's
+    /// ticket is. True when a problem took it.
+    pub fn filed(&mut self, room: &str, key: &str, url: Option<String>) -> bool {
+        let mut took = false;
+        for p in self.problems.values_mut().filter(|p| p.chat.as_deref() == Some(room) && p.ticket.is_none()) {
+            p.ticket = Some(Filed { key: key.into(), url: url.clone() });
+            took = true;
+        }
+        took
+    }
+
     /// Forget what is no longer anyone's: problems quiet for 14 days, and
     /// those of a repository or environment no longer set up (`live`), and
     /// the hours too old to matter.
@@ -406,6 +434,20 @@ mod tests {
         assert_eq!((total, buckets.len(), buckets.last().copied()), (3, 24, Some(3)));
         p.fine.insert(NOW - NOW.rem_euclid(FINE_MS), 2);
         assert_eq!(counts(&p, NOW, HOUR_MS).0, 2, "the last hour counts in five minutes");
+    }
+
+    #[test]
+    fn a_ticket_filed_from_an_investigate_chat_is_its_problems_and_the_first_one_stays() {
+        let mut kept = Kept::default();
+        let mut p = problem(NOW - HOUR_MS);
+        p.chat = Some("/chats/ab12".into());
+        kept.problems.insert("p".into(), p);
+        kept.problems.insert("q".into(), Problem { id: "q".into(), ..problem(NOW - HOUR_MS) });
+        assert!(!kept.filed("/chats/other", "ACME-1", None), "another chat's ticket is not this problem's");
+        assert!(kept.filed("/chats/ab12", "ACME-2", Some("https://acme/browse/ACME-2".into())));
+        assert!(!kept.filed("/chats/ab12", "ACME-3", None), "a sub-task filed after it does not replace it");
+        assert_eq!(kept.problems["p"].ticket.as_ref().map(|t| t.key.as_str()), Some("ACME-2"));
+        assert_eq!(kept.problems["q"].ticket, None);
     }
 
     #[test]

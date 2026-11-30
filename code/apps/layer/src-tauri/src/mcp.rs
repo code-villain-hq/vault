@@ -774,7 +774,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
 
         "slack_diagnose" => Ok(commands::slack_diagnose(state).await?),
         n if details::owns(n) => details::call(app, n, args, caller).await,
-        n if commands::tracker_owns(n) => commands::tracker_call(app, n, args).await,
+        n if commands::tracker_owns(n) => commands::tracker_call(app, n, args, caller_chat(&state.ptys, caller)).await,
         n if commands::grafana_owns(n) => commands::grafana_call(&state, n, args).await,
         n if commands::posthog_owns(n) => commands::posthog_call(&state, n, args).await,
         n if commands::signals_owns(n) => commands::signals_call(app, n, args).await,

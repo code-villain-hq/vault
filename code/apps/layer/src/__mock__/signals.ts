@@ -1,5 +1,5 @@
 import { emit } from "@tauri-apps/api/event";
-import type { Project, Settings } from "../lib/types";
+import type { PaneInfo, Project, Settings } from "../lib/types";
 import type {
   SignalKind,
   SignalProblem,
@@ -7,6 +7,7 @@ import type {
   SignalStack,
   SignalState,
   SignalsView,
+  SignalTicket,
 } from "../lib/types-signals";
 
 /**
@@ -36,6 +37,8 @@ interface Fixture {
   /** PostHog's: people per hour, and its newest stack. */
   people?: number;
   stack?: SignalStack;
+  /** Filed from its Investigate chat (SIG-10). */
+  ticket?: string;
 }
 
 /** PostHog's projects in the mock (SIG-3). */
@@ -75,6 +78,8 @@ const FIXTURES: Fixture[] = [
     first: 0.85,
     rate: () => 12,
     release: "v2.14.0",
+    // ACME-123 has a task in the mock, so its card offers Open task.
+    ticket: "ACME-123",
     lines: ['{"level":"error","msg":"Timeout calling payment-gateway after 30 s","attempt":3}'],
   },
   {
@@ -108,6 +113,7 @@ const FIXTURES: Fixture[] = [
     state: "new",
     first: 5,
     rate: (h) => (h % 2 === 0 ? 3 : 0),
+    ticket: "ACME-150",
     lines: ["panic: runtime error: index out of range [4] with length 4"],
   },
   {
@@ -167,9 +173,20 @@ export function seedSignals(world: { projects: Project[]; settings: Settings }) 
   }
 }
 
-export function signalAnswers(world: { projects: Project[]; settings: Settings }) {
+export function signalAnswers(
+  world: { projects: Project[]; settings: Settings },
+  chat: (a: Record<string, unknown>) => PaneInfo,
+) {
   const mode = new URLSearchParams(location.search).get("signals");
   const dismissed = new Map<string, boolean>();
+  const jira = (key: string): SignalTicket => ({
+    key,
+    url: `https://acme.atlassian.net/browse/${key}`,
+  });
+  const tickets = new Map<string, SignalTicket>(
+    FIXTURES.flatMap((f) => (f.ticket ? [[f.id, jira(f.ticket)] as const] : [])),
+  );
+  const chats = new Map<string, string>();
   let readAt = Date.now() - 2 * 60_000;
   const name = (id: string) => world.projects.find((p) => p.id === id)?.name ?? id;
 
@@ -223,6 +240,8 @@ export function signalAnswers(world: { projects: Project[]; settings: Settings }
           : `https://acme.grafana.net/explore?schemaVersion=1&panes=${encodeURIComponent("{}")}`,
       sourceError: null,
       readAt,
+      chat: chats.get(f.id) ?? null,
+      ticket: tickets.get(f.id) ?? null,
     };
   }
 
@@ -264,6 +283,18 @@ export function signalAnswers(world: { projects: Project[]; settings: Settings }
         void emit("signals:changed");
       }, 700);
       return null;
+    },
+    // Its agent files a ticket a few seconds in, as a chat's does with jira_create_issue.
+    signal_investigate: (a: Record<string, unknown>) => {
+      const pane = chat(a);
+      const id = a.id as string;
+      chats.set(id, pane.cwd);
+      setTimeout(() => {
+        if (tickets.has(id)) return;
+        tickets.set(id, jira("ACME-152"));
+        void emit("signals:changed");
+      }, 4000);
+      return pane;
     },
     signal_dismiss: (a: Record<string, unknown>) => {
       dismissed.set(a.id as string, a.dismissed as boolean);

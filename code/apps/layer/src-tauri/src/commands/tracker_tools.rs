@@ -178,9 +178,16 @@ pub fn tracker_owns(name: &str) -> bool {
     name.starts_with("jira_") || name.starts_with("github_") || name == "task_link_ticket"
 }
 
+/// A tracker tool, called by the agent in `chat` when it is a chat's. A
+/// ticket filed there is also the problem's that chat investigates (SIG-10).
+pub async fn tracker_call(app: &AppHandle, name: &str, args: Value, chat: Option<String>) -> Result<Value> {
+    let answer = tracker_answer(app, name, args).await?;
+    commands::signal_ticket_filed(app, name, answer, chat).await
+}
+
 /// The confirm gate is `mcp.rs`'s: `jira_transition` and `github_close_issue`
 /// are in its `DANGER` list.
-pub async fn tracker_call(app: &AppHandle, name: &str, args: Value) -> Result<Value> {
+async fn tracker_answer(app: &AppHandle, name: &str, args: Value) -> Result<Value> {
     if name == "task_link_ticket" {
         let task_id = required(&args, "task_id")?.to_string();
         let key = required(&args, "key")?.to_string();

@@ -460,6 +460,7 @@ pub fn run() {
             commands::signals_view,
             commands::signals_refresh,
             commands::signal_dismiss,
+            commands::signal_investigate,
             commands::set_signal_sources,
             commands::aws_setup,
             commands::s3_log_source_find,

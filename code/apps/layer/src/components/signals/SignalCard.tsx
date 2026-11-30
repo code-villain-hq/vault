@@ -51,6 +51,16 @@ export function SignalCard({ p }: { p: SignalProblem }) {
   const dismiss = useSignals((s) => s.dismiss);
   const agents = useStore((s) => s.agents);
   const fail = useStore((s) => s.fail);
+  const select = useStore((s) => s.select);
+  // The task its Investigate chat started, or one started on its ticket.
+  const task = useStore(
+    (s) =>
+      s.tasks.find(
+        (t) =>
+          (p.chat !== null && t.chat === p.chat) ||
+          (p.ticket !== null && t.issue_key === p.ticket.key),
+      )?.id ?? null,
+  );
   const [open, setOpen] = useState(false);
   // Lines for Loki, the stack for PostHog: one toggle shows either.
   const [shown, setShown] = useState(true);
@@ -65,10 +75,10 @@ export function SignalCard({ p }: { p: SignalProblem }) {
 
   async function investigate(agentId: string) {
     try {
-      const pane = await api.spawnChat(
+      const pane = await api.signalInvestigate(
+        p.id,
         agentId,
         investigatePrompt(p, RANGE_LABEL[range], now),
-        false,
       );
       const s = useStore.getState();
       await s.refreshPanes();
@@ -140,6 +150,23 @@ export function SignalCard({ p }: { p: SignalProblem }) {
       {broken && <div className="sig-broken">{broken}</div>}
       <div className="review-state">
         <span className={`said${standing.tone ? ` ${standing.tone}` : ""}`}>{standing.text}</span>
+        {p.ticket && (
+          <span className="sig-ticket" {...boundary}>
+            ·
+            {p.ticket.url ? (
+              <button
+                type="button"
+                className="ui-link sig-task"
+                onClick={() => void openUrl(p.ticket?.url ?? "").catch(fail)}
+              >
+                {p.ticket.key} ↗
+              </button>
+            ) : (
+              <span className="sig-task">{p.ticket.key}</span>
+            )}
+            filed
+          </span>
+        )}
         <span className="spacer" />
         {open && evidence && (
           <span className="review-toggles">
@@ -174,9 +201,15 @@ export function SignalCard({ p }: { p: SignalProblem }) {
               Dismiss
             </button>
           )}
-          <button type="button" className="ui-button" onClick={chooseAgent}>
-            Investigate ▾
-          </button>
+          {task ? (
+            <button type="button" className="ui-button" onClick={() => select(task)}>
+              Open task
+            </button>
+          ) : (
+            <button type="button" className="ui-button" onClick={chooseAgent}>
+              Investigate ▾
+            </button>
+          )}
         </span>
       </div>
       {open && (

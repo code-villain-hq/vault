@@ -5059,8 +5059,8 @@ for the studio's own apps); Signals links to them. The sketch is
 
 **Built so far: Loki and PostHog.** Of the requirements below, these are
 still the plan, not the app: Being fixed and Quiet after a fix (SIG-6) and
-everything about a release's tasks (SIG-7, SIG-8, SIG-10); Fix and Open
-task (SIG-10); the banner (SIG-12); the top bar's status after two
+everything about a release's tasks (SIG-7, SIG-8, SIG-10); Fix, and the
+live dot beside a linked task's key (SIG-10); the banner (SIG-12); the top bar's status after two
 failures (SIG-5); and a repository's error filter and release pattern as
 settings (SIG-3, SIG-8: the defaults are what the app uses).
 
@@ -5155,7 +5155,12 @@ settings (SIG-3, SIG-8: the defaults are what the app uses).
 - **SIG-10** **Investigate** MUST open a chat (§5) whose first prompt is
   the problem: its message, repository, environment, counts, when it
   started, the release and tasks SIG-6 names, its newest stack trace or
-  lines, and its links. **Fix** MUST file a ticket for the problem in the
+  lines, and its links. The problem keeps that chat: the first ticket its
+  agent files (`jira_create_issue`, `github_create_issue`) is the
+  problem's, and the card says so after its line on where it stands
+  ("· ACME-152 ↗ filed", opening the ticket). A task started from that
+  chat or on that ticket is linked to the problem, and its card offers
+  **Open task** instead of Investigate. **Fix** MUST file a ticket for the problem in the
   repository's Jira project (the new-ticket dialog of §9, filled in with
   the same and open to change) and then Start work on it (TKT-1) in that
   repository, with the problem as the agent's first prompt. The new task

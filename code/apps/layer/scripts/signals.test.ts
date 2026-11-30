@@ -42,6 +42,8 @@ const problem = (over: Partial<SignalProblem> = {}): SignalProblem => ({
   link: null,
   sourceError: null,
   readAt: NOW - MIN,
+  chat: null,
+  ticket: null,
   ...over,
 });
 
