@@ -83,6 +83,46 @@
   width: 96px;
 }
 
+/* A routine on a ticket (ROUT-13, ROUT-18). */
+.routine-reading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: -10px;
+  font-size: var(--type-ui-small-size);
+}
+.routine-reading:empty {
+  display: none;
+}
+.routine-held {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.routine-ticket {
+  font-family: var(--font-mono);
+  color: var(--fg);
+  margin-right: 8px;
+}
+.routine-held .routine-ticket {
+  margin-right: 0;
+}
+.routine-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+}
+.routine-limit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.routine-limit .routine-time {
+  width: 64px;
+}
+
 .routine-runs-head {
   margin-top: 8px;
   color: var(--faint);

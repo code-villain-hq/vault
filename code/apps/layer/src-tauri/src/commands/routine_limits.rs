@@ -1,0 +1,165 @@
+//! Holding a routine's runs to its limits in Layer's MCP tools (ROUT-18).
+//! The server knows which pane calls; a live run on a ticket is counted
+//! there, before the confirm gate.
+
+use serde_json::Value;
+use tauri::{AppHandle, Manager};
+
+use crate::error::{Error, Result};
+use crate::routines::{self, Limits, Run, Used};
+
+use super::AppState;
+
+/// The outward steps a limit counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Prs,
+    Tickets,
+    Comments,
+    /// Never without the user's yes, however the limits stand.
+    Asks,
+}
+
+fn step(tool: &str) -> Option<Step> {
+    match tool {
+        "open_prs" => Some(Step::Prs),
+        "jira_create_issue" | "github_create_issue" => Some(Step::Tickets),
+        "jira_comment" | "github_comment" => Some(Step::Comments),
+        "slack_post" => Some(Step::Asks),
+        _ => None,
+    }
+}
+
+/// A call from a live run of a routine on a ticket, within its limit, is
+/// counted and made as if the user had said yes (`confirm`, and a pull
+/// request as a draft); past it, it is refused, saying the limit. A call
+/// the user said yes to (`confirm: true`) is made, uncounted. Any other
+/// caller or tool is left as it is.
+pub fn routine_hold(app: &AppHandle, tool: &str, args: Value, caller: Option<&str>) -> Result<Value> {
+    let (Some(step), Some(pane)) = (step(tool), caller) else {
+        return Ok(args);
+    };
+    if args.get("confirm").and_then(Value::as_bool) == Some(true) {
+        return Ok(args);
+    }
+    let state = app.state::<AppState>();
+    routines::change(app, state.config.folder(), |all| {
+        let Some(run) =
+            all.runs.iter().find(|r| r.state.live() && r.task_id.is_some() && r.pane_id.as_deref() == Some(pane))
+        else {
+            return (Ok(args), false);
+        };
+        let Some(routine) = all.routines.iter().find(|r| r.id == run.routine_id) else {
+            return (Ok(args), false);
+        };
+        let (name, limits, run_id) = (routine.name.clone(), routine.limits, run.id.clone());
+        let out = allow(&name, &limits, run, tool, step, args);
+        let counted = out.is_ok() && step != Step::Asks;
+        if counted {
+            if let Some(run) = all.run_mut(&run_id) {
+                count(&mut run.used, step);
+            }
+        }
+        (out, counted)
+    })
+}
+
+/// Whether `run` may make this call on its own, and the call as it is
+/// then made.
+fn allow(routine: &str, limits: &Limits, run: &Run, tool: &str, step: Step, mut args: Value) -> Result<Value> {
+    let ask = |what: String| {
+        Err(Error::Other(format!(
+            "{what} Ask the user; with their yes, call {tool} again with confirm: true. \
+             (This is a run of the routine {routine}, which acts without the user only within its limits.)"
+        )))
+    };
+    let (used, limit, what) = match step {
+        Step::Prs => (run.used.prs, limits.prs, "open_prs calls"),
+        Step::Tickets => (run.used.tickets, limits.tickets, "tickets filed"),
+        Step::Comments => (run.used.comments, limits.comments, "comments"),
+        Step::Asks => return ask(format!("{tool} is never made by a routine's run without the user.")),
+    };
+    let arg = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).unwrap_or_default().to_string();
+    match step {
+        Step::Prs if Some(arg("task_id").as_str()) != run.task_id.as_deref() => {
+            return ask("A run opens pull requests only for its own task.".into());
+        }
+        Step::Comments if !run.ticket.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(&arg("key"))) => {
+            return ask("A run comments only on its own ticket.".into());
+        }
+        _ => {}
+    }
+    if used >= limit {
+        return ask(format!("This run has made {used} of its {limit} {what}."));
+    }
+    if let Some(o) = args.as_object_mut() {
+        o.insert("confirm".into(), Value::Bool(true));
+        if step == Step::Prs {
+            o.insert("draft".into(), Value::Bool(true));
+        }
+    }
+    Ok(args)
+}
+
+fn count(used: &mut Used, step: Step) {
+    match step {
+        Step::Prs => used.prs += 1,
+        Step::Tickets => used.tickets += 1,
+        Step::Comments => used.comments += 1,
+        Step::Asks => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn run() -> Run {
+        Run { id: "a".into(), task_id: Some("t1".into()), ticket: Some("ACME-7".into()), ..Default::default() }
+    }
+
+    #[test]
+    fn a_pull_request_within_the_limit_is_opened_as_a_draft_without_confirm() {
+        let args = json!({ "task_id": "t1", "title": "Fix", "draft": false });
+        let out = allow("Ready", &Limits::default(), &run(), "open_prs", Step::Prs, args).unwrap();
+        assert_eq!(out["confirm"], true);
+        assert_eq!(out["draft"], true, "a run's pull requests are drafts (ROUT-15)");
+    }
+
+    #[test]
+    fn past_the_limit_the_call_is_refused_saying_to_ask_the_user() {
+        let mut r = run();
+        r.used.prs = 1;
+        let e = allow("Ready", &Limits::default(), &r, "open_prs", Step::Prs, json!({ "task_id": "t1" }))
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("1 of its 1 open_prs calls"), "{e}");
+        assert!(e.contains("confirm: true"), "{e}");
+    }
+
+    #[test]
+    fn a_run_comments_only_on_its_own_ticket_and_opens_prs_only_for_its_task() {
+        let limits = Limits::default();
+        assert!(allow("R", &limits, &run(), "jira_comment", Step::Comments, json!({ "key": "acme-7" })).is_ok());
+        assert!(allow("R", &limits, &run(), "jira_comment", Step::Comments, json!({ "key": "ACME-8" })).is_err());
+        assert!(allow("R", &limits, &run(), "open_prs", Step::Prs, json!({ "task_id": "t2" })).is_err());
+    }
+
+    #[test]
+    fn filing_a_ticket_is_refused_while_its_limit_is_zero_and_slack_always_asks() {
+        let limits = Limits::default();
+        assert!(allow("R", &limits, &run(), "jira_create_issue", Step::Tickets, json!({})).is_err());
+        assert!(allow("R", &limits, &run(), "slack_post", Step::Asks, json!({})).is_err());
+    }
+
+    #[test]
+    fn only_the_limited_tools_are_counted() {
+        assert_eq!(step("github_comment"), Some(Step::Comments));
+        assert_eq!(step("list_tasks"), None);
+        let mut used = Used::default();
+        count(&mut used, Step::Comments);
+        count(&mut used, Step::Asks);
+        assert_eq!((used.comments, used.prs), (1, 0));
+    }
+}

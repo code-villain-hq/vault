@@ -247,12 +247,57 @@ impl Tracker {
         }
     }
 
+    /// A routine's tickets (ROUT-13): in `project` (a Jira project, or a
+    /// workspace repository as `owner/name`), with `label`, not done, and
+    /// nobody's or yours, oldest first, at most `cap`.
+    pub async fn labelled(&self, project: &str, label: &str, cap: usize) -> Result<TicketPage> {
+        let label = check_label(label)?;
+        match self {
+            Self::Jira(client, _) => {
+                client.search(&crate::integrations::jira::labelled_jql(project.trim(), label), cap as u32).await
+            }
+            Self::Github(client, issues) => github::labelled(client, issues, project, label, cap).await,
+        }
+    }
+
+    /// Who this tracker says you are, as a ticket names its assignee.
+    pub async fn me(&self) -> Result<String> {
+        match self {
+            Self::Jira(client, _) => Ok(client.me().await?.display_name),
+            Self::Github(client, _) => client.login().await,
+        }
+    }
+
+    /// Give a ticket nobody has to you (ROUT-14). One someone has is left.
+    pub async fn claim(&self, ticket: &Ticket) -> Result<()> {
+        if ticket.assignee.is_some() {
+            return Ok(());
+        }
+        match self {
+            Self::Jira(client, _) => {
+                let me = client.me().await?;
+                client.assign_to(&ticket.key, &me.account_id).await
+            }
+            Self::Github(client, issues) => github::take(client, issues, ticket).await,
+        }
+    }
+
     pub async fn comment(&self, key: &str, text: &str) -> Result<()> {
         match self {
             Self::Jira(client, _) => client.comment(key, text).await,
             Self::Github(client, issues) => client.comment_issue(&github::in_workspace(issues, key)?, text).await,
         }
     }
+}
+
+/// A label as a routine names it: it goes into a query, so nothing in it
+/// may end the quoted value or start another line (TKT-4, TKT-19).
+pub fn check_label(label: &str) -> Result<&str> {
+    let label = label.trim();
+    if label.is_empty() || label.len() > 100 || label.chars().any(|c| c == '"' || c == '\\' || c.is_control()) {
+        return Err(Error::Other(format!("{label:?} is not a label a routine can look for")));
+    }
+    Ok(label)
 }
 
 /// Where a ticket is seen in its tracker, without asking it.

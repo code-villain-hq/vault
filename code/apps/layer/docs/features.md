@@ -4740,9 +4740,12 @@ user's Go on, unless the routine says otherwise. The storyboard is
 "software factory" where a label on an issue starts an agent and each
 scheduled job declares the outputs it may make.
 
-**Built so far:** routines on a schedule that run as a chat. ROUT-12 to
-ROUT-22, and what ROUT-1 to ROUT-11 say about them, are the plan, not
-the app yet.
+**Built so far:** routines on a schedule that run as a chat, and
+routines on a ticket (ROUT-12 to ROUT-16, ROUT-18, ROUT-20 to ROUT-22).
+Routines on a signal (ROUT-17), a task of its own for a routine on a
+schedule (ROUT-19) and the line under a routine's task's title (ROUT-16)
+are the plan, not the app yet; so is On a signal in ROUT-1, ROUT-5,
+ROUT-7 and ROUT-12. The limits (ROUT-18) hold runs on a ticket so far.
 
 - **ROUT-1** Routines MUST be their own view, the tab after Chat in the
   top bar, named Routines. The list of routines is down the left, each
@@ -4775,8 +4778,9 @@ the app yet.
   changing this routine, not making another. It is not listed in Chat,
   does not count as a chat at work, is not put back at launch (PANE-7)
   and is not heard by the Henchman (HEN-9). A run in a task (ROUT-14,
-  ROUT-17, ROUT-19) gets the same lines in its task's context, and is
-  heard by the Henchman as any task's agent.
+  ROUT-17, ROUT-19) gets the same lines at the top of its agent's first
+  message, and is heard by the Henchman as any task's agent, except
+  while it waits for Go on (ROUT-21).
 - **ROUT-5** A routine on a schedule that is on MUST run when its time
   comes while Layer runs, with the window open or closed. A routine
   made, turned on, or given another time waits for its next time; it
@@ -4840,11 +4844,12 @@ the app yet.
 - **ROUT-14** Starting a ticket MUST be Start work (TKT-1) without its
   dialog: the repositories TKT-1 suggests, each on its default base, the
   workspace's spec toolset (SPEC-18), and the routine's agent, model and
-  effort. The ticket is assigned to the user if nobody has it, then
-  moved as the project's "work starts →" says. It is then read again:
-  assigned to someone else by then (another Mac's routine, a person),
-  the run lets it go, removes the task it made, and is listed as "taken
-  by <name>". The agent's first message is the ticket as Start work
+  effort. Before its task is made, the ticket is assigned to the user if
+  nobody has it, and read again: assigned to someone else by then
+  (another Mac's routine, a person), the run lets it go, makes no task,
+  and is listed as "taken by <name>". Its task then starts as Start work
+  starts one, moved as the project's "work starts →" says. The agent's
+  first message is the ticket as Start work
   gives it, then what the routine adds (its prompt, optional). **What it
   does** is **Plan, then ask you** (the default): the task starts as
   with "Write a spec first", and its agent stops once the spec is ready
@@ -4886,19 +4891,21 @@ the app yet.
     first, and are listed as waiting.
   - **started a day** (on a ticket 6, on a signal 3, by default), on
     the Mac's clock. Past it, the rest wait for the next day.
-  - **pull requests, each run** (on a ticket: one per repository; else
-    0 by default): `open_prs` from the run opens drafts without
-    `confirm` up to it.
+  - **pull requests, each run** (on a ticket 1; else 0 by default):
+    calls of `open_prs` from the run, for its own task only, each
+    opening a draft in every repository of the task, without
+    `confirm`.
   - **tickets it files, each run** (on a signal 1; else 0 by default):
     `jira_create_issue`, `github_create_issue` and Forge's.
-  - **comments, each run** (on a ticket: on its own ticket and pull
-    requests only, on by default; else 0): `jira_comment`,
-    `github_comment`.
+  - **comments, each run** (on a ticket 3, on its own ticket only;
+    else 0 by default): `jira_comment`, `github_comment`.
   Layer's MCP server knows which run a pane belongs to and counts each
   call there. A call within a limit is made without `confirm`; one past
   it, or a tool a routine's run is never given without the user (any
   other that needs `confirm`, `slack_post`), is refused with a message
-  saying the limit and to ask the user, and the run then asks (ROUT-21).
+  saying the limit and to ask the user, and the run then asks (ROUT-21);
+  with the user's yes it calls again with `confirm`, which is not
+  counted.
   A limit is a number from 0 to 20; raising one through an agent needs
   `confirm` (ROUT-11).
 - **ROUT-19** A routine on a schedule MUST say where it works: **a
@@ -4924,7 +4931,10 @@ the app yet.
   tells the agent, marked as from the user: "Go on: implement the spec
   step by step, ticking each step." The Henchman never says go on to it,
   whatever its standing orders: a plan from a routine is the user's to
-  approve. A run past a limit that asks is listed the same way, with
+  approve, and its agent is not heard by the Henchman while it waits.
+  An answer the user types in its pane instead counts as Go on. A run
+  in a task tells of itself (ROUT-10), so its agent makes no other
+  banner. A run past a limit that asks is listed the same way, with
   Open. Both make a message and, with *Notify when agents need you* on
   and the window away, a banner (ROUT-10), whether or not the Henchman
   runs (HEN-13).
@@ -4936,8 +4946,15 @@ the app yet.
 Code: `src-tauri/src/routines.rs` (ROUT-2, ROUT-3, ROUT-5 to ROUT-7: the
 schedule and what is kept), `commands/routines.rs` (the commands, and
 starting and watching runs from the attention pass: ROUT-4, ROUT-8 to
-ROUT-10), `commands/routine_tools.rs` (ROUT-11), `commands/acp_panes.rs`
-(presets), `components/routines/`, `lib/routines.ts`.
+ROUT-10), `commands/routine_watch.rs` (the attention pass's watch of
+runs: ROUT-10, ROUT-21), `commands/routine_tickets.rs` (reading the
+tracker and starting tickets, Look now, Start them, Go on: ROUT-13,
+ROUT-14, ROUT-22), `commands/routine_limits.rs` (ROUT-18, called first
+by `mcp.rs`), `commands/routine_tools.rs` (ROUT-11),
+`commands/acp_panes.rs` (presets), `tickets.rs` (`labelled`, `claim`),
+`components/routines/` (`RoutineTickets.tsx`: Starts, Which tickets,
+What it does, Limits), `components/henchman/Lair.tsx` (Plan ready),
+`lib/routines.ts`, `lib/api-routines.ts`.
 
 Known gaps:
 - A run waits for nothing but its schedule, a ticket's label or a

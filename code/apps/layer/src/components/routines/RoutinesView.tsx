@@ -1,13 +1,19 @@
 import { useEffect, useRef } from "react";
 import { api } from "../../lib/api";
 import { menuKeys, pressKeys } from "../../lib/press";
-import { standing, useRoutines } from "../../lib/routines";
-import type { Routine, RoutineRun } from "../../lib/types-routines";
+import { headline, standing, useRoutines } from "../../lib/routines";
+import type { Routine, RoutineRun, Starts } from "../../lib/types-routines";
 import { PlusIcon } from "../icons";
 import { SidebarGrip } from "../sidebar/SidebarGrip";
 import { ErrorMessage, useFailure } from "../ui";
 import { RoutinePage } from "./RoutinePage";
 import { RunConversation } from "./RunConversation";
+
+/** The list's groups, by what starts a routine (ROUT-1). */
+const GROUPS: [Starts, string][] = [
+  ["ticket", "On a ticket"],
+  ["schedule", "On a schedule"],
+];
 
 /**
  * The Routines tab (§29): the routines down the left, the one chosen beside
@@ -55,7 +61,8 @@ export function RoutinesView() {
           <p>
             A routine is a prompt an agent runs on a schedule: a brief each morning, a sweep of open
             pull requests every hour, a check of dependencies once a week. Each run is a new chat,
-            kept here with what it said.
+            kept here with what it said. Or it starts work when a ticket gets a label, within limits
+            you set.
           </p>
           <p style={{ color: "var(--faint)" }}>
             When Layer was closed at a routine&apos;s time, it runs once when Layer is back.
@@ -87,15 +94,24 @@ export function RoutinesView() {
         </div>
         <ErrorMessage>{failure.error}</ErrorMessage>
         <div className="chat-list-body">
-          {routines.map((r) => (
-            <RoutineItem
-              key={r.id}
-              routine={r}
-              last={runs.find((x) => x.routine_id === r.id)}
-              active={r.id === routine?.id}
-              onSelect={show}
-            />
-          ))}
+          {GROUPS.map(([starts, label]) => {
+            const these = routines.filter((r) => r.starts === starts);
+            if (these.length === 0) return null;
+            return (
+              <div key={starts}>
+                {these.length < routines.length && <div className="section-head">{label}</div>}
+                {these.map((r) => (
+                  <RoutineItem
+                    key={r.id}
+                    routine={r}
+                    last={headline(runs, r.id)}
+                    active={r.id === routine?.id}
+                    onSelect={show}
+                  />
+                ))}
+              </div>
+            );
+          })}
         </div>
       </div>
       <SidebarGrip side="chats" />
@@ -117,7 +133,7 @@ export function RoutinesView() {
 /** A run at work is a live dot, one asking amber; a routine that is off is faint. */
 function dotOf(r: Routine, last: RoutineRun | undefined): string {
   if (last?.state === "working") return "live";
-  if (last?.state === "asking") return "idle";
+  if (last?.state === "asking" || last?.state === "plan") return "idle";
   return r.on ? "" : "off";
 }
 

@@ -61,9 +61,9 @@ function TopBar() {
     s.panes.some((p) => p.kind === "agent" && p.running && p.task_id !== CHAT_TASK_ID),
   );
   const chatting = useStore((s) => chatAtWork(s.panes));
-  // Runs asking you, and whether one is at work (ROUT-1).
+  // Runs asking you or waiting for Go on, and whether one is at work (ROUT-1).
   const routineAsks = useRoutines(
-    (s) => s.routines?.runs.filter((r) => r.state === "asking").length ?? 0,
+    (s) => s.routines?.runs.filter((r) => r.state === "asking" || r.state === "plan").length ?? 0,
   );
   const routineWorks = useStore((s) =>
     s.panes.some((p) => isRoutineRun(p) && p.running && p.activity === "working"),

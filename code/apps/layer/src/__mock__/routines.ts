@@ -14,6 +14,23 @@ type Spawn = (r: Routine, room: string, ask: boolean) => PaneInfo;
 
 const ROOMS = "/Users/you/.villain-worktrees/_chat/routines";
 
+/** What a routine on a schedule has of the ticket fields (ROUT-12). */
+const onSchedule = () =>
+  ({
+    starts: "schedule",
+    project: "",
+    label: "",
+    does: "plan",
+    limits: { at_once: 2, per_day: 6, prs: 1, tickets: 0, comments: 3 },
+    started: [],
+    held: [],
+    waiting: [],
+    more: false,
+    read_at: null,
+    read_error: "",
+    fresh: false,
+  }) satisfies Partial<Routine>;
+
 export function routineAnswers(seeded: boolean, spawn: Spawn) {
   const at = (days: number, hh: number, mm = 0) => {
     const d = new Date();
@@ -25,6 +42,7 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
     ? [
         {
           id: "r-brief",
+          ...onSchedule(),
           name: "Morning brief",
           prompt:
             "Read work_overview. Tell me what needs me today, at most five lines, the most pressing first: agents asking, PRs with changes requested or failed checks, tickets assigned to me that nobody started. Then one line for everything else.",
@@ -38,6 +56,7 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
         },
         {
           id: "r-sweep",
+          ...onSchedule(),
           name: "PR sweep",
           prompt:
             "List my open pull requests with list_prs. For each with failed checks or changes asked, say which and why in one line.",
@@ -51,6 +70,7 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
         },
         {
           id: "r-deps",
+          ...onSchedule(),
           name: "Dependency check",
           prompt: "",
           every: "weekly",
@@ -60,6 +80,28 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
           on: false,
           last_due: null,
           next: null,
+        },
+        {
+          ...onSchedule(),
+          id: "r-ready",
+          name: "Ready tickets",
+          prompt: "Keep each pull request small.",
+          every: "daily",
+          at: "08:00",
+          weekday: 0,
+          agent: { agent_id: "claude", model: "opus", effort: "high" },
+          on: true,
+          last_due: null,
+          next: null,
+          starts: "ticket",
+          project: "ACME",
+          label: "layer",
+          started: ["ACME-130", "ACME-150"],
+          held: [
+            { key: "ACME-155", title: "Show the release notes in the app" },
+            { key: "ACME-156", title: "Retry webhooks that time out" },
+          ],
+          read_at: at(0, new Date().getHours(), 0),
         },
       ]
     : [];
@@ -74,6 +116,12 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
     worked: false,
     said: "",
     ended: null,
+    ticket: null,
+    title: "",
+    task_id: null,
+    plan: false,
+    went_on: false,
+    used: { prs: 0, tickets: 0, comments: 0 },
     ...r,
   });
   const runs: RoutineRun[] = seeded
@@ -122,6 +170,29 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
           state: "failed",
           room: "",
           said: "Claude Code could not start: it is not signed in.",
+        }),
+        run({
+          id: "run-ready-2",
+          routine_id: "r-ready",
+          started: at(0, 9, 40),
+          state: "plan",
+          ticket: "ACME-130",
+          title: "Audit log export",
+          task_id: "t-audit",
+          plan: true,
+          said: "Spec ready: 4 steps. Add the export endpoint, stream rows as CSV, a button in Settings, tests.",
+          ended: at(0, 9, 52),
+        }),
+        run({
+          id: "run-ready-1",
+          routine_id: "r-ready",
+          started: at(0, 9, 10),
+          state: "taken",
+          ticket: "ACME-150",
+          title: "Rate-limit the search API",
+          room: "",
+          said: "Taken by Ada Lovelace",
+          ended: at(0, 9, 10),
         }),
       ]
     : [];
@@ -179,6 +250,7 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
         on: true,
         last_due: null,
         next: at(1, 8),
+        ...onSchedule(),
       };
       routines.push(r);
       changed();
@@ -198,7 +270,24 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
       if (p.model !== undefined) r.agent.model = p.model;
       if (p.effort !== undefined) r.agent.effort = p.effort;
       if (p.on !== undefined) r.on = p.on;
-      r.next = r.on ? at(1, Number(r.at.slice(0, 2)), Number(r.at.slice(3))) : null;
+      if (p.starts !== undefined) {
+        r.starts = p.starts;
+        if (p.starts === "ticket") r.on = false;
+      }
+      if (p.project !== undefined) r.project = p.project.trim();
+      if (p.label !== undefined) r.label = p.label.trim();
+      if (p.does !== undefined) r.does = p.does;
+      if (p.limits !== undefined) {
+        if (Object.values(p.limits).some((n) => n < 0 || n > 20))
+          throw new Error("A limit is a number from 0 to 20.");
+        r.limits = p.limits;
+      }
+      if (r.starts === "ticket" && r.on && (!r.project || !r.label))
+        throw new Error("Name the project and the label first, then turn it on.");
+      r.next =
+        r.starts === "schedule" && r.on
+          ? at(1, Number(r.at.slice(0, 2)), Number(r.at.slice(3)))
+          : null;
       changed();
       return null;
     },
@@ -210,6 +299,41 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
       return null;
     },
     routine_run_now: (a: Args) => start(find(a.id), null),
+    routine_look_now: (a: Args) => {
+      const r = find(a.id);
+      r.read_at = new Date().toISOString();
+      changed();
+      return null;
+    },
+    routine_start_held: (a: Args) => {
+      const r = find(a.id);
+      for (const t of r.held.splice(0)) {
+        r.started.push(t.key);
+        runs.unshift(
+          run({
+            id: `run-${t.key}`,
+            routine_id: r.id,
+            started: new Date().toISOString(),
+            state: "working",
+            room: "",
+            ticket: t.key,
+            title: t.title,
+            plan: r.does === "plan",
+          }),
+        );
+      }
+      changed();
+      return null;
+    },
+    routine_go_on: (a: Args) => {
+      const x = runs.find((r) => r.id === a.runId);
+      if (!x || x.state !== "plan") throw new Error("That run is not waiting for your Go on.");
+      x.state = "working";
+      x.went_on = true;
+      x.ended = null;
+      changed();
+      return null;
+    },
     routine_open_run: (a: Args) => {
       const x = runs.find((r) => r.id === a.runId);
       if (!x || !x.room) throw new Error("That run never started, so it has no conversation.");

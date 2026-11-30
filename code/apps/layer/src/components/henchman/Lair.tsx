@@ -4,8 +4,10 @@ import { goTo } from "../../lib/goto";
 import { useLair } from "../../lib/henchman-lair";
 import { useOrders } from "../../lib/henchman-orders";
 import { waiting, type Waiting } from "../../lib/lair";
+import { useRoutines } from "../../lib/routines";
 import type { TaskView } from "../../lib/types";
 import type { HenchmanNeed } from "../../lib/types-henchman";
+import type { RoutineRun } from "../../lib/types-routines";
 import { useStore } from "../../store";
 import { FinishTask } from "../FinishTask";
 import { ErrorMessage, useFailure } from "../ui";
@@ -36,10 +38,17 @@ export function LairColumn() {
   const [orders, setOrders] = useState(false);
   const [more, setMore] = useState(false);
   const failure = useFailure();
+  const routines = useRoutines((s) => s.routines);
+  const [going, setGoing] = useState<string | null>(null);
 
   const needs = useMemo(() => [...(lair?.needs ?? [])].reverse(), [lair]);
+  // A routine's plans first, then its runs that ask (ROUT-21): the user's
+  // to approve, never the Henchman's.
+  const plans = useMemo(() => routineNeeds(routines?.runs ?? []), [routines]);
+  const routineName = (run: RoutineRun) =>
+    routines?.routines.find((r) => r.id === run.routine_id)?.name ?? "a routine";
   const did = lair?.did ?? [];
-  const count = needs.length + waits.length;
+  const count = plans.length + needs.length + waits.length;
   const named = new Set(waits.flatMap((w) => (w.task ? [w.task.id] : [])));
   const others = tasks.filter((t) => !named.has(t.id)).length;
 
@@ -50,6 +59,24 @@ export function LairColumn() {
     } catch (e) {
       failure.fail(e);
     }
+  }
+
+  async function goOn(run: RoutineRun) {
+    failure.clear();
+    setGoing(run.id);
+    try {
+      await api.routineGoOn(run.id);
+    } catch (e) {
+      failure.fail(e);
+    } finally {
+      setGoing(null);
+    }
+  }
+
+  function openRun(run: RoutineRun) {
+    const task = tasks.find((t) => t.id === run.task_id);
+    if (task) select(task.id);
+    else failure.fail(new Error("Its task is gone."));
   }
 
   function openWait(w: Waiting) {
@@ -63,10 +90,25 @@ export function LairColumn() {
       <section>
         <h2 className="lair-h">Needs you {count > 0 && <span className="n">{count}</span>}</h2>
         {count === 0 && <div className="lair-calm">Nothing needs you.</div>}
+        {plans.map((run, i) => (
+          <NeedRow
+            key={run.id}
+            first={i === 0}
+            k={run.ticket}
+            at={run.ended ?? run.started}
+            text={`${run.state === "plan" ? "Plan ready" : "Asks you"} · ${routineName(run)}${
+              run.said ? `: ${run.said}` : ""
+            }`}
+            title={run.title}
+            act={run.state === "plan" ? (going === run.id ? "Going on…" : "Go on") : "Open"}
+            onAct={() => (run.state === "plan" ? void goOn(run) : openRun(run))}
+            also={run.state === "plan" ? { label: "Open", onClick: () => openRun(run) } : undefined}
+          />
+        ))}
         {needs.map((n, i) => (
           <NeedRow
             key={n.id}
-            first={i === 0}
+            first={plans.length === 0 && i === 0}
             k={n.key}
             at={n.at}
             text={n.text}
@@ -78,7 +120,7 @@ export function LairColumn() {
         {waits.map((w, i) => (
           <NeedRow
             key={w.id}
-            first={needs.length === 0 && i === 0}
+            first={plans.length + needs.length === 0 && i === 0}
             k={w.key}
             text={w.why}
             title={w.task?.name}
@@ -151,6 +193,7 @@ function NeedRow({
   title,
   act,
   onAct,
+  also,
   onDone,
 }: {
   first: boolean;
@@ -160,6 +203,8 @@ function NeedRow({
   title?: string;
   act: string | null;
   onAct: () => void;
+  /** A second action, as a link beside the first. */
+  also?: { label: string; onClick: () => void };
   onDone?: () => void;
 }) {
   const acts = (
@@ -167,6 +212,11 @@ function NeedRow({
       {act && (
         <button className={first ? "ui-button ui-button-primary" : "ui-link"} onClick={onAct}>
           {act}
+        </button>
+      )}
+      {also && (
+        <button className="ui-link" onClick={also.onClick}>
+          {also.label}
         </button>
       )}
       {onDone && (
@@ -185,6 +235,12 @@ function NeedRow({
       {first && <div className="acts">{acts}</div>}
     </div>
   );
+}
+
+/** Runs on a ticket the user must answer: plans ready first, then asks. */
+function routineNeeds(runs: RoutineRun[]): RoutineRun[] {
+  const mine = runs.filter((r) => r.task_id && (r.state === "plan" || r.state === "asking"));
+  return [...mine.filter((r) => r.state === "plan"), ...mine.filter((r) => r.state === "asking")];
 }
 
 /** "10:42" today, "Nov 14" before. */

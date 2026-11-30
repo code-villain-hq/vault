@@ -651,6 +651,7 @@ fn resolve_repos(state: &tauri::State<'_, AppState>, args: &Value) -> Result<Vec
 }
 
 async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) -> Result<Value> {
+    let args = commands::routine_hold(app, name, args, caller)?; // a routine's run, within its limits (ROUT-18)
     let state = app.state::<AppState>();
 
     // Listing transitions and dry-run cleanup are reads in all but name — they

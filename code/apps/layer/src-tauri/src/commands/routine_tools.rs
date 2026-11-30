@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::error::{Error, Result};
 use crate::mcp::{bool_prop, confirm_prop, required, str_prop, tool};
-use crate::routines::{self, RoutineView, Run};
+use crate::routines::{self, Routine, RoutineView, Run};
 
 use super::panes::CHAT_TASK_ID;
 use super::routines::{create, delete, start, update, RoutinePatch};
@@ -44,7 +44,20 @@ pub fn routine_listed() -> Vec<Value> {
             "agent_id": str_prop("An agent that runs as a conversation, e.g. claude; by default the Henchman's"),
             "model": str_prop("Its model; empty lets the agent decide"),
             "effort": str_prop("low, medium or high; empty lets the agent decide"),
-            "on": bool_prop("Whether it runs on its schedule; on by default")
+            "on": bool_prop("Whether it runs: on its schedule, or on each new ticket with its label. \
+                             One on a ticket is made off; turning it on needs confirm"),
+            "starts": { "type": "string", "enum": ["schedule", "ticket"],
+                        "description": "What starts it: its schedule (the default), or a ticket that gets its label" },
+            "project": str_prop("On a ticket: the tracker's project, a Jira project key or a workspace repository as owner/name"),
+            "label": str_prop("On a ticket: the label that starts a ticket"),
+            "does": { "type": "string", "enum": ["plan", "pr"],
+                      "description": "On a ticket: plan, then wait for the user's Go on (the default), or straight to draft pull requests" },
+            "limits": { "type": "object", "description": "What a run may do without the user, each 0 to 20; raising one needs confirm",
+                        "properties": {
+                            "at_once": { "type": "integer" }, "per_day": { "type": "integer" },
+                            "prs": { "type": "integer" }, "tickets": { "type": "integer" },
+                            "comments": { "type": "integer" } } },
+            "confirm": confirm_prop()
         })
     };
     let mut change = fields();
@@ -52,8 +65,9 @@ pub fn routine_listed() -> Vec<Value> {
     vec![
         tool(
             "list_routines",
-            "The routines on this Mac (prompts Layer runs on a schedule, each run a new chat): \
-             what each asks, when, with which agent, whether it is on, when it runs next, \
+            "The routines on this Mac: prompts Layer runs on a schedule, each run a new chat, \
+             or on each ticket that gets a label, each run a task. What each asks, what starts it, \
+             with which agent and limits, whether it is on, when it runs next, \
              and its newest runs with what they said.",
             json!({}),
             vec![],
@@ -105,12 +119,19 @@ pub async fn routine_call(app: &AppHandle, name: &str, args: Value, caller: Opti
             Ok(json!({ "routines": view.routines.iter().map(|r| shown(r, &view.runs)).collect::<Vec<_>>() }))
         }
         "create_routine" => {
-            let id = create(&handle, state, patch(&args)?)?;
+            let fields = patch(&args)?;
+            asked(&fields, &Routine::default(), &args)?;
+            let id = create(&handle, state, fields)?;
             one(&handle, state, &id)
         }
         "update_routine" => {
             let id = required(&args, "id")?.to_string();
-            update(&handle, state, &id, patch(&args)?)?;
+            let fields = patch(&args)?;
+            let was =
+                routines::read(&handle, state.config.folder(), |all| all.routines.iter().find(|r| r.id == id).cloned())
+                    .ok_or_else(|| Error::NotFound(format!("routine {id}")))?;
+            asked(&fields, &was, &args)?;
+            update(&handle, state, &id, fields)?;
             one(&handle, state, &id)
         }
         "run_routine" => {
@@ -124,6 +145,19 @@ pub async fn routine_call(app: &AppHandle, name: &str, args: Value, caller: Opti
         other => Err(Error::Other(format!("unknown tool {other}"))),
     })
     .await
+}
+
+/// Turning on a routine on a ticket, or raising a limit, lets it act while
+/// nobody watches: only with the user's yes (ROUT-11).
+fn asked(fields: &RoutinePatch, was: &Routine, args: &Value) -> Result<()> {
+    if fields.needs_yes(was) && args.get("confirm").and_then(Value::as_bool) != Some(true) {
+        return Err(Error::Other(
+            "Turning on a routine that starts on a ticket, or raising its limits, lets it act while \
+             nobody watches. Ask the user, then call again with confirm: true."
+                .into(),
+        ));
+    }
+    Ok(())
 }
 
 /// The fields of a routine the call sets; `id` and `confirm` are not one.
@@ -141,7 +175,9 @@ fn one(app: &AppHandle, state: &AppState, id: &str) -> Result<Value> {
 fn shown(r: &RoutineView, runs: &[Run]) -> Value {
     let mut v = serde_json::to_value(r).unwrap_or_default();
     if let Some(o) = v.as_object_mut() {
-        o.remove("last_due");
+        for kept in ["last_due", "started", "fresh"] {
+            o.remove(kept);
+        }
         o.insert(
             "runs".into(),
             runs.iter().filter(|x| x.routine_id == r.routine.id).take(RUNS).map(run_shown).collect(),
@@ -159,6 +195,9 @@ fn run_shown(run: &Run) -> Value {
         "state": run.state,
         "said": run.said,
         "ended": run.ended,
+        "ticket": run.ticket,
+        "title": run.title,
+        "task_id": run.task_id,
     })
 }
 

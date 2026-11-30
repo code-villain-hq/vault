@@ -172,13 +172,18 @@ pub fn spawn(app: AppHandle) -> std::io::Result<()> {
                     .into_iter()
                     .partition(|(p, _)| p.task_id == CHAT_TASK_ID && crate::commands::is_run_room(&state, &p.cwd));
                 let away = app.get_webview_window("main").is_some_and(|w| !w.is_focused().unwrap_or(false));
-                routines.pass(&app, &state, &runs, on && away);
+                let hidden = routines.pass(&app, &state, &runs, &panes, on && away);
+                let heard: Vec<_> =
+                    panes.iter().filter(|(p, _)| !hidden.from_henchman.contains(&p.id)).cloned().collect();
                 // Whatever the switch: the Henchman drives (HEN-9), it is not
-                // interrupting you.
-                henchman.pass(&state, &panes);
+                // interrupting you. A routine's plan is not its to approve
+                // (ROUT-21).
+                henchman.pass(&state, &heard);
                 // While a Henchman runs, the agents it hears of reach you
-                // through it, and only when it needs you (HEN-13).
-                let (count, news) = watch.pass(&henchman_quiet(&state, &panes), Instant::now());
+                // through it, and only when it needs you (HEN-13). A
+                // routine's runs reach you through their routine (ROUT-10).
+                let told: Vec<_> = heard.into_iter().filter(|(p, _)| !hidden.from_watch.contains(&p.id)).collect();
+                let (count, news) = watch.pass(&henchman_quiet(&state, &told), Instant::now());
                 let (needs, raised) = henchman_needs(&app, &state, &panes);
                 // Kept whatever the switch and wherever you are looking
                 // (MSG-2): the switch is about interrupting you.

@@ -47,6 +47,8 @@ pub struct Transition {
 pub struct Myself {
     #[serde(rename = "displayName")]
     pub display_name: String,
+    #[serde(rename = "accountId", default)]
+    pub account_id: String,
 }
 
 impl Jira {
@@ -120,6 +122,19 @@ impl Jira {
             return Err(Error::Other(format!("Jira {status}: {}", trim(&body))));
         }
         Ok(Ok(serde_json::from_str(&body)?))
+    }
+
+    /// Who the token belongs to, as tickets name their assignee.
+    pub async fn me(&self) -> Result<Myself> {
+        self.whoami().await?.map_err(|said| Error::Other(format!("Jira refused the token: {said}")))
+    }
+
+    /// Give a ticket to this account (ROUT-14).
+    pub async fn assign_to(&self, key: &str, account_id: &str) -> Result<()> {
+        let body = json!({ "accountId": account_id });
+        self.json(self.req(reqwest::Method::PUT, &format!("/rest/api/3/issue/{}/assignee", segment(key)?)).json(&body))
+            .await?;
+        Ok(())
     }
 
     /// Every issue type this site defines, with its icon inlined.
@@ -675,6 +690,17 @@ pub fn default_jql(project_key: Option<&str>) -> String {
         .map(|k| format!("project = {} AND ", jql_string(k)))
         .unwrap_or_default();
     format!("{scope}assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC")
+}
+
+/// A routine's tickets (ROUT-13): in `project`, with `label`, not done, and
+/// nobody's or yours, oldest first.
+pub fn labelled_jql(project: &str, label: &str) -> String {
+    format!(
+        "project = {} AND labels = {} AND statusCategory != Done \
+         AND (assignee IS EMPTY OR assignee = currentUser()) ORDER BY created ASC",
+        jql_string(project),
+        jql_string(label)
+    )
 }
 
 /// Quote a value as a JQL string literal.

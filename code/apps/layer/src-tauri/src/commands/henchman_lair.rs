@@ -191,6 +191,15 @@ pub fn henchman_logs(name: &str, args: &Value) -> bool {
         || args.get("confirm").and_then(Value::as_bool) == Some(true)
 }
 
+/// A line in Done for you for what a routine started (ROUT-22), whether
+/// or not the Henchman runs: the routine did it, not the Henchman.
+pub(crate) fn routine_did(app: &AppHandle, state: &AppState, task_id: Option<String>, key: String, what: String) {
+    change(app, state, |lair| {
+        lair.log(Did { at: Utc::now(), task_id, key: Some(key), what });
+        ((), true)
+    });
+}
+
 /// After a tool call succeeded: if the Henchman made it, a line in "Done
 /// for you" (HEN-14).
 pub fn henchman_did(app: &AppHandle, caller: Option<&str>, name: &str, args: &Value, result: &Value) {

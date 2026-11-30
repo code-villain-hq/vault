@@ -102,6 +102,10 @@ export function outcome(run: RoutineRun): string {
       return `working${late}`;
     case "asking":
       return `asking you${late}`;
+    case "plan":
+      return "waits for your Go on";
+    case "taken":
+      return run.said ? run.said.replace(/^Taken/, "taken") : "taken";
     case "done":
       return `${run.ended ? took(run.started, run.ended) : "done"}${late}`;
     case "stopped":
@@ -113,11 +117,30 @@ export function outcome(run: RoutineRun): string {
   }
 }
 
+/**
+ * The run a routine's list line speaks of: one waiting for the user first,
+ * then one at work, else the newest. A routine on a ticket has several.
+ */
+export function headline(runs: RoutineRun[], id: string): RoutineRun | undefined {
+  const its = runs.filter((r) => r.routine_id === id);
+  return (
+    its.find((r) => r.state === "plan") ??
+    its.find((r) => r.state === "asking") ??
+    its.find((r) => r.state === "working") ??
+    its[0]
+  );
+}
+
 /** What the list says under a routine's name: how it is doing, or when it runs next. */
 export function standing(r: Routine, last: RoutineRun | undefined): string {
   if (last?.state === "working") return "running";
   if (last?.state === "asking") return "asking you";
+  if (last?.state === "plan") return "plan ready";
   if (!r.on) return "off";
+  if (r.starts === "ticket") {
+    if (r.read_error) return "can't read its tickets";
+    return r.label ? `on the label ${r.label}` : "no label yet";
+  }
   if (!r.prompt.trim()) return "no prompt yet";
   return r.next ? `next ${day(r.next)}` : schedule(r);
 }

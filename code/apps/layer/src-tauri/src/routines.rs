@@ -18,6 +18,8 @@ use crate::config::HenchmanAgent;
 
 /// Runs kept per routine (ROUT-8).
 const RUNS_KEPT: usize = 30;
+/// Tickets a routine remembers starting (ROUT-14).
+const STARTED_KEPT: usize = 500;
 /// A run started this long after its time caught up (ROUT-6): Layer was
 /// closed or the Mac asleep. Under it, the pass was only a few seconds late.
 const LATE_AFTER: chrono::Duration = chrono::Duration::minutes(2);
@@ -30,6 +32,76 @@ pub enum Every {
     Daily,
     Weekdays,
     Weekly,
+}
+
+/// What starts a routine (ROUT-12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Starts {
+    #[default]
+    Schedule,
+    Ticket,
+}
+
+/// What a routine on a ticket does with it (ROUT-14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Does {
+    /// Plan, then ask you: it stops once the spec is ready.
+    #[default]
+    Plan,
+    /// Straight to a pull request, as a draft.
+    Pr,
+}
+
+/// What a routine may do on its own (ROUT-18). Each is 0 to 20.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Limits {
+    /// Runs working, asking or waiting for Go on.
+    pub at_once: u32,
+    /// Runs started a day, on the Mac's clock.
+    pub per_day: u32,
+    /// `open_prs` calls, each run; each opens its task's drafts.
+    pub prs: u32,
+    /// Tickets it files, each run.
+    pub tickets: u32,
+    /// Comments, each run, on its own ticket and pull requests.
+    pub comments: u32,
+}
+
+/// The highest any limit goes (ROUT-18).
+pub const LIMIT_MAX: u32 = 20;
+
+impl Default for Limits {
+    /// A routine on a ticket's.
+    fn default() -> Self {
+        Self { at_once: 2, per_day: 6, prs: 1, tickets: 0, comments: 3 }
+    }
+}
+
+impl Limits {
+    pub fn within(&self) -> bool {
+        [self.at_once, self.per_day, self.prs, self.tickets, self.comments].iter().all(|n| *n <= LIMIT_MAX)
+    }
+
+    /// Whether any is higher than in `was`: through an agent, that needs
+    /// the user's yes (ROUT-11).
+    pub fn raises(&self, was: &Limits) -> bool {
+        self.at_once > was.at_once
+            || self.per_day > was.per_day
+            || self.prs > was.prs
+            || self.tickets > was.tickets
+            || self.comments > was.comments
+    }
+}
+
+/// A ticket as a routine's page lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Waiting {
+    pub key: String,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -49,6 +121,37 @@ pub struct Routine {
     /// The newest time it was due that has been dealt with: run, skipped,
     /// or passed while it was off or being made (ROUT-5).
     pub last_due: Option<DateTime<Utc>>,
+    pub starts: Starts,
+    /// On a ticket: the tracker's project (a Jira project key, or a
+    /// workspace repository as `owner/name`) and the label (ROUT-13).
+    pub project: String,
+    pub label: String,
+    pub does: Does,
+    pub limits: Limits,
+    /// Tickets it started, newest last, so each starts once (ROUT-14).
+    pub started: Vec<String>,
+    /// Tickets that had the label when it was turned on or pointed
+    /// elsewhere: listed with Start them, never started on their own.
+    pub held: Vec<Waiting>,
+    /// Its tickets past its limits on the last read, oldest first.
+    pub waiting: Vec<Waiting>,
+    /// The last read found more than it reads at once.
+    pub more: bool,
+    pub read_at: Option<DateTime<Utc>>,
+    /// Why the last read failed; empty when it worked.
+    pub read_error: String,
+    /// The next read is a snapshot for `held`, not tickets to start.
+    pub fresh: bool,
+}
+
+impl Routine {
+    /// Remember a ticket started, keeping only the newest.
+    pub fn remember(&mut self, key: &str) {
+        self.started.retain(|k| k != key);
+        self.started.push(key.to_string());
+        let over = self.started.len().saturating_sub(STARTED_KEPT);
+        self.started.drain(..over);
+    }
 }
 
 impl Default for Routine {
@@ -63,16 +166,33 @@ impl Default for Routine {
             agent: HenchmanAgent::default(),
             on: true,
             last_due: None,
+            starts: Starts::Schedule,
+            project: String::new(),
+            label: String::new(),
+            does: Does::Plan,
+            limits: Limits::default(),
+            started: Vec::new(),
+            held: Vec::new(),
+            waiting: Vec::new(),
+            more: false,
+            read_at: None,
+            read_error: String::new(),
+            fresh: false,
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RunState {
+    #[default]
     Working,
     Asking,
+    /// Its spec is ready; it waits for the user's Go on (ROUT-21).
+    Plan,
     Done,
+    /// Someone else had the ticket by the time it was read again (ROUT-14).
+    Taken,
     Stopped,
     Skipped,
     Failed,
@@ -81,11 +201,11 @@ pub enum RunState {
 impl RunState {
     /// Still at it: a new time is skipped (ROUT-7) and its pane stays.
     pub fn live(self) -> bool {
-        matches!(self, RunState::Working | RunState::Asking)
+        matches!(self, RunState::Working | RunState::Asking | RunState::Plan)
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Run {
     pub id: String,
     pub routine_id: String,
@@ -111,6 +231,30 @@ pub struct Run {
     pub said: String,
     #[serde(default)]
     pub ended: Option<DateTime<Utc>>,
+    /// On a ticket: its key and title, and the task it started (ROUT-20).
+    #[serde(default)]
+    pub ticket: Option<String>,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub task_id: Option<String>,
+    /// It plans first, and the user said Go on (ROUT-21).
+    #[serde(default)]
+    pub plan: bool,
+    #[serde(default)]
+    pub went_on: bool,
+    /// What it did on its own, against its routine's limits (ROUT-18).
+    #[serde(default)]
+    pub used: Used,
+}
+
+/// A run's outward steps so far (ROUT-18).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Used {
+    pub prs: u32,
+    pub tickets: u32,
+    pub comments: u32,
 }
 
 /// What `routines.json` holds.
@@ -179,11 +323,22 @@ impl Routines {
         });
     }
 
+    /// The live run that works in `task`, if a routine started it.
+    pub fn task_run(&self, task: &str) -> Option<&Run> {
+        self.runs.iter().find(|r| r.state.live() && r.task_id.as_deref() == Some(task))
+    }
+
     /// Runs left at work by a Layer that quit: nothing watches them now,
-    /// and they are not put back at launch (ROUT-4, ROUT-9).
+    /// and they are not put back at launch (ROUT-4, ROUT-9). A run in a
+    /// task stays as it was: its task's agent is put back with the task,
+    /// and the pass finds it again.
     fn stop_left_over(&mut self) {
         let now = Utc::now();
         for run in self.runs.iter_mut().filter(|r| r.state.live()) {
+            if run.task_id.is_some() {
+                run.pane_id = None;
+                continue;
+            }
             run.state = RunState::Stopped;
             run.pane_id = None;
             run.ended.get_or_insert(now);
@@ -419,6 +574,7 @@ mod tests {
             worked: true,
             said: String::new(),
             ended: None,
+            ..Default::default()
         };
         all.add_run(run(0, "other"));
         for i in 1..=RUNS_KEPT + 5 {
@@ -448,6 +604,7 @@ mod tests {
                 worked: true,
                 said: String::new(),
                 ended: None,
+                ..Default::default()
             }],
         };
         std::fs::write(dir.join("routines.json"), serde_json::to_vec(&left).unwrap()).unwrap();

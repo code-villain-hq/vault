@@ -233,6 +233,25 @@ pub(super) async fn file(client: &GitHub, issues: &Issues, new: &NewTicket) -> R
     Ok(format!("{owner}/{name}#{number}"))
 }
 
+/// A routine's issues (ROUT-13): open, in one of the workspace's
+/// repositories, with the label, nobody's or yours, oldest first.
+pub(super) async fn labelled(
+    client: &GitHub,
+    issues: &Issues,
+    repo: &str,
+    label: &str,
+    cap: usize,
+) -> Result<TicketPage> {
+    let (owner, name, _) = in_workspace(issues, &format!("{}#1", repo.trim()))?;
+    let query = format!("repo:{owner}/{name} is:issue is:open archived:false label:\"{label}\" sort:created-asc");
+    let mut page = client.search_issues(&query, cap).await?;
+    if page.issues.iter().any(|t| t.assignee.is_some()) {
+        let me = client.login().await?;
+        page.issues.retain(|t| t.assignee.as_deref().is_none_or(|a| a.eq_ignore_ascii_case(&me)));
+    }
+    Ok(page)
+}
+
 /// An issue has no state to move to, so starting work on one gives it to
 /// you, unless someone has it (TKT-18).
 pub(super) async fn take(client: &GitHub, issues: &Issues, ticket: &Ticket) -> Result<()> {

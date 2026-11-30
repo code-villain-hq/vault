@@ -84,7 +84,7 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
     };
     let henchman = super::henchman::is_room(std::path::Path::new(&opts.cwd));
     // A routine's run, on its routine's model and effort (ROUT-4).
-    let presets = match super::routines::run_agent(app, state, &opts.cwd) {
+    let presets = match super::routines::run_agent(app, state, &opts.task_id, &opts.cwd) {
         Some(chosen) => super::henchman::presets(&chosen, def.id),
         None => launch_presets(&state.config.read(), &opts.cwd, henchman, def.id),
     };

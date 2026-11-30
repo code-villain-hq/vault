@@ -2,9 +2,7 @@
 //! from the attention pass. When a routine is due and what is kept of it
 //! is `crate::routines`.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local, Utc};
 use serde::Deserialize;
@@ -13,21 +11,12 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::agents;
 use crate::config::HenchmanAgent;
 use crate::error::{Error, Result};
-use crate::messages::{self, Kind, Level, New};
-use crate::pty::{Activity, PaneInfo};
-use crate::routines::{self, Every, Routine, Routines, Run, RunState, View};
-use crate::target::Target;
+use crate::pty::PaneInfo;
+use crate::routines::{self, Does, Every, Limits, Routine, Routines, Run, RunState, Starts, View};
 
 use super::acp_panes::{self, Start};
-use super::henchman_tools::{cut, last_turn};
 use super::panes::{Resume, CHAT_TASK_ID};
 use super::AppState;
-
-/// At launch, routines wait this long, so the agents Layer puts back start
-/// first (ROUT-6, LOOP-11).
-const HOLD: Duration = Duration::from_secs(60);
-/// How much of what a run said its row shows.
-const SAID: usize = 160;
 
 /// Where every run's room is: `_chat/routines/<routine>/<run>` (ROUT-4).
 fn rooms(state: &AppState) -> PathBuf {
@@ -40,15 +29,21 @@ pub(crate) fn is_run_room(state: &AppState, cwd: &str) -> bool {
     Path::new(cwd).starts_with(rooms(state))
 }
 
-/// The agent a run in `cwd` was started with, to open it on its routine's
-/// model and effort (ROUT-4); none for any other folder.
-pub(crate) fn run_agent(app: &AppHandle, state: &AppState, cwd: &str) -> Option<HenchmanAgent> {
-    let routine = Path::new(cwd).strip_prefix(rooms(state)).ok()?.components().next()?;
-    let id = routine.as_os_str().to_string_lossy().to_string();
+/// The agent a run in `cwd`, or a ticket's run in `task`, was started
+/// with, to open it on its routine's model and effort (ROUT-4); none for
+/// any other agent.
+pub(crate) fn run_agent(app: &AppHandle, state: &AppState, task: &str, cwd: &str) -> Option<HenchmanAgent> {
+    let id = match Path::new(cwd).strip_prefix(rooms(state)).ok().and_then(|p| p.components().next()) {
+        Some(routine) => routine.as_os_str().to_string_lossy().to_string(),
+        None if task != CHAT_TASK_ID => {
+            routines::read(app, state.config.folder(), |all| all.task_run(task).map(|r| r.routine_id.clone()))?
+        }
+        None => return None,
+    };
     routines::read(app, state.config.folder(), |all| all.routines.iter().find(|r| r.id == id).map(|r| r.agent.clone()))
 }
 
-fn new_id() -> String {
+pub(super) fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()[..8].to_string()
 }
 
@@ -156,6 +151,7 @@ pub(crate) fn start(
         worked: false,
         said: String::new(),
         ended: None,
+        ..Default::default()
     };
     match open(app, state, &routine, &room, Resume::No) {
         Ok(pane) => {
@@ -242,6 +238,22 @@ pub struct RoutinePatch {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub on: Option<bool>,
+    pub starts: Option<Starts>,
+    pub project: Option<String>,
+    pub label: Option<String>,
+    pub does: Option<Does>,
+    pub limits: Option<Limits>,
+}
+
+impl RoutinePatch {
+    /// Whether it lets `r` act while nobody watches where it did not: turns
+    /// on a routine on a ticket, or raises a limit. Through an agent, that
+    /// needs the user's yes (ROUT-11).
+    pub(crate) fn needs_yes(&self, r: &Routine) -> bool {
+        let starts = self.starts.unwrap_or(r.starts);
+        let turns_on = self.on == Some(true) && (!r.on || r.starts != starts);
+        (starts == Starts::Ticket && turns_on) || self.limits.is_some_and(|l| l.raises(&r.limits))
+    }
 }
 
 /// Change a routine (ROUT-2). Another time, or turning it on, waits for
@@ -276,6 +288,14 @@ fn check_agent(patch: &RoutinePatch) -> Result<()> {
 fn apply(r: &mut Routine, patch: RoutinePatch, now: &DateTime<Local>) -> Result<()> {
     // Every field is checked before any is changed: a refused change
     // leaves the routine as it was.
+    if let Some(label) = patch.label.as_deref().filter(|l| !l.trim().is_empty()) {
+        crate::tickets::check_label(label)?;
+    }
+    if patch.limits.is_some_and(|l| !l.within()) {
+        return Err(Error::Other(format!("A limit is a number from 0 to {}.", routines::LIMIT_MAX)));
+    }
+    let mut next = r.clone();
+    tickets_part(&mut next, &patch)?;
     let name = patch.name.as_deref().map(str::trim);
     if name.is_some_and(str::is_empty) {
         return Err(Error::Other("A routine needs a name.".into()));
@@ -286,6 +306,7 @@ fn apply(r: &mut Routine, patch: RoutinePatch, now: &DateTime<Local>) -> Result<
     if patch.weekday.is_some_and(|d| d > 6) {
         return Err(Error::Other("A week has seven days.".into()));
     }
+    *r = next;
     if let Some(name) = name {
         r.name = name.to_string();
     }
@@ -313,6 +334,44 @@ fn apply(r: &mut Routine, patch: RoutinePatch, now: &DateTime<Local>) -> Result<
     }
     if was != (r.every, r.at.clone(), r.weekday, r.on) {
         routines::settle(r, now);
+    }
+    Ok(())
+}
+
+/// What a routine on a ticket reads and does (ROUT-12 to ROUT-14, ROUT-18).
+/// One switched to tickets is made off: its project and label come first.
+/// Turned on, or pointed at another project or label, its next read is a
+/// snapshot: the tickets already there wait for Start them (ROUT-13).
+fn tickets_part(r: &mut Routine, patch: &RoutinePatch) -> Result<()> {
+    let was = (r.starts, r.on, r.project.clone(), r.label.clone());
+    if let Some(starts) = patch.starts {
+        if starts != r.starts {
+            r.on = starts == Starts::Schedule && r.on;
+        }
+        r.starts = starts;
+    }
+    if let Some(project) = &patch.project {
+        r.project = project.trim().to_string();
+    }
+    if let Some(label) = &patch.label {
+        r.label = label.trim().to_string();
+    }
+    r.does = patch.does.unwrap_or(r.does);
+    r.limits = patch.limits.unwrap_or(r.limits);
+    if r.starts != Starts::Ticket {
+        return Ok(());
+    }
+    // `on` is the patch's, as `apply` sets it after this.
+    let on = patch.on.unwrap_or(r.on);
+    if on && (r.project.is_empty() || r.label.is_empty()) {
+        return Err(Error::Other("Name the project and the label first: they say which tickets it starts.".into()));
+    }
+    if on && (!was.1 || was.0 != Starts::Ticket || was.2 != r.project || was.3 != r.label) {
+        r.fresh = true;
+        r.held.clear();
+        r.waiting.clear();
+        r.more = false;
+        r.read_error.clear();
     }
     Ok(())
 }
@@ -392,268 +451,9 @@ pub async fn routine_open_run(app: AppHandle, run_id: String) -> Result<PaneInfo
     .await
 }
 
-/// What the attention pass keeps between passes for routines.
-pub struct RoutineWatch {
-    began: Instant,
-}
-
-impl Default for RoutineWatch {
-    fn default() -> Self {
-        Self { began: Instant::now() }
-    }
-}
-
-/// What a run's pane says it is doing, read before the routines are locked.
-struct Seen {
-    running: bool,
-    activity: Activity,
-    said: Option<String>,
-    session: Option<String>,
-}
-
-/// How a live run stands now, and the news it makes: `Some(asking)` when it
-/// starts asking (true) or finishes (false).
-fn advance(run: &mut Run, seen: Option<&Seen>, now: DateTime<Utc>) -> Option<bool> {
-    if run.session.is_none() {
-        run.session = seen.and_then(|s| s.session.clone());
-    }
-    let Some(seen) = seen.filter(|s| s.running) else {
-        run.state = RunState::Stopped;
-        run.ended = Some(now);
-        if run.said.is_empty() {
-            run.said = "Its agent stopped before it finished.".into();
-        }
-        return None;
-    };
-    match seen.activity {
-        Activity::Working => {
-            run.worked = true;
-            run.state = RunState::Working;
-            None
-        }
-        Activity::Asking => {
-            let news = run.state != RunState::Asking;
-            run.state = RunState::Asking;
-            news.then_some(true)
-        }
-        Activity::Done => finish(run, seen, now),
-        Activity::Idle if run.worked => finish(run, seen, now),
-        Activity::Idle => None,
-    }
-}
-
-fn finish(run: &mut Run, seen: &Seen, now: DateTime<Utc>) -> Option<bool> {
-    run.state = RunState::Done;
-    run.ended = Some(now);
-    run.said = seen.said.clone().unwrap_or_default();
-    Some(false)
-}
-
-/// The first line of what an agent said, without its Markdown marks.
-fn first_line(text: &str) -> String {
-    let line = text
-        .lines()
-        .map(|l| l.trim().trim_start_matches(['#', '>', '-', '*', ' ']).trim_end_matches(['*', ' ']))
-        .find(|l| !l.is_empty())
-        .unwrap_or("");
-    cut(line, SAID)
-}
-
-impl RoutineWatch {
-    /// One pass: watch the runs at work, and start the routines that are
-    /// due (ROUT-5 to ROUT-7, ROUT-10). `runs` are the panes in run rooms.
-    pub fn pass(&mut self, app: &AppHandle, state: &AppState, runs: &[(PaneInfo, bool)], notify: bool) {
-        let folder = state.config.folder().to_path_buf();
-        let seen: HashMap<&str, Seen> = runs
-            .iter()
-            .map(|(p, _)| {
-                let ended = matches!(p.activity, Activity::Done | Activity::Idle);
-                let said = ended
-                    .then(|| state.ptys.acp_read(&p.id, None).ok())
-                    .flatten()
-                    .map(|v| first_line(&last_turn(v.changes.entries.iter().map(|e| &e.body)).0));
-                let seen = Seen {
-                    running: p.running,
-                    activity: p.activity,
-                    said,
-                    session: state.ptys.session(&p.id).ok().flatten(),
-                };
-                (p.id.as_str(), seen)
-            })
-            .collect();
-        let now = Utc::now();
-        let news = routines::change(app, &folder, |all| {
-            let names: HashMap<String, String> = all.routines.iter().map(|r| (r.id.clone(), r.name.clone())).collect();
-            let mut news = Vec::new();
-            let mut changed = false;
-            for run in all.runs.iter_mut().filter(|r| r.state.live()) {
-                let before = run.clone();
-                let seen = run.pane_id.as_deref().and_then(|p| seen.get(p));
-                if let Some(asking) = advance(run, seen, now) {
-                    let name = names.get(&run.routine_id).cloned().unwrap_or_default();
-                    news.push((name, run.routine_id.clone(), asking, run.said.clone()));
-                }
-                changed |= *run != before;
-            }
-            (news, changed)
-        });
-        if !news.is_empty() {
-            tell(app, &news, notify);
-        }
-        if self.began.elapsed() < HOLD {
-            return;
-        }
-        self.start_due(app, state, &folder);
-    }
-
-    fn start_due(&self, app: &AppHandle, state: &AppState, folder: &Path) {
-        let now = Local::now();
-        let due = routines::change(app, folder, |all| {
-            let mut due = Vec::new();
-            let mut skipped = Vec::new();
-            let mut changed = false;
-            let live: Vec<String> = all.runs.iter().filter(|r| r.state.live()).map(|r| r.routine_id.clone()).collect();
-            for r in all.routines.iter_mut() {
-                let before = r.last_due;
-                let Some((at, late)) = routines::take_due(r, &now) else {
-                    changed |= r.last_due != before;
-                    continue;
-                };
-                changed = true;
-                if r.prompt.trim().is_empty() {
-                    continue;
-                }
-                if live.contains(&r.id) {
-                    skipped.push(skip(r, at));
-                } else {
-                    due.push((r.id.clone(), at, late));
-                }
-            }
-            for run in skipped {
-                all.add_run(run);
-            }
-            (due, changed)
-        });
-        for (id, at, late) in due {
-            if let Err(e) = start(app, state, &id, Some(at), late) {
-                eprintln!("routine {id} did not start: {e}");
-            }
-        }
-    }
-}
-
-/// A time passed while the run before was still at it (ROUT-7).
-fn skip(r: &Routine, at: DateTime<Utc>) -> Run {
-    let now = Utc::now();
-    Run {
-        id: new_id(),
-        routine_id: r.id.clone(),
-        due: Some(at),
-        started: now,
-        caught_up: false,
-        room: String::new(),
-        pane_id: None,
-        session: None,
-        state: RunState::Skipped,
-        worked: false,
-        said: "The run before was still at work.".into(),
-        ended: Some(now),
-    }
-}
-
-/// Into the message center always, as banners while the window is away and
-/// the switch is on (ROUT-10). Each opens its routine.
-fn tell(app: &AppHandle, news: &[(String, String, bool, String)], notify: bool) {
-    let lines: Vec<(String, String, String, Level)> = news
-        .iter()
-        .map(|(name, routine, asking, said)| {
-            let body = match (asking, said.is_empty()) {
-                (true, _) => "is asking for your permission".to_string(),
-                (false, true) => "has finished".to_string(),
-                (false, false) => said.clone(),
-            };
-            let level = if *asking { Level::Info } else { Level::Success };
-            (name.clone(), body, Target::Routine(routine).to_string(), level)
-        })
-        .collect();
-    messages::record_all(
-        app,
-        lines
-            .iter()
-            .map(|(title, body, target, level)| New {
-                kind: Kind::Agent,
-                level: *level,
-                title: title.clone(),
-                body: body.clone(),
-                target: Some(target.clone()),
-            })
-            .collect(),
-    );
-    if notify {
-        for (title, body, target, _) in lines {
-            let _ = super::banner(app, title, body, target);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn run() -> Run {
-        Run {
-            id: "a".into(),
-            routine_id: "r1".into(),
-            due: None,
-            started: Utc::now(),
-            caught_up: false,
-            room: "/x".into(),
-            pane_id: Some("p1".into()),
-            session: None,
-            state: RunState::Working,
-            worked: false,
-            said: String::new(),
-            ended: None,
-        }
-    }
-
-    fn seen(activity: Activity) -> Seen {
-        Seen { running: true, activity, said: Some("Nothing needs you.".into()), session: Some("s1".into()) }
-    }
-
-    #[test]
-    fn a_run_quiet_before_it_has_worked_is_still_starting() {
-        let mut r = run();
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Utc::now()), None);
-        assert_eq!(r.state, RunState::Working);
-        assert_eq!(r.session.as_deref(), Some("s1"), "its conversation is kept as soon as it has one");
-    }
-
-    #[test]
-    fn a_run_that_worked_and_went_quiet_is_done_with_what_it_said() {
-        let mut r = run();
-        advance(&mut r, Some(&seen(Activity::Working)), Utc::now());
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Utc::now()), Some(false));
-        assert_eq!(r.state, RunState::Done);
-        assert_eq!(r.said, "Nothing needs you.");
-        assert!(r.ended.is_some());
-    }
-
-    #[test]
-    fn a_run_that_asks_is_news_once() {
-        let mut r = run();
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Asking)), Utc::now()), Some(true));
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Asking)), Utc::now()), None);
-        assert_eq!(r.state, RunState::Asking);
-    }
-
-    #[test]
-    fn a_run_whose_pane_has_gone_is_stopped() {
-        let mut r = run();
-        assert_eq!(advance(&mut r, None, Utc::now()), None);
-        assert_eq!(r.state, RunState::Stopped);
-        assert!(!r.said.is_empty());
-    }
 
     #[test]
     fn another_time_waits_for_the_next_one_but_a_new_prompt_changes_nothing_else() {
@@ -711,10 +511,5 @@ mod tests {
     fn an_hourly_routine_says_its_minute() {
         let r = Routine { every: Every::Hourly, at: "08:15".into(), ..Default::default() };
         assert_eq!(schedule(&r), "every hour at minute 15");
-    }
-
-    #[test]
-    fn a_runs_row_shows_the_first_line_it_said_without_markdown() {
-        assert_eq!(first_line("\n## **3 need you**\n- LAY-212"), "3 need you");
     }
 }
