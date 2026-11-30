@@ -4083,8 +4083,14 @@ paper.
   worktrees are there for its spec: they are read while it is drafted
   (SPEC-5) and its spec is committed there by Commit spec (SPEC-35). No agent
   writes code in them, the epic's branch is never pushed, and it opens no
-  pull request. Its page has the tabs Sub-tasks and Spec only, and its
-  header neither Update from base nor the worktree counts.
+  pull request. Layer MUST hold to that whatever its agents are told:
+  Push and Open pull request refuse an epic, and every agent started in
+  one gets git configuration in its environment (`GIT_CONFIG_*`) that
+  sends any push to a path that is no repository, named for why. So
+  `git push`, `--no-verify` included, and `gh pr create` fail for every
+  agent CLI, and fetching still works. Its chat offers a fix it is asked
+  for as a ticket under the epic. Its page has the tabs Sub-tasks and Spec
+  only, and its header neither Update from base nor the worktree counts.
 - **EPIC-2** Start work on an epic-level ticket (hierarchy level 1 or
   above, TKT-2) MUST make an epic: the repositories picked as for any
   ticket (TKT-1), no agent started, and the ticket not moved. It opens on

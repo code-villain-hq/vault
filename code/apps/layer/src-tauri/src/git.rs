@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 
 mod landed;
+mod no_push;
 mod only;
 mod outgoing;
 mod pushes;
@@ -19,6 +20,7 @@ mod store;
 mod tags;
 mod upkeep;
 pub use landed::{all_landed, have_commit, landed_through};
+pub(crate) use no_push::refusing_pushes;
 pub use only::{commit_only, committed_texts, head_commit};
 pub use outgoing::{outgoing_commits, outgoing_from, outgoing_patch};
 pub use pushes::last_push;

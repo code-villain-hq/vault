@@ -30,7 +30,7 @@ pub async fn github_open_prs(
     skip: Vec<String>,
 ) -> Result<Vec<RepoResult>> {
     let task = state.config.task(&task_id)?;
-    super::pr_task::not_a_review(&task, "pushed or opened as a pull request")?;
+    super::never_pushed::refuse(&task, "pushed or opened as a pull request")?;
     let gate = super::github::github_gate(&state).await;
     let tracker = linked_tracker(&state, &task).ok();
     let kind = state.config.with(|c| c.tracker_in_use());

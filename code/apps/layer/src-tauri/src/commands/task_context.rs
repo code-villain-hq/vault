@@ -233,7 +233,9 @@ requests. Each sub-task is a ticket and a task of its own, with its own agents. 
 `epic_subtasks` lists them with their state and what each waits for; \
 `subtask_start` starts one whose waits have merged, after the person says so; \
 `subtask_tell` passes a message to a sub-task's agents. Bring a sub-task's \
-question to the person rather than answering it yourself.
+question to the person rather than answering it yourself. Layer refuses any \
+push from here. A fix the person asks for is a sub-task too: offer to file it \
+as a ticket under this epic, and it is worked on in a task of its own.
 
 ";
 

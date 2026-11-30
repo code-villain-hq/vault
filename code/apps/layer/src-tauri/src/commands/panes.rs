@@ -328,7 +328,8 @@ pub(crate) fn start_agent(
             let _ = crate::mcp::write_config(&dir);
         }
         let opened_on = resume.session();
-        let start = super::acp_panes::Start { task_id, checkout_id, cwd, title, prompt, resume };
+        let env = super::never_pushed::agent_env(&task);
+        let start = super::acp_panes::Start { task_id, checkout_id, cwd, title, prompt, resume, env };
         let pane = super::acp_panes::start(app, state, def, start)?;
         remember_pane(app, state, &pane, opened_on);
         return Ok(pane);
@@ -355,7 +356,8 @@ pub(crate) fn start_agent(
     }
 
     pretrust_own_dir(state, &agent_id, &cwd);
-    let env = plug_in(app, def, &mut args, own.as_deref());
+    let mut env = plug_in(app, def, &mut args, own.as_deref());
+    env.extend(super::never_pushed::agent_env(&task));
     let auto = state.config.with(|c| c.ui.agents_auto_mode);
     args.extend(agents::mode_args(def, auto).iter().map(|a| a.to_string()));
     // Last: see `agents::task_folder_args`.
@@ -775,6 +777,7 @@ pub(crate) fn open_chat(
             title,
             prompt,
             resume,
+            env: Vec::new(),
         };
         let pane = super::acp_panes::start(app, state, def, start)?;
         remember_pane(app, state, &pane, opened_on);

@@ -146,6 +146,7 @@ mod landed;
 mod limits;
 mod loops;
 mod messages;
+mod never_pushed;
 mod notes;
 mod open_prs;
 mod outgoing;

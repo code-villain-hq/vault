@@ -72,6 +72,7 @@ fn open(app: &AppHandle, state: &AppState, routine: &Routine, room: &Path, resum
         title: routine.name.clone(),
         prompt: (resume == Resume::No).then(|| routine.prompt.clone()),
         resume,
+        env: Vec::new(),
     };
     acp_panes::start(app, state, def, start)
 }

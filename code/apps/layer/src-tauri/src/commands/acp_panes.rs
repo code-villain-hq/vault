@@ -21,6 +21,8 @@ pub(crate) struct Start {
     pub title: String,
     pub prompt: Option<String>,
     pub resume: Resume,
+    /// Added to the agent's environment (`never_pushed::agent_env`).
+    pub env: Vec<(String, String)>,
 }
 
 /// Start `def` over ACP in a pane of its own (ACP-1). Nothing is written for
@@ -76,7 +78,7 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
         cols: None,
         initial_input: None,
         prompted: prompt.is_some(),
-        env: Vec::new(),
+        env: s.env,
         title_activity: None,
         title_topic: None,
     };
