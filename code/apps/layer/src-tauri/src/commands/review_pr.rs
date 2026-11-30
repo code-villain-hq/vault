@@ -70,6 +70,15 @@ pub(crate) fn after_push_later(app: &AppHandle, task_id: &str) {
     });
 }
 
+/// A review ended: carry it into the pull requests, and when a push came
+/// while it ran (`pushed`), review that push's head too (REVW-12).
+pub(crate) fn after_review(app: &AppHandle, task_id: &str, pushed: bool) {
+    publish_later(app, task_id);
+    if pushed {
+        after_push_later(app, task_id);
+    }
+}
+
 /// Whether a review started (and so publishes by itself).
 async fn review_again(app: &AppHandle, task_id: &str) -> Result<bool> {
     let state = app.state::<AppState>();
@@ -104,6 +113,7 @@ async fn review_again(app: &AppHandle, task_id: &str) -> Result<bool> {
     }
     let (app, id) = (app.clone(), task_id.to_string());
     let started = super::off_runtime(move || super::review_run::start(&app, &id, Trigger::Push)).await??;
+    // Running: the push is kept, and that review's end looks again.
     Ok(matches!(started, super::Start::Started | super::Start::Running))
 }
 

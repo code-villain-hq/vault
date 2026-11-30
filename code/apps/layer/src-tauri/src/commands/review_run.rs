@@ -529,7 +529,7 @@ pub(crate) fn start(app: &AppHandle, task_id: &str, trigger: Trigger) -> Result<
         (_, None) => 1,
     };
     let started_ms = review::now_ms();
-    if !review::begin(task_id, started_ms) {
+    if !review::begin(task_id, started_ms, trigger == Trigger::Push) {
         return Ok(Start::Running);
     }
     let inputs = match gather(&state, &task) {
@@ -557,9 +557,9 @@ pub(crate) fn start(app: &AppHandle, task_id: &str, trigger: Trigger) -> Result<
             eprintln!("villain-layer: review of {id} could not be saved: {e}");
         }
         review::unmark_running(&dir);
-        review::end(&id);
+        let pushed = review::end(&id);
         review::changed(&app, &id);
-        super::review_pr::publish_later(&app, &id);
+        super::review_pr::after_review(&app, &id, pushed);
     });
     Ok(Start::Started)
 }

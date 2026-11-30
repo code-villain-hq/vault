@@ -5077,7 +5077,9 @@ code only inside a finding.
   push` from the task's folder, an agent's in its terminal included. Layer
   sees those in the reflog of the app's copy of the repository, which logs
   a push as "update by push" and a fetch of someone else's as a fetch,
-  which starts nothing. Settings → Code can turn this off. After five
+  which starts nothing. A push while a review runs MUST NOT be lost: when
+  that review ends and the branch has moved since, the next starts.
+  Settings → Code can turn this off. After five
   automatic reviews in a row, the next waits for Review, and the tab says
   why: a builder and a reviewer that disagree must not loop for ever.
 - **REVW-13** An agent MUST be able to ask for a review with

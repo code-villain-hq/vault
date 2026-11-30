@@ -3,7 +3,7 @@
 //! and each finding as its verifier answers. Kept in memory while the review
 //! runs and never saved: the record is what stays.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -61,10 +61,22 @@ pub(crate) fn progress_of(task_id: &str) -> Option<Progress> {
     RUNNING.lock().get(task_id).cloned()
 }
 
-/// Mark a review running; false when one already is.
-pub(crate) fn begin(task_id: &str, started_ms: i64) -> bool {
+/// The tasks pushed to while their review ran. Open PRs pushed a commit and
+/// started its review; the agent force-pushed the branch back 17 seconds
+/// later, found that review running, and nothing reviewed the new head:
+/// the PR kept the old review's finding and a pending status for 25
+/// minutes. Such a push is kept here for the review's end (REVW-12).
+static PUSHED: LazyLock<parking_lot::Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+
+/// Mark a review running; false when one already is. `pushed`: this is for
+/// a push, and if one is running, its end says so (`end`). Under the same
+/// lock as `end`, so a push is never lost between the two.
+pub(crate) fn begin(task_id: &str, started_ms: i64, pushed: bool) -> bool {
     let mut running = RUNNING.lock();
     if running.contains_key(task_id) {
+        if pushed {
+            PUSHED.lock().insert(task_id.to_string());
+        }
         return false;
     }
     let p = Progress { stage: "Starting".into(), done: 0, total: 0, started_ms, steps: Vec::new(), checks: Vec::new() };
@@ -72,8 +84,12 @@ pub(crate) fn begin(task_id: &str, started_ms: i64) -> bool {
     true
 }
 
-pub(crate) fn end(task_id: &str) {
-    RUNNING.lock().remove(task_id);
+/// The review of `task_id` ended; true when a push came while it ran, so
+/// what it reviewed may no longer be the branch.
+pub(crate) fn end(task_id: &str) -> bool {
+    let mut running = RUNNING.lock();
+    running.remove(task_id);
+    PUSHED.lock().remove(task_id)
 }
 
 /// What a run says as it goes. Every method does nothing by default, so a
@@ -278,5 +294,23 @@ mod tests {
         assert_eq!(read, Action { verb: "Read".into(), what: "src/session.ts".into() });
         assert_eq!(grep, Action { verb: "Searched".into(), what: "\"expires\" in src/".into() });
         assert_eq!(glob, Action { verb: "Listed".into(), what: "**/*.ts".into() });
+    }
+
+    #[test]
+    fn a_push_while_a_review_runs_is_kept_for_its_end() {
+        let task = "task-pushed-during-review";
+        assert!(begin(task, 0, true), "nothing runs: the push's review starts");
+        assert!(!begin(task, 0, true), "one runs: the push waits for it");
+        assert!(end(task), "its end says a push came");
+        assert!(begin(task, 0, true));
+        assert!(!end(task), "and says it once");
+    }
+
+    #[test]
+    fn only_a_push_is_kept_for_a_running_reviews_end() {
+        let task = "task-asked-during-review";
+        assert!(begin(task, 0, false));
+        assert!(!begin(task, 0, false), "Review or request_review while one runs");
+        assert!(!end(task), "is answered at once, not kept");
     }
 }
