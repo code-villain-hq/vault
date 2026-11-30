@@ -22,7 +22,7 @@ import { onAcpUpdate } from "../lib/acpUpdates";
 import { api } from "../lib/api";
 import { appendAttachmentPaths, useChatDrop } from "../lib/chatDrop";
 import type { IssueKeys } from "../lib/issue-keys";
-import { pastedImages, readImage, type PastedImage } from "../lib/pastedImage";
+import { pastedImages, Reading, type PastedImage } from "../lib/pastedImage";
 import type { AcpEntry, AcpToolContent, AcpView, PaneInfo } from "../lib/types";
 import { useStore } from "../store";
 import { SentImages } from "./AcpSentImages";
@@ -140,6 +140,7 @@ function AcpPane({
   // what was typed (ACP-21).
   const [draft, setDraft] = useState(() => heldDraft(pane.id).text);
   const [images, setImages] = useState<PastedImage[]>(() => heldDraft(pane.id).images);
+  const reading = useRef(new Reading());
   useEffect(() => holdDraft(pane.id, { text: draft, images }), [pane.id, draft, images]);
   // Put here unsent by the Review tab, to finish before sending (REVW-21).
   useEffect(() => onDraftOffered(pane.id, setDraft), [pane.id]);
@@ -154,10 +155,13 @@ function AcpPane({
   const send = async () => {
     if (savingRef.current) return;
     const text = draft.trim();
-    if (!text && images.length === 0) return;
-    const sent = images;
+    const shown = images;
     setDraft("");
-    setImages([]);
+    // An image pasted a moment ago may still be reading; it goes with these words.
+    const late = await reading.current.rest();
+    const sent = [...shown, ...late.filter((i) => !shown.includes(i))];
+    if (!text && sent.length === 0) return;
+    setImages((now) => now.filter((i) => !sent.includes(i)));
     atBottom.current = true;
     failure.clear();
     try {
@@ -182,7 +186,8 @@ function AcpPane({
       fail(`${view?.agent ?? "This agent"} doesn't take images.`);
       return;
     }
-    void Promise.all(files.map(readImage))
+    void reading.current
+      .start(files)
       .then((read) => setImages((now) => [...now, ...read]))
       .catch(fail);
   };

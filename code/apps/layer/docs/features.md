@@ -3191,7 +3191,8 @@ count and banner treats it like any other.
   browser's "Copy image" put one beside it as text. The image is taken
   over the text only when that text is empty or a lone link, so a
   spreadsheet's cells or a document's paragraph, which come with a picture
-  of themselves, still paste as text. A type the models do not read (a
+  of themselves, still paste as text. A message sent while a pasted image is
+  still being read waits for it and takes it along. A type the models do not read (a
   TIFF) is sent as a PNG. An agent that does not take images
   (`promptCapabilities.image`) is said to, and the prompt is refused
   rather than sent without them. The conversation shows each image sent,

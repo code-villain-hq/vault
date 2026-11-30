@@ -27,6 +27,31 @@ export function pastedImages(data: DataTransfer): File[] {
   return text === "" || /^https?:\/\/\S+$/.test(text) ? files : [];
 }
 
+/**
+ * Images still being read from a paste. Reading a large screenshot takes a
+ * moment, and Enter pressed in it sent the words alone: the image came into
+ * the box after the message had gone, and the agent never saw it. A send
+ * waits for what is still being read.
+ */
+export class Reading {
+  private pending = new Set<Promise<PastedImage[]>>();
+
+  /** Reads the files; the promise is what they give. */
+  start(files: File[], read: (f: File) => Promise<PastedImage> = readImage) {
+    const p = Promise.all(files.map(read));
+    this.pending.add(p);
+    const done = () => void this.pending.delete(p);
+    p.then(done, done);
+    return p;
+  }
+
+  /** What the reads under way give once they end; one that fails gives nothing. */
+  async rest(): Promise<PastedImage[]> {
+    const all = await Promise.allSettled(this.pending);
+    return all.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  }
+}
+
 export async function readImage(file: File): Promise<PastedImage> {
   const url = SENT_AS_IS.includes(file.type) ? await dataUrl(file) : await asPng(file);
   const comma = url.indexOf(",");
