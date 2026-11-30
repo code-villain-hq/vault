@@ -1098,7 +1098,9 @@ send feedback to an agent, and finish a merged task.
   actions are unchanged.
 - **PR-17** A PR card MUST label CI in text even when folded. The expanded
   card shows each check's name, state and GitHub link when available. Both
-  use the check runs for the PR's current head. If a name repeats, a
+  use the check runs and the commit statuses (Layer's own "Layer review",
+  REVW-16, and CI that reports that way) for the PR's current head; a
+  status that failed or errored reads as failed. If a name repeats, a
   passing run MUST NOT hide a failed one. A known failure takes precedence
   over pending runs. Distinguish passing, pending, cancelled, only skipped
   or neutral, and no reported check runs. Unavailable or incomplete reads

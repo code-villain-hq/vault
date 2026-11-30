@@ -1,4 +1,5 @@
-//! A bounded read of check runs for an exact GitHub PR head, never a branch.
+//! A bounded read of check runs, and commit statuses, for an exact GitHub
+//! PR head, never a branch.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -79,8 +80,56 @@ impl GitHub {
                 break;
             }
         }
+        // Commit statuses are the other half of what GitHub shows as checks:
+        // Layer's own review (REVW-16) and CI that reports the older way.
+        // Read only as check runs, the PR tab never listed them.
+        let statuses = timeout_at(
+            deadline,
+            self.json(self.req(reqwest::Method::GET, &status_path(&path)).query(&[("per_page", PAGE_SIZE)])),
+        )
+        .await
+        .ok()
+        .and_then(|r| r.ok())
+        .and_then(|body| statuses(&body));
+        match statuses {
+            Some((runs, all)) => {
+                if !all || (!runs.is_empty() && out.checks_state == ReadState::Unavailable) {
+                    out.checks_state = ReadState::Incomplete;
+                }
+                out.checks.extend(runs);
+            }
+            None if out.checks_state == ReadState::Complete => out.checks_state = ReadState::Incomplete,
+            None => {}
+        }
         out
     }
+}
+
+/// `…/commits/<sha>/status`, beside `…/commits/<sha>/check-runs`.
+fn status_path(check_runs: &str) -> String {
+    format!("{}/status", check_runs.trim_end_matches("/check-runs"))
+}
+
+/// A combined status's statuses, latest per context, as check runs; and
+/// whether that was all of them. None when the body is not one.
+fn statuses(body: &Value) -> Option<(Vec<CheckRun>, bool)> {
+    let list = body["statuses"].as_array()?;
+    let runs: Vec<CheckRun> = list
+        .iter()
+        .filter_map(|s| {
+            let name = s["context"].as_str().filter(|n| !n.trim().is_empty())?.to_string();
+            let (status, conclusion) = match s["state"].as_str()? {
+                "success" => ("completed", Some("success")),
+                "failure" | "error" => ("completed", Some("failure")),
+                "pending" => ("pending", None),
+                _ => return None,
+            };
+            let url = s["target_url"].as_str().filter(|u| !u.is_empty()).map(str::to_string);
+            Some(CheckRun { name, status: status.into(), conclusion: conclusion.map(Into::into), url })
+        })
+        .collect();
+    let all = body["total_count"].as_u64().is_none_or(|total| total <= list.len() as u64);
+    Some((runs, all))
 }
 
 #[derive(Deserialize)]

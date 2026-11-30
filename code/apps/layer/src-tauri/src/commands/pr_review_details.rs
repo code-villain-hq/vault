@@ -143,9 +143,10 @@ mod tests {
             })
         );
         assert_eq!(requests[0], REST);
-        assert_eq!(requests.len(), 5);
+        assert_eq!(requests.len(), 6);
         assert_eq!(requests.iter().filter(|r| r.as_str() == "POST /graphql").count(), 3);
         assert!(requests.contains(&format!("GET /repos/acme/widget/commits/{SHA}/check-runs?per_page=100&page=1")));
+        assert!(requests.contains(&format!("GET /repos/acme/widget/commits/{SHA}/status?per_page=100")));
     }
 
     #[tokio::test]
@@ -339,6 +340,10 @@ mod tests {
                             })),
                         )
                     }),
+                )
+                .route(
+                    &format!("{rest}/repos/acme/widget/commits/{SHA}/status"),
+                    get(|| async { Json(json!({"total_count": 0, "statuses": []})) }),
                 )
                 .route(
                     graph,

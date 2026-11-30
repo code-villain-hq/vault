@@ -1206,6 +1206,16 @@ mod tests {
         detail_head: &str,
         page: impl Fn(&str, u32) -> (StatusCode, Json<Value>) + Send + Sync + 'static,
     ) -> (Value, Vec<(String, u32)>) {
+        read_task_pr_checks_and_statuses(listing_head, detail_head, json!({"total_count": 0, "statuses": []}), page)
+            .await
+    }
+
+    async fn read_task_pr_checks_and_statuses(
+        listing_head: &str,
+        detail_head: &str,
+        statuses: Value,
+        page: impl Fn(&str, u32) -> (StatusCode, Json<Value>) + Send + Sync + 'static,
+    ) -> (Value, Vec<(String, u32)>) {
         let dir = std::env::temp_dir().join(format!("vl-task-pr-checks-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&dir).unwrap();
         git::run_for_tests(&dir, &["init", "-q", "-b", "task"]).unwrap();
@@ -1266,6 +1276,7 @@ mod tests {
                 }),
             )
             .route("/graphql", post(|| async { StatusCode::FORBIDDEN }))
+            .route("/repos/acme/api/commits/{sha}/status", get(move || async { Json(statuses) }))
             .route(
                 "/repos/acme/api/commits/{sha}/check-runs",
                 get(move |Path(sha): Path<String>, Query(query): Query<HashMap<String, String>>| {
@@ -1287,6 +1298,23 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
         let calls = calls.lock().unwrap().clone();
         (json!(rows[0]), calls)
+    }
+
+    #[tokio::test]
+    async fn task_pr_checks_list_commit_statuses_too_layers_review_among_them() {
+        let statuses = json!({"total_count": 2, "statuses": [
+            {"context": "Layer review", "state": "pending", "target_url": null},
+            {"context": "jenkins", "state": "error", "target_url": "https://ci.example/1"}
+        ]});
+        let (row, _) = read_task_pr_checks_and_statuses(LIST_HEAD, LIST_HEAD, statuses, |sha, _| {
+            check_page(1, vec![check_run(1, sha, "build", "success")])
+        })
+        .await;
+        let names: Vec<&str> = row["checks"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["build", "Layer review", "jenkins"]);
+        assert_eq!(row["checks"][1]["status"], "pending");
+        assert_eq!(row["checks"][2]["conclusion"], "failure");
+        assert_eq!(row["checks_state"], "complete");
     }
 
     #[tokio::test]
