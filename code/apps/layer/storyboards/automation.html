@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="en" data-theme="night">
+  <head>
+    <meta charset="utf-8" />
+    <title>Automation (storyboard)</title>
+    <!-- Work Layer starts by itself: routines that start on a ticket or a signal as well as
+     on a schedule, with limits on what they may do. Layer's own styles, so it looks as the
+     app would. ?frame=routines|ticket|signal|schedule|lair, ?state=today for the app as it
+     is, ?theme=day for day. The bar at the foot switches between them. -->
+    <link rel="stylesheet" href="../src/theme.css" />
+    <link rel="stylesheet" href="../src/styles.css" />
+    <link rel="stylesheet" href="../src/styles-routines.css" />
+    <link rel="stylesheet" href="../src/styles-henchman.css" />
+    <style>
+      /* Sketch-only additions, tokens only. */
+      .auto-which {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .auto-which .ui-field {
+        width: auto;
+      }
+      .auto-which .label-field {
+        width: 110px;
+        font-family: var(--font-mono);
+      }
+      .auto-limits {
+        display: grid;
+        grid-template-columns: max-content max-content 1fr;
+        gap: 8px 12px;
+        align-items: center;
+      }
+      .auto-limits .ui-field {
+        width: 64px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .auto-limits .why {
+        color: var(--faint);
+        font-size: var(--type-ui-small-size);
+      }
+      .auto-limits .switch-row {
+        padding: 0;
+      }
+      .auto-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 26px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+      }
+      .auto-chip[aria-pressed="true"] {
+        color: var(--fg);
+        border-color: var(--muted);
+      }
+      .routine-run .key {
+        font-family: var(--font-mono);
+        color: var(--status-info-ink);
+        margin-right: 6px;
+      }
+      .routine-run .how.asks {
+        color: var(--status-warn-ink);
+      }
+      .hench-talk.sketch {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--faint);
+      }
+      /* The storyboard's own bar, not part of the app. */
+      .board {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        padding: 8px 16px;
+        background: var(--panel);
+        border-top: 1px solid var(--line);
+        font-size: var(--type-ui-small-size);
+        color: var(--muted);
+        z-index: 10;
+      }
+      .board a {
+        color: var(--muted);
+        text-decoration: none;
+      }
+      .board a[aria-current] {
+        color: var(--fg);
+        text-decoration: underline;
+      }
+      .board .says {
+        flex: 1;
+        color: var(--fg);
+      }
+      .shell {
+        padding-bottom: 38px;
+        box-sizing: border-box;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <template id="topbar"
+      ><header class="topbar" data-tauri-drag-region="deep">
+        <div class="topbar-left"></div>
+        <nav class="topbar-center ui-tabs" aria-label="Views">
+          <button class="ui-tab viewtab" data-v="henchman">
+            <span class="viewtab-label" data-label="Henchman">Henchman</span
+            ><span class="viewtab-count"
+              ><span class="ui-live-dot" aria-hidden="true"></span>HENCHCOUNT</span
+            ></button
+          ><button class="ui-tab viewtab">
+            <span class="viewtab-label" data-label="Work">Work</span
+            ><span class="viewtab-count"
+              ><span class="ui-live-dot" aria-hidden="true"></span>5</span
+            ></button
+          ><button class="ui-tab viewtab">
+            <span class="viewtab-label" data-label="Tickets">Tickets</span></button
+          ><button class="ui-tab viewtab">
+            <span class="viewtab-label" data-label="Reviews">Reviews</span
+            ><span class="viewtab-count">5</span></button
+          ><button class="ui-tab viewtab">
+            <span class="viewtab-label" data-label="Signals">Signals</span
+            ><span class="viewtab-count">2</span></button
+          ><button class="ui-tab viewtab">
+            <span class="viewtab-label" data-label="Chat">Chat</span></button
+          ><button class="ui-tab viewtab" data-v="routines">
+            <span class="viewtab-label" data-label="Routines">Routines</span
+            ><span class="viewtab-count"
+              ><span class="ui-live-dot" aria-hidden="true"></span>ROUTCOUNT</span
+            ></button
+          ><button class="ui-tab viewtab">
+            <span class="viewtab-label" data-label="Usage">Usage</span></button
+          ><button class="ui-tab viewtab">
+            <span class="viewtab-label" data-label="Repos">Repos</span>
+          </button>
+        </nav>
+        <div class="topbar-right"></div></header
+    ></template>
+
+    <!-- The left list, today: captured from the mock harness. -->
+    <template id="list-today"
+      ><div class="chat-list-body">
+        <div role="button" class="chat-item active">
+          <span class="dot"></span
+          ><span class="chat-item-text"
+            ><span class="chat-item-title">Morning brief</span
+            ><span class="chat-item-sub">next Tomorrow, 8:00 AM</span></span
+          >
+        </div>
+        <div role="button" class="chat-item">
+          <span class="dot live"></span
+          ><span class="chat-item-text"
+            ><span class="chat-item-title">PR sweep</span
+            ><span class="chat-item-sub">running</span></span
+          >
+        </div>
+        <div role="button" class="chat-item">
+          <span class="dot off"></span
+          ><span class="chat-item-text"
+            ><span class="chat-item-title">Dependency check</span
+            ><span class="chat-item-sub">off</span></span
+          >
+        </div>
+      </div></template
+    >
+
+    <!-- The left list, proposed: grouped by what starts a routine. -->
+    <template id="list-proposed"
+      ><div class="chat-list-body">
+        <div class="chat-list-group">On a ticket</div>
+        <div role="button" class="chat-item A-ticket">
+          <span class="dot idle"></span
+          ><span class="chat-item-text"
+            ><span class="chat-item-title">Ready tickets</span
+            ><span class="chat-item-sub">1 waits for you · 1 at work</span></span
+          >
+        </div>
+        <div class="chat-list-group">On a signal</div>
+        <div role="button" class="chat-item A-signal">
+          <span class="dot"></span
+          ><span class="chat-item-text"
+            ><span class="chat-item-title">New errors in production</span
+            ><span class="chat-item-sub">2 of 3 today</span></span
+          >
+        </div>
+        <div class="chat-list-group">On a schedule</div>
+        <div role="button" class="chat-item A-brief">
+          <span class="dot"></span
+          ><span class="chat-item-text"
+            ><span class="chat-item-title">Morning brief</span
+            ><span class="chat-item-sub">next Tomorrow, 8:00 AM</span></span
+          >
+        </div>
+        <div role="button" class="chat-item">
+          <span class="dot live"></span
+          ><span class="chat-item-text"
+            ><span class="chat-item-title">PR sweep</span
+            ><span class="chat-item-sub">running</span></span
+          >
+        </div>
+        <div role="button" class="chat-item A-schedule">
+          <span class="dot"></span
+          ><span class="chat-item-text"
+            ><span class="chat-item-title">Dependency check</span
+            ><span class="chat-item-sub">next Monday, 7:00 AM</span></span
+          >
+        </div>
+      </div></template
+    >
+
+    <template id="routines-shell"
+      ><div class="chat routines" style="--chat-list-w: 230px">
+        <div class="chat-list">
+          <div class="chat-list-head">
+            Routines
+            <div class="spacer"></div>
+            <button class="ui-button ui-icon-button btn-add" title="New routine">+</button>
+          </div>
+          LIST
+        </div>
+        <div class="sidebar-grip"></div>
+        <div class="chat-main">PAGE</div>
+      </div></template
+    >
+
+    <!-- Agent, model and effort: as today, on every routine. -->
+    <template id="agent-row"
+      ><div class="row even-fields" style="margin-top: 10px; gap: 12px; align-items: flex-start">
+        <div class="field">
+          <label>Agent</label
+          ><select class="ui-field">
+            <option>Claude Code</option>
+          </select>
+          <div class="hint">Any agent that runs as a conversation.</div>
+        </div>
+        <div class="field">
+          <label>Model</label
+          ><select class="ui-field">
+            <option>MODEL</option>
+          </select>
+          <div class="hint">Each run opens on it.</div>
+        </div>
+        <div class="field">
+          <label>Effort</label
+          ><select class="ui-field">
+            <option>Medium</option>
+          </select>
+          <div class="hint">Where its model has one.</div>
+        </div>
+      </div></template
+    >
+
+    <!-- Today: the Morning brief, captured from the mock harness. -->
+    <template id="page-today"
+      ><div class="routine-page">
+        <div class="routine-head">
+          <input class="routine-name" value="Morning brief" />
+          <div class="routine-on">
+            <label class="switch-row"
+              ><input type="checkbox" checked /><span class="switch-text"
+                ><span class="switch-label">On</span></span
+              ></label
+            >
+          </div>
+          <button class="ui-button ui-button-primary">Run now</button>
+        </div>
+        <div class="routine-sub">Weekdays at 08:00 · Claude Code · next run Tomorrow, 8:00 AM</div>
+        STARTS
+        <div class="field">
+          <label>What it asks</label
+          ><textarea class="ui-field routine-prompt">
+Read work_overview. Tell me what needs me today, at most five lines, the most pressing first: agents asking, PRs with changes requested or failed checks, tickets assigned to me that nobody started. Then one line for everything else.</textarea>
+          <div class="hint">The first message of each run's chat.</div>
+        </div>
+        <div class="field">
+          <label>When</label>
+          <div class="routine-when">
+            <div class="ui-segmented">
+              <button class="ui-segment" aria-pressed="false">Hourly</button
+              ><button class="ui-segment" aria-pressed="false">Daily</button
+              ><button class="ui-segment" aria-pressed="true">Weekdays</button
+              ><button class="ui-segment" aria-pressed="false">Weekly</button>
+            </div>
+            <span class="muted">at</span
+            ><input class="ui-field routine-time" type="time" value="08:00" />
+          </div>
+          <div class="hint">
+            On this Mac's clock. If Layer is closed then, it runs once when Layer is back.
+          </div>
+        </div>
+        AGENTROW
+        <div class="routine-runs-head">Runs</div>
+        <div class="routine-runs">
+          <button class="routine-run opens">
+            <span class="dot"></span><span class="when">Today, 8:00 AM</span
+            ><span class="what"
+              >3 need you: ACME-130 asks about the migration, ACME-123 failed checks, ACME-141 is
+              yours and not started.</span
+            ><span class="how done">2 min · caught up at 9:12 AM</span></button
+          ><button class="routine-run opens">
+            <span class="dot"></span><span class="when">Yesterday, 8:00 AM</span
+            ><span class="what">Nothing needs you. 4 PRs in review.</span
+            ><span class="how done">2 min</span>
+          </button>
+        </div>
+      </div></template
+    >
+
+    <!-- Proposed: a routine that starts when a ticket gets a label. -->
+    <template id="page-ticket"
+      ><div class="routine-page">
+        <div class="routine-head">
+          <input class="routine-name" value="Ready tickets" />
+          <div class="routine-on">
+            <label class="switch-row"
+              ><input type="checkbox" checked /><span class="switch-text"
+                ><span class="switch-label">On</span></span
+              ></label
+            >
+          </div>
+          <button class="ui-button ui-button-primary">Look now</button>
+        </div>
+        <div class="routine-sub">
+          When an ACME ticket gets the label layer · Claude Code · 1 at work, 1 waits for you
+        </div>
+        STARTS
+        <div class="field">
+          <label>Which tickets</label>
+          <div class="auto-which">
+            <span class="muted">A ticket in</span
+            ><select class="ui-field">
+              <option>ACME</option></select
+            ><span class="muted">gets the label</span
+            ><input class="ui-field label-field" value="layer" />
+          </div>
+          <div class="hint">
+            Add the label in Jira from anywhere, your phone too. Layer then takes the ticket as
+            Start work does: assigns it to you and moves it to In Progress, so no other Mac takes it
+            too.
+          </div>
+        </div>
+        <div class="field">
+          <label>What it does</label>
+          <div class="ui-segmented">
+            <button class="ui-segment" aria-pressed="true">Plan, then ask you</button
+            ><button class="ui-segment" aria-pressed="false">Straight to a pull request</button>
+          </div>
+          <div class="hint">
+            Starts work on the ticket, repositories picked as Start work picks them. A plan waits in
+            the lair for your Go on. The review before push runs before anything is pushed.
+          </div>
+        </div>
+        <div class="field">
+          <label>What it adds</label
+          ><textarea class="ui-field routine-prompt" style="min-height: 60px">
+Keep each change small. When the ticket doesn't say what is wanted, ask in the ticket and stop.</textarea>
+          <div class="hint">Said after the ticket, in the agent's first message. Optional.</div>
+        </div>
+        AGENTROW LIMITS
+        <div class="routine-runs-head">Runs</div>
+        <div class="routine-runs">
+          <button class="routine-run opens">
+            <span class="dot idle"></span><span class="when">Today, 10:02 AM</span
+            ><span class="what"
+              ><span class="key">ACME-151</span>Plan ready, 4 steps: price per night in the quote,
+              the card, the email, tests.</span
+            ><span class="how asks">waits for your Go on</span></button
+          ><button class="routine-run opens">
+            <span class="dot live"></span><span class="when">Today, 9:40 AM</span
+            ><span class="what"
+              ><span class="key">ACME-150</span>Export bookings as CSV: step 2 of 3.</span
+            ><span class="how">working · 22 min</span></button
+          ><button class="routine-run opens">
+            <span class="dot"></span><span class="when">Today, 8:15 AM</span
+            ><span class="what"
+              ><span class="key">ACME-149</span>Draft PR #212. The review found nothing; checks
+              pass.</span
+            ><span class="how done">1 h 4 min</span></button
+          ><button class="routine-run opens">
+            <span class="dot"></span><span class="when">Yesterday, 5:30 PM</span
+            ><span class="what"
+              ><span class="key">ACME-147</span>Waited until 6:02 PM: 2 were at work.</span
+            ><span class="how done">48 min</span>
+          </button>
+        </div>
+      </div></template
+    >
+
+    <!-- Proposed: a routine that starts when a signal needs a look. -->
+    <template id="page-signal"
+      ><div class="routine-page">
+        <div class="routine-head">
+          <input class="routine-name" value="New errors in production" />
+          <div class="routine-on">
+            <label class="switch-row"
+              ><input type="checkbox" checked /><span class="switch-text"
+                ><span class="switch-label">On</span></span
+              ></label
+            >
+          </div>
+          <button class="ui-button ui-button-primary">Look now</button>
+        </div>
+        <div class="routine-sub">When a signal needs a look · Claude Code · 2 of 3 today</div>
+        STARTS
+        <div class="field">
+          <label>Which signals</label>
+          <div class="auto-which">
+            <span class="muted">A problem in</span
+            ><select class="ui-field">
+              <option>api, web</option></select
+            ><select class="ui-field">
+              <option>production</option></select
+            ><span class="muted">that</span
+            ><button class="auto-chip" aria-pressed="true">started after a release</button
+            ><button class="auto-chip" aria-pressed="true">is new</button
+            ><button class="auto-chip" aria-pressed="false">spikes</button>
+          </div>
+          <div class="hint">From the Signals tab's sources: Loki and PostHog.</div>
+        </div>
+        <div class="field">
+          <label>What it does</label>
+          <div class="ui-segmented">
+            <button class="ui-segment" aria-pressed="true">Investigate, then ask you</button
+            ><button class="ui-segment" aria-pressed="false">Fix it</button>
+          </div>
+          <div class="hint">
+            Investigate is the card's Investigate: a chat reads the logs and the code, and files a
+            ticket with what it found. You start the fix, or label the ticket for Ready tickets.
+          </div>
+        </div>
+        AGENTROW LIMITS
+        <div class="routine-runs-head">Runs</div>
+        <div class="routine-runs">
+          <button class="routine-run opens">
+            <span class="dot"></span><span class="when">Today, 9:58 AM</span
+            ><span class="what"
+              >TypeError: Cannot read properties of undefined (reading 'roomId'): filed
+              <span class="key">ACME-152</span>priceFor reads a room before it loads.</span
+            ><span class="how done">6 min</span></button
+          ><button class="routine-run opens">
+            <span class="dot"></span><span class="when">Today, 9:51 AM</span
+            ><span class="what"
+              >Timeout calling payment-gateway: not ours, the gateway reports an outage. Filed
+              nothing.</span
+            ><span class="how done">3 min</span>
+          </button>
+        </div>
+      </div></template
+    >
+
+    <!-- Proposed: a scheduled routine, now with a place to work and limits. -->
+    <template id="page-schedule"
+      ><div class="routine-page">
+        <div class="routine-head">
+          <input class="routine-name" value="Dependency check" />
+          <div class="routine-on">
+            <label class="switch-row"
+              ><input type="checkbox" checked /><span class="switch-text"
+                ><span class="switch-label">On</span></span
+              ></label
+            >
+          </div>
+          <button class="ui-button ui-button-primary">Run now</button>
+        </div>
+        <div class="routine-sub">Mondays at 07:00 · Claude Code · next run Monday, 7:00 AM</div>
+        STARTS
+        <div class="field">
+          <label>When</label>
+          <div class="routine-when">
+            <div class="ui-segmented">
+              <button class="ui-segment" aria-pressed="false">Hourly</button
+              ><button class="ui-segment" aria-pressed="false">Daily</button
+              ><button class="ui-segment" aria-pressed="false">Weekdays</button
+              ><button class="ui-segment" aria-pressed="true">Weekly</button>
+            </div>
+            <span class="muted">on</span
+            ><select class="ui-field">
+              <option>Monday</option></select
+            ><span class="muted">at</span
+            ><input class="ui-field routine-time" type="time" value="07:00" />
+          </div>
+          <div class="hint">
+            On this Mac's clock. If Layer is closed then, it runs once when Layer is back.
+          </div>
+        </div>
+        <div class="field">
+          <label>What it asks</label
+          ><textarea class="ui-field routine-prompt" style="min-height: 60px">
+Update the dependencies that have a new minor or patch version. Run the checks. One draft PR for what passes; a ticket for each that needs more than a version bump.</textarea>
+          <div class="hint">The first message of each run.</div>
+        </div>
+        <div class="field">
+          <label>Where it works</label>
+          <div class="auto-which">
+            <div class="ui-segmented">
+              <button class="ui-segment" aria-pressed="false">A chat</button
+              ><button class="ui-segment" aria-pressed="true">A task of its own</button>
+            </div>
+            <span class="muted">in</span
+            ><select class="ui-field">
+              <option>api</option>
+            </select>
+          </div>
+          <div class="hint">
+            A task gets a worktree cut from the newest main, so a run can change code and open a
+            pull request. A chat only reads and talks.
+          </div>
+        </div>
+        AGENTROW LIMITS
+        <div class="routine-runs-head">Runs</div>
+        <div class="routine-runs">
+          <button class="routine-run opens">
+            <span class="dot"></span><span class="when">Mon, 7:00 AM</span
+            ><span class="what"
+              ><span class="key">api</span>Draft PR #208 with 11 updates. Filed ACME-144: axios 2
+              changes how errors read.</span
+            ><span class="how done">14 min</span></button
+          ><button class="routine-run opens">
+            <span class="dot"></span><span class="when">Mon, Nov 23, 7:00 AM</span
+            ><span class="what"
+              ><span class="key">api</span>Asked for a second pull request; past its limit of
+              1.</span
+            ><span class="how asks">you said no</span>
+          </button>
+        </div>
+      </div></template
+    >
+
+    <template id="starts"
+      ><div class="field">
+        <label>Starts</label>
+        <div class="ui-segmented">
+          <button class="ui-segment" aria-pressed="S-schedule">On a schedule</button
+          ><button class="ui-segment" aria-pressed="S-ticket">On a ticket</button
+          ><button class="ui-segment" aria-pressed="S-signal">On a signal</button>
+        </div>
+      </div></template
+    >
+
+    <!-- What a routine may do without asking. Layer's own tools count and refuse. -->
+    <template id="limits"
+      ><div class="field">
+        <label>What it may do on its own</label>
+        <div class="auto-limits">LIMITROWS</div>
+        <div class="hint">
+          Layer's tools count these and refuse past them; the run then asks you. Merging and Slack
+          stay yours.
+        </div>
+      </div></template
+    >
+
+    <!-- The lair, today: captured from the mock harness, shortened. -->
+    <template id="lair-today"
+      ><div class="hench">
+        <div class="hench-talk sketch">The conversation, as today</div>
+        <aside class="lair">
+          <section>
+            <h2 class="lair-h">Needs you <span class="n">2</span></h2>
+            <div class="lair-need first">
+              <span class="k">ACME-123</span><span class="when">1:28 PM</span>
+              <div class="t">
+                OK to post its reply to the high-severity review comment on #34? It disagrees with
+                the reviewer.
+              </div>
+              <div class="acts">
+                <button class="ui-button ui-button-primary">Open</button
+                ><button class="ui-link">Done</button>
+              </div>
+            </div>
+            <div class="lair-need">
+              <span class="k">ACME-160</span
+              ><span class="side"><button class="ui-link">Finish</button></span>
+              <div class="t">merged: finish the task</div>
+            </div>
+          </section>
+          <section>
+            <h2 class="lair-h">Done for you</h2>
+            <div class="lair-dids">
+              <div class="lair-did">
+                <span class="at">1:34 PM</span><button class="k">ACME-123</button
+                ><span class="w">put its agent on it: answer the 2 review comments on #34</span>
+              </div>
+              <div class="lair-did">
+                <span class="at">1:19 PM</span><button class="k">ACME-141</button
+                ><span class="w">told its agent: Go on with step 3 of your plan.</span>
+              </div>
+            </div>
+          </section>
+          <section>
+            <h2 class="lair-h">At work</h2>
+            <button class="lair-work">
+              <span class="ui-live-dot"></span
+              ><span class="w"><span class="k">Chat</span>PR sweep</span><span class="dur">8s</span>
+            </button>
+          </section>
+          <div class="lair-foot">
+            <button class="ui-link">4 others in Work</button
+            ><button class="ui-link">3 standing orders</button>
+          </div>
+        </aside>
+      </div></template
+    >
+
+    <!-- The lair, proposed: a plan waiting for Go on, and what the routines started. -->
+    <template id="lair-proposed"
+      ><div class="hench">
+        <div class="hench-talk sketch">The conversation, as today</div>
+        <aside class="lair">
+          <section>
+            <h2 class="lair-h">Needs you <span class="n">3</span></h2>
+            <div class="lair-need first">
+              <span class="k">ACME-151</span><span class="when">10:14 AM</span>
+              <div class="t">
+                Plan ready, 4 steps: price per night in the quote, the card, the email, tests. From
+                Ready tickets.
+              </div>
+              <div class="acts">
+                <button class="ui-button ui-button-primary">Go on</button
+                ><button class="ui-link">Open</button>
+              </div>
+            </div>
+            <div class="lair-need">
+              <span class="k">ACME-123</span
+              ><span class="side"><button class="ui-link">Open</button></span
+              ><span class="when">1:28 PM</span>
+              <div class="t">
+                OK to post its reply to the high-severity review comment on #34? It disagrees with
+                the reviewer.
+              </div>
+            </div>
+            <div class="lair-need">
+              <span class="k">ACME-160</span
+              ><span class="side"><button class="ui-link">Finish</button></span>
+              <div class="t">merged: finish the task</div>
+            </div>
+          </section>
+          <section>
+            <h2 class="lair-h">Done for you</h2>
+            <div class="lair-dids">
+              <div class="lair-did">
+                <span class="at">10:02 AM</span><button class="k">ACME-151</button
+                ><span class="w">started it: it got the label layer (Ready tickets)</span>
+              </div>
+              <div class="lair-did">
+                <span class="at">9:58 AM</span><button class="k">ACME-152</button
+                ><span class="w">filed it: a new error in api (New errors in production)</span>
+              </div>
+              <div class="lair-did">
+                <span class="at">9:40 AM</span><button class="k">ACME-150</button
+                ><span class="w">started it: it got the label layer (Ready tickets)</span>
+              </div>
+            </div>
+          </section>
+          <section>
+            <h2 class="lair-h">At work</h2>
+            <button class="lair-work">
+              <span class="ui-live-dot"></span
+              ><span class="w"><span class="k">ACME-150</span>Export bookings as CSV</span
+              ><span class="dur">22m</span>
+            </button>
+          </section>
+          <div class="lair-foot">
+            <button class="ui-link">4 others in Work</button
+            ><button class="ui-link">3 standing orders</button>
+          </div>
+        </aside>
+      </div></template
+    >
+
+    <script>
+      const q = new URLSearchParams(location.search);
+      document.documentElement.dataset.theme = q.get("theme") || "night";
+      const frame = q.get("frame") || "routines";
+      const today = q.get("state") === "today";
+      const t = (id) => document.getElementById(id).innerHTML;
+
+      const FRAMES = {
+        routines:
+          "Routines today: prompts on a clock. Proposed: also started by a ticket or a signal.",
+        ticket: "A label on a ticket starts its task. A plan waits for your Go on.",
+        signal: "A new production error is investigated by itself, and filed as a ticket.",
+        schedule: "A scheduled routine can work in a task of its own, within limits.",
+        lair: "The lair: the plan to approve first, and what the routines started.",
+      };
+
+      // number, label, why: one line each of what a routine may do.
+      const LIMITS = {
+        ticket: [
+          ["2", "at work at once", "More wait their turn, oldest first."],
+          ["6", "started a day", "Past it, labelled tickets wait for tomorrow."],
+          ["0", "tickets it files, each run", ""],
+          ["✓", "pull requests, as drafts", "Ready for review stays yours, or a standing order's."],
+        ],
+        signal: [
+          ["3", "started a day", "A bad release can't start twenty."],
+          ["1", "tickets it files, each run", ""],
+          ["0", "pull requests", ""],
+        ],
+        schedule: [
+          ["1", "pull requests, as drafts, each run", ""],
+          ["3", "tickets it files, each run", ""],
+          ["0", "comments on tickets or pull requests", ""],
+        ],
+      };
+      const limits = (kind) =>
+        t("limits").replace(
+          "LIMITROWS",
+          LIMITS[kind]
+            .map(([n, label, why]) =>
+              n === "✓"
+                ? `<label class="switch-row"><input type="checkbox" checked /></label><span>${label}</span><span class="why">${why}</span>`
+                : `<input class="ui-field" value="${n}" /><span>${label}</span><span class="why">${why}</span>`,
+            )
+            .join(""),
+        );
+      const starts = (kind) =>
+        t("starts")
+          .replaceAll(`"S-${kind}"`, '"true"')
+          .replace(/"S-\w+"/g, '"false"');
+      const agentRow = (model) => t("agent-row").replace("MODEL", model);
+
+      let view, current;
+      if (frame === "lair") {
+        current = "henchman";
+        view = t(today ? "lair-today" : "lair-proposed");
+      } else {
+        current = "routines";
+        let page, list;
+        if (today || frame === "routines") {
+          page = t("page-today")
+            .replace("STARTS", today ? "" : starts("schedule"))
+            .replace("AGENTROW", agentRow("Sonnet"));
+          list = t(today ? "list-today" : "list-proposed").replace("A-brief", "active");
+        } else {
+          page = t(`page-${frame}`)
+            .replace("STARTS", starts(frame))
+            .replace("LIMITS", limits(frame))
+            .replace("AGENTROW", agentRow(frame === "signal" ? "Sonnet" : "Opus"));
+          list = t("list-proposed").replace(`A-${frame}`, "active");
+        }
+        view = t("routines-shell").replace("LIST", list).replace("PAGE", page);
+      }
+
+      const topbar = t("topbar")
+        .replace(`data-v="${current}"`, 'aria-current="page"')
+        .replace("HENCHCOUNT", today ? "2" : "3")
+        .replace("ROUTCOUNT", today ? "" : "1");
+
+      const link = (f, s, label) => {
+        const p = new URLSearchParams({ frame: f });
+        if (s) p.set("state", s);
+        if (q.get("theme")) p.set("theme", q.get("theme"));
+        const on = f === frame && !!s === today;
+        return `<a href="?${p}" ${on ? "aria-current" : ""}>${label}</a>`;
+      };
+      const theme = new URLSearchParams(q);
+      theme.set("theme", (q.get("theme") || "night") === "night" ? "day" : "night");
+      const board = `<div class="board">
+        ${link("routines", "today", "Routines today")}
+        ${link("routines", "", "Routines")}
+        ${link("ticket", "", "On a ticket")}
+        ${link("signal", "", "On a signal")}
+        ${link("schedule", "", "On a schedule")}
+        ${link("lair", "today", "Lair today")}
+        ${link("lair", "", "Lair")}
+        <span class="says">${today ? "Today, as the mock harness draws it." : FRAMES[frame]}</span>
+        <a href="?${theme}">${theme.get("theme") === "day" ? "Day" : "Night"}</a>
+      </div>`;
+
+      document.getElementById("root").innerHTML =
+        `<div class="shell" style="--ui-scale: 1; --read: 15px;">${topbar}<div class="views">${view}</div></div>${board}`;
+    </script>
+  </body>
+</html>
