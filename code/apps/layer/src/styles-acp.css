@@ -314,6 +314,11 @@ details.acp-tool > summary::-webkit-details-marker {
 }
 .acp-sent-image {
   display: block;
+  /* The cap sits on the button, not the image: a button sizes to its
+     content, so the image's 100% had nothing to be a share of. A wide
+     screenshot made the button its full width, and the bubble, flush
+     right, pushed it out of its left edge into the next column. */
+  max-width: min(320px, 100%);
   padding: 0;
   border: 0;
   background: none;
@@ -322,7 +327,7 @@ details.acp-tool > summary::-webkit-details-marker {
 .acp-sent-image img {
   display: block;
   max-height: 160px;
-  max-width: min(320px, 100%);
+  max-width: 100%;
   border-radius: var(--radius-md);
   /* A light screenshot had no edge on day's light bubble. */
   outline: 1px solid var(--line);
