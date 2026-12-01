@@ -302,6 +302,16 @@ mod tests {
     }
 
     #[test]
+    fn dismissing_the_last_must_fix_turns_the_status_clean() {
+        let mut r = record(vec![finding("R1", Some("api"), Tier::MustFix, Check::Confirmed)]);
+        assert_eq!(status(Some(&r), "api", AT, AT, 0, None).0, StatusState::Failure);
+
+        r.findings[0].dismissed = true;
+
+        assert_eq!(status(Some(&r), "api", AT, AT, 0, None), (StatusState::Success, "Clean at 4a1c9e0".into()));
+    }
+
+    #[test]
     fn a_disputed_must_fix_is_shown_but_does_not_fail_the_status() {
         let r = record(vec![finding("R1", Some("api"), Tier::MustFix, Check::Disputed)]);
 

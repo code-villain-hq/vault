@@ -5129,13 +5129,16 @@ code only inside a finding.
   open `must_fix` and `should_fix` findings, each with its file and line.
   Layer rewrites only that section; the rest of the description is left as
   written. It is written when Open PRs opens or reuses the pull request,
-  and when a review of a pushed commit finishes.
+  when a review of a pushed commit finishes, and when a finding is
+  dismissed or its dismissal taken back (REVW-8).
 - **REVW-16** The head commit of each pull request MUST get a "Layer
   review" commit status: success "Clean at <sha>", failure "N must fix
   at <sha>", pending with the step it is on ("Reviewing api…") while one
   runs, and pending "Out of
   date: N commits since <sha>" when the head is not what was reviewed.
-  The status MUST end as what the tab says: a review the app quit in the
+  The status MUST end as what the tab says. Dismissing a finding, or
+  taking the dismissal back, updates it at once: dismissing the last
+  confirmed must-fix turns it to "Clean at <sha>". A review the app quit in the
   middle of is marked in `.reviews/` while it runs, and at the next start
   its pull requests get the last finished review's status again (or "Not
   reviewed yet"), never the step it stopped on. Two updates never land

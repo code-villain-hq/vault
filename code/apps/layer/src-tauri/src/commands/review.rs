@@ -353,6 +353,10 @@ pub async fn task_review_dismiss(app: AppHandle, task_id: String, finding_id: St
     })
     .await?;
     changed(&app, &task_id);
+    // The PR's status and description say what the tab says (REVW-15/16):
+    // a dismissed must-fix once left "N must fix" failing on the PR until
+    // the next review or push, while the tab said Ready to push.
+    super::review_pr::publish_later(&app, &task_id);
     Ok(())
 }
 
