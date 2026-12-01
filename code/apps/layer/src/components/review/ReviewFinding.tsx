@@ -3,7 +3,7 @@ import type { AgentAnswer, ReviewFinding as Finding } from "../../lib/types-revi
 import { Ago } from "../Ago";
 import { ChevronIcon } from "../icons";
 
-const TIER: Record<Finding["tier"], { label: string; cls: string }> = {
+export const TIER: Record<Finding["tier"], { label: string; cls: string }> = {
   must_fix: { label: "Must fix", cls: "ui-status ui-status-danger" },
   should_fix: { label: "Worth a look", cls: "ui-status ui-status-warn" },
   could_fix: { label: "Could fix", cls: "ui-chip" },
@@ -75,7 +75,15 @@ export function reviewersFix(f: Finding): string {
 }
 
 /** A textarea as tall as what it holds. */
-function Grows({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+export function Grows({
+  value,
+  onChange,
+  label = "What the agent will be asked",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  label?: string;
+}) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -87,7 +95,7 @@ function Grows({ value, onChange }: { value: string; onChange: (v: string) => vo
     <textarea
       ref={ref}
       className="ui-field rv-ask"
-      aria-label="What the agent will be asked"
+      aria-label={label}
       rows={1}
       value={value}
       onChange={(e) => onChange(e.target.value)}

@@ -10,10 +10,10 @@ const queue = SCENARIOS.reviews().reviews.sources[0];
 const onContextMenu = () => {};
 const readers = createReviewPrReaders("mock");
 
-function expectClosedDetails(html: string) {
+function expectClosedDetails(html: string, readers = 2) {
   expect(html).toContain("Show check runs");
   expect(html).toContain("Show comments");
-  expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
+  expect(html.match(/aria-expanded="false"/g)).toHaveLength(readers);
   expect(html).not.toContain('role="region"');
   expect(html).not.toContain("Reading comments");
   expect(html).not.toContain("Reading check runs");
@@ -25,7 +25,9 @@ test("a requested fork exposes collapsed readers without replacing GitHub's fail
     createElement(ReviewCard, { pr, focused: false, readers, onContextMenu }),
   );
   expect(html).toContain("Checks failing");
-  expectClosedDetails(html);
+  // A request also offers Layer's review (REV-15), closed until pressed.
+  expect(html).toContain("Review with Layer");
+  expectClosedDetails(html, 3);
 });
 
 test("a request says how long ago it was asked of you, and marks a wait of days", () => {

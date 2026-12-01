@@ -324,7 +324,32 @@ pub async fn github_review_queue(app: AppHandle) -> Result<ReviewQueue> {
     let state = app.state::<AppState>();
     let gate = github_gate(&state).await;
     let queue = review_queue(&state, &gate, true).await?;
+    let (listed, whole) = review_keys(&queue);
+    let data = state.config.folder().to_path_buf();
+    off_runtime(move || super::their_review::prune(&data, &listed, &whole)).await?;
     crate::news::saw_reviews(app.clone(), gate.reviews_generation, queue).await
+}
+
+/// Every pull request in To review as `host/owner/name#n`, and the sources
+/// whose lists were read whole, which alone may forget a review (REV-19).
+fn review_keys(queue: &ReviewQueue) -> (HashSet<String>, HashSet<String>) {
+    let mut listed = HashSet::new();
+    let mut whole = HashSet::new();
+    for source in &queue.sources {
+        let team = source.team.as_ref();
+        let prs = source.mine.iter().chain(team.into_iter().flat_map(|t| &t.prs));
+        for pr in prs {
+            if let Ok(host) = layer_domain::github_host(&pr.url) {
+                listed.insert(format!("{host}/{}#{}", pr.repo, pr.number));
+            }
+        }
+        let read_whole = |more: bool, error: &Option<String>| !more && error.is_none();
+        // A source's key is its host, as a card's link names it.
+        if read_whole(source.mine_more, &source.mine_error) && team.is_none_or(|t| read_whole(t.more, &t.error)) {
+            whole.insert(source.source.clone());
+        }
+    }
+    (listed, whole)
 }
 
 /// A failure here is a note on its own section (REV-5), never the queue's.

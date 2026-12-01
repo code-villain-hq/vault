@@ -19,6 +19,7 @@ mod ready;
 mod requested;
 mod review;
 mod siblings;
+mod their_review;
 pub use authored::AuthoredPr;
 pub use branches::{BranchPr, PrState, MY_PULLS_LIMIT};
 pub use hunk::CodeLine;
@@ -30,6 +31,7 @@ pub use requested::ReviewRequest;
 pub(crate) use requested::{drop_already_listed, mine_review_query, team_review_query};
 pub use review::StatusState;
 pub use siblings::Sibling;
+pub use their_review::{InlineComment, ReviewEvent};
 
 pub struct GitHub {
     api_url: String,

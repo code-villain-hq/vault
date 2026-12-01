@@ -23,6 +23,7 @@ function finding(id: string, over: Partial<ReviewFinding> = {}): ReviewFinding {
     new: false,
     answer: null,
     disputed_before: null,
+    comment: "",
     ...over,
   };
 }

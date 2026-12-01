@@ -22,7 +22,7 @@ import type {
 
 const MIN = 60_000;
 
-function finding(
+export function finding(
   id: string,
   tier: Tier,
   title: string,
@@ -40,6 +40,7 @@ function finding(
     quote: "",
     requirement: null,
     fix_prompt: "",
+    comment: "",
     pre_existing: false,
     check: "confirmed",
     check_note: "",

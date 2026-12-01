@@ -12,6 +12,7 @@ import { useReviews } from "./lib/reviews";
 import { useRoutines } from "./lib/routines";
 import { useSignals } from "./lib/signals";
 import { useSpecs } from "./lib/specs";
+import { useTheirReviews } from "./lib/their-reviews";
 import { useTheme } from "./lib/theme";
 import type { InstallState, Target, TaskTicketLinked } from "./lib/types";
 import type { HenchmanLair } from "./lib/types-henchman";
@@ -364,6 +365,13 @@ export function Watchers() {
     const w = listen<[string, ReviewProgress]>("review:progress", (e) =>
       useReviews.getState().progress(e.payload[0], e.payload[1]),
     );
+    // Layer's review of someone else's pull request, and its steps (REV-15).
+    const tc = listen<string>("their-review:changed", (e) =>
+      useTheirReviews.getState().changed(e.payload),
+    );
+    const tp = listen<[string, ReviewProgress]>("their-review:progress", (e) =>
+      useTheirReviews.getState().progress(e.payload[0], e.payload[1]),
+    );
     // A task's toolset being installed in the background, and how it went.
     const r = listen<{ taskId: string; state: InstallState }>("spec:install", (e) =>
       useSpecs.getState().installed(e.payload.taskId, e.payload.state),
@@ -374,6 +382,8 @@ export function Watchers() {
       void r.then((un) => un());
       void v.then((un) => un());
       void w.then((un) => un());
+      void tc.then((un) => un());
+      void tp.then((un) => un());
     };
   }, []);
 

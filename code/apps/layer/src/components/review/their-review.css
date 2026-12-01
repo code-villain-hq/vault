@@ -1,0 +1,38 @@
+/* Layer's review of someone else's pull request, as a section of its card
+   (REV-15), after storyboards/review-their-prs.html. It reads like the
+   Review tab, at the card's width. */
+.their-review {
+  display: grid;
+  gap: 14px;
+  padding: 4px 0 8px;
+  font-size: var(--read);
+}
+.their-review .rv-pill,
+.their-review .ui-disclosure {
+  font-size: var(--read-small);
+}
+.their-review .rv-meta {
+  margin-top: -8px;
+}
+.their-review .their-stale {
+  color: var(--status-warn-ink);
+  font-weight: 400;
+}
+/* What is picked, how it goes, and the one button that posts it. */
+.their-post {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--read-small);
+  color: var(--muted);
+}
+.their-post .their-as {
+  margin-left: auto;
+}
+/* "not on a changed line", "still there": what decides how it is posted,
+   so it is never the part cut off. */
+.their-review .rv-what .their-mark {
+  flex: none;
+  overflow: visible;
+}

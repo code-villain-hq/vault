@@ -69,6 +69,7 @@ import { routineAnswers } from "./routines";
 import { runAnswers } from "./runs";
 import { POSTHOG_PROJECTS, seedSignals, signalAnswers } from "./signals";
 import { specAnswers, specDisk } from "./spec";
+import { theirReviewAnswers } from "./their-review";
 import { githubTracker } from "./tracker";
 import { ago, reviewDetailFixture, SCENARIOS } from "./world";
 
@@ -810,6 +811,7 @@ const answer: Record<string, Answer> = {
   ...profileAnswers(),
   // Layer's review before push (§30).
   ...reviewAnswers(world.tasks, () => world.panes),
+  ...theirReviewAnswers(),
   // Signals (§31).
   ...signalAnswers(world, chatPane),
   spawn_agent: (a) => {

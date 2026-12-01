@@ -1440,11 +1440,12 @@ dot marks it only while something waits on your review.
   author: a one-line fix looked like a rewrite, and a PR you had approved
   before its author pushed again looked like one you had already done.
 - **REV-10** The card action for a PR in "To review" MUST open GitHub,
-  where reviews are submitted. Reviewing it here (a checkout of its own,
+  where you read the diff and approve. Reviewing it here (a checkout of its own,
   Claude's reading plan and findings beside its diff, and the review
   posted from the app) shipped in 0.5.0 and was taken out: the page was
   the Diff tab for your own work with a review laid over it, and it did
-  not read as a review. A review checkout left from 0.5.0 lists as an
+  not read as a review. Layer's own reading of it is now a section of the
+  card (REV-15), not a page. A review checkout left from 0.5.0 lists as an
   ordinary task, named
   `Review: <title>`, to be deleted. It is still never pushed nor opened as
   a pull request, and its ticket never moves.
@@ -1487,10 +1488,54 @@ dot marks it only while something waits on your review.
   names that source and leaves results from others visible. The same
   `owner/repo#123` on two hosts is two PRs in the list, repository groups,
   notification targets and actions.
+- **REV-15** A card in **To review** MUST offer **Review with Layer**, a
+  third button on its standing line beside the checks and the comments
+  (REV-12), and like them it opens its section under the card, one at a
+  time. Pressing it starts the review; nothing starts one by itself, since
+  each is an Opus run and its verifiers. Layer fetches the PR's head into
+  its own copy of the repository (`refs/pull/<n>/head`, so a fork's too)
+  and reviews the commits since the merge base with the PR's base, with
+  the reviewer of §30: a read-only copy, a verifier per finding, the
+  repository's review guidance. Its requirements come from the ticket
+  whose Jira key is in the branch or title, when a tracker is connected,
+  and from the PR's description. The section shows the steps as they go,
+  and the button says how far it is (`Reviewing · 2 of 4`). A PR in a
+  repository that is not registered says so and offers Add repository;
+  nothing is fetched.
+- **REV-16** The result MUST lead with how many findings there are to look
+  at, the risk, and Review again; then the commit reviewed, when, how many
+  the verifiers disproved, and what the PR does. Findings come must-fix
+  first. Each opens to its quoted lines, what is wrong, the verifier's
+  note, and the comment to post: written by the reviewer to the PR's
+  author, and editable. A finding can be dismissed. One whose line is not
+  in the PR's diff says so: GitHub takes inline comments only on the
+  diff's lines.
+- **REV-17** Nothing MUST be posted until you pick it: no finding is
+  picked by default, and **Post** sends only the ticked ones, with the
+  text as you left it, as one GitHub review from your account, as
+  Comment or Request changes. There is no Approve: an approval stays a
+  person's click on GitHub. A finding on a line of the diff is an inline
+  comment there, on the commit reviewed; one that is not goes into the
+  review's body with its file and line. A posted finding links to its
+  comment; the rest stay to post later. Layer writes nothing else to
+  their PR: no description section, no commit status (REVW-15 and REVW-16
+  are for your own), and no signature.
+- **REV-18** When the PR's head moves past the commit reviewed, the button
+  MUST say the review is out of date. Review again builds on the last
+  one: a posted finding stays posted and is not offered again, unless it
+  is still there on the new head, which it says; a dismissal holds; a
+  finding no longer found is gone.
+- **REV-19** A PR's review MUST be kept in Layer's data folder
+  (`pr-reviews/<host>/<owner>/<repo>/<n>/`), so a section opened again
+  shows it without running it again, until the PR leaves the list. Only a
+  list read whole removes one: a source that failed or was cut off
+  (REV-14) removes nothing.
 
 Code: `commands/github.rs` (`review_queue`, `github_review_queue`),
 `integrations/github/authored.rs`, `integrations/github/requested.rs`,
-`commands/pr_task.rs`, `ReviewsView.tsx`, `ReviewCards.tsx`, `lib/grouping.ts` (REV-11).
+`commands/pr_task.rs`, `ReviewsView.tsx`, `ReviewCards.tsx`, `lib/grouping.ts` (REV-11),
+`commands/their_review.rs` and `their_review_post.rs`,
+`integrations/github/their_review.rs`, `review/TheirReview.tsx` (REV-15 to REV-19).
 
 ## 11. Notifications
 
@@ -5028,7 +5073,9 @@ Lennard's design (Layer Review Flow, draft v10); the storyboard is
 In-app review was taken out twice (REV-10 in 0.5.0, the Diff tab's Review
 until 0.9), both times because it was the diff with notes on top. This
 tab is not that: it leads with the verdict and the next action, and shows
-code only inside a finding.
+code only inside a finding. The same reviewer reads other people's pull
+requests from their card in Reviews (REV-15 to REV-19), where you pick
+what is posted.
 
 - **REVW-1** The task's tabs MUST have **Review** between Diff and Pull
   requests. It leads with one line: the verdict (Blocked, Worth a look,

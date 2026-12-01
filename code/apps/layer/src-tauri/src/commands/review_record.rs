@@ -134,6 +134,10 @@ pub struct ReviewFinding {
     pub requirement: Option<String>,
     #[serde(default)]
     pub fix_prompt: String,
+    /// What to write to the author of someone else's pull request (REV-16);
+    /// empty in a review of your own branch.
+    #[serde(default)]
+    pub comment: String,
     /// In a file the branch did not change: never blocks.
     #[serde(default)]
     pub pre_existing: bool,

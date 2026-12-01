@@ -483,7 +483,7 @@ pub(crate) fn entry_file(t: &Toolset, dir: &Path) -> Option<(String, String)> {
 /// The description is someone else's writing in a file agents read as
 /// instructions, so it is quoted line by line: a line of it reading
 /// `## Repositories in this task` cannot pass for the app's own heading.
-fn ticket_markdown(issue: &Ticket) -> String {
+pub(super) fn ticket_markdown(issue: &Ticket) -> String {
     let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut md = format!("## The ticket: {} {}\n\n", issue.key, one_line(&issue.summary));
 

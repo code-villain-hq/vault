@@ -111,12 +111,22 @@ pub(crate) struct Quiet;
 #[cfg(test)]
 impl Report for Quiet {}
 
+/// What a running review is of, which says the events it sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Of {
+    Task,
+    /// Someone else's pull request (REV-15), by its key.
+    Pull,
+}
+
 /// A real run's reports: into `RUNNING`, then to the window as
 /// `review:progress`. A new step also re-reads the review (`review:changed`),
-/// which carries it to the pull requests' status.
+/// which carries it to the pull requests' status. Someone else's pull
+/// request has `their-review:progress` and `their-review:changed`.
 pub(crate) struct Live<'a> {
     pub app: &'a AppHandle,
     pub id: &'a str,
+    pub of: Of,
 }
 
 impl Live<'_> {
@@ -127,19 +137,30 @@ impl Live<'_> {
             f(p);
             p.clone()
         };
-        let _ = self.app.emit("review:progress", (self.id, snapshot));
+        // Each name spelled out, so the guard can match it to its listener.
+        let _ = match self.of {
+            Of::Task => self.app.emit("review:progress", (self.id, snapshot)),
+            Of::Pull => self.app.emit("their-review:progress", (self.id, snapshot)),
+        };
     }
 }
 
 impl Report for Live<'_> {
     fn plan(&self, steps: Vec<String>) {
-        self.with(|p| p.steps = steps.into_iter().map(step).collect());
+        self.with(|p| plan(p, steps));
     }
 
     fn start(&self, name: &str) {
         self.with(|p| start(p, name, now_ms()));
-        changed(self.app, self.id);
-        super::review_pr::publish_later(self.app, self.id);
+        match self.of {
+            Of::Task => {
+                changed(self.app, self.id);
+                super::review_pr::publish_later(self.app, self.id);
+            }
+            Of::Pull => {
+                let _ = self.app.emit("their-review:changed", self.id);
+            }
+        }
     }
 
     fn end(&self, name: &str, note: &str) {
@@ -165,6 +186,15 @@ impl Report for Live<'_> {
 
 fn step(name: String) -> Step {
     Step { name, started_ms: None, finished_ms: None, note: String::new(), actions: Vec::new() }
+}
+
+/// The steps a run will take, after any it took before it knew them (a
+/// pull request is fetched first).
+fn plan(p: &mut Progress, steps: Vec<String>) {
+    let mut before: Vec<Step> =
+        p.steps.drain(..).filter(|s| s.started_ms.is_some() && !steps.contains(&s.name)).collect();
+    before.extend(steps.into_iter().map(step));
+    p.steps = before;
 }
 
 fn start(p: &mut Progress, name: &str, at: i64) {
@@ -266,6 +296,19 @@ mod tests {
         assert_eq!(p.steps[0].finished_ms, Some(70));
         assert_eq!(p.steps[0].note, "4 findings");
         assert!(p.steps[0].actions.is_empty());
+    }
+
+    #[test]
+    fn a_plan_keeps_the_steps_taken_before_it() {
+        let mut p = running();
+        p.steps.clear();
+        start(&mut p, "Fetching the pull request", 5);
+        finish(&mut p, "Fetching the pull request", "", 9);
+        plan(&mut p, vec!["Copying the pull request".into(), "Checking findings".into()]);
+
+        let names: Vec<&str> = p.steps.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["Fetching the pull request", "Copying the pull request", "Checking findings"]);
+        assert_eq!(p.steps[0].finished_ms, Some(9));
     }
 
     #[test]

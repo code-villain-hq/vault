@@ -12,7 +12,6 @@ use tauri::{AppHandle, Manager};
 use crate::config::Task;
 use crate::error::{Error, Result};
 use crate::git;
-use crate::oneshot::{oneshot_watched, Oneshot};
 
 use super::review::{
     self, Action, Check, Checking, Report, ReviewFinding, ReviewRecord, ReviewedRepo, Trigger, AUTO_LIMIT,
@@ -20,9 +19,13 @@ use super::review::{
 use super::review_prompts::{self as prompts, Said};
 use super::AppState;
 
-mod guidance;
+mod claude;
+pub(super) mod guidance;
 mod ids;
+mod pull;
+pub(crate) use claude::with_claude;
 use ids::{assign_ids, carry_disputes};
+pub(crate) use pull::Pull;
 
 /// Which model a run asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,10 +58,10 @@ fn findings_note(n: usize) -> String {
 /// Verifiers at once (REVW-6).
 const VERIFIERS: usize = 4;
 /// The patch a stage is given, per repository; it reads the rest itself.
-const PATCH_CAP: usize = 60_000;
-const TICKET_CAP: usize = 30_000;
+pub(super) const PATCH_CAP: usize = 60_000;
+pub(super) const TICKET_CAP: usize = 30_000;
 /// Left out of the patch: generated, long, and read by the risk floor.
-const NOT_IN_PATCH: &[&str] = &[":!*.lock", ":!package-lock.json", ":!go.sum", ":!*.min.js", ":!*.snap"];
+pub(super) const NOT_IN_PATCH: &[&str] = &[":!*.lock", ":!package-lock.json", ":!go.sum", ":!*.min.js", ":!*.snap"];
 /// The reviewer's instructions in a copy are the branch point's (REVW-4).
 const INSTRUCTION_FILES: &[&str] = &["CLAUDE.md", "AGENTS.md", "GEMINI.md", "CLAUDE.local.md"];
 
@@ -78,6 +81,8 @@ pub(crate) struct RepoInput {
 /// Everything a review needs, read from the task before it starts.
 pub(crate) struct Inputs {
     pub branch: String,
+    /// Set when this is someone else's pull request, not a task's branch.
+    pub pull: Option<Pull>,
     /// TICKET.md and the spec's Markdown, for S-1; empty when there is none.
     pub ticket: String,
     pub repos: Vec<RepoInput>,
@@ -97,7 +102,7 @@ pub enum Start {
     Held,
 }
 
-fn cap(text: String, max: usize, what: &str) -> String {
+pub(super) fn cap(text: String, max: usize, what: &str) -> String {
     if text.len() <= max {
         return text;
     }
@@ -159,6 +164,7 @@ pub(crate) fn gather(state: &AppState, task: &Task) -> Result<Inputs> {
     ticket.push_str(&spec_text(&super::spec_copy::spec_dir(state, task)));
     Ok(Inputs {
         branch: task.branch.clone(),
+        pull: None,
         ticket: cap(ticket, TICKET_CAP, "ticket"),
         repos,
         earlier: review::load(&review::reviews_dir(state, task)),
@@ -228,9 +234,12 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
     let mut errors: Vec<String> = Vec::new();
     let mut record = ReviewRecord::default();
     let has_ticket = !inputs.ticket.trim().is_empty();
-    let mut plan = vec![COPYING.to_string()];
+    let (copying, ticket) = pull::step_names(inputs.pull.as_ref());
+    let (copying, ticket) = (copying.as_str(), ticket.as_str());
+    let subject = &pull::subject(inputs);
+    let mut plan = vec![copying.to_string()];
     if has_ticket {
-        plan.push(TICKET.into());
+        plan.push(ticket.into());
     }
     plan.extend(inputs.repos.iter().map(|r| reviewing(&r.repo)));
     if inputs.repos.len() > 1 {
@@ -239,7 +248,7 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
     plan.push(CHECKING.into());
     report.plan(plan);
 
-    report.start(COPYING);
+    report.start(copying);
     let names = folder_names(&inputs.repos);
     let mut copies: Vec<Option<PathBuf>> = Vec::new();
     // Per repository, the files its copy holds at the branch point.
@@ -258,12 +267,12 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
             }
         }
     }
-    report.end(COPYING, "");
+    report.end(copying, "");
 
     // S-1: the requirements.
     let brief = if has_ticket {
-        report.start(TICKET);
-        let said = |a: Action| report.action(TICKET, a);
+        report.start(ticket);
+        let said = |a: Action| report.action(ticket, a);
         let brief = match runner(work, Model::Review, &prompts::brief_prompt(&inputs.ticket), &said) {
             Ok(list) if !list.trim().is_empty() => list.trim().to_string(),
             Ok(_) | Err(_) => {
@@ -271,7 +280,7 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
                 inputs.ticket.clone()
             }
         };
-        report.end(TICKET, "");
+        report.end(ticket, "");
         brief
     } else {
         "No ticket or spec. Judge the change as code, and by what its commits say it does.".to_string()
@@ -296,7 +305,7 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
                         report.start(&step);
                         let prompt = prompts::repo_prompt(
                             name,
-                            &inputs.branch,
+                            subject,
                             brief,
                             &r.patch,
                             &r.guidance,
@@ -564,31 +573,11 @@ pub(crate) fn start(app: &AppHandle, task_id: &str, trigger: Trigger) -> Result<
     Ok(Start::Started)
 }
 
-/// The run, with Claude Code as the model, in a folder of its own that is
-/// removed after.
+/// The run, with Claude Code as the model; what it was given is kept as
+/// `BRIEF.md` beside the record.
 fn finish(app: &AppHandle, id: &str, inputs: &Inputs, dir: &Path, task: &Task) -> ReviewRecord {
-    let Some(program) = crate::shellenv::which("claude") else {
-        return ReviewRecord { error: Some("claude is not on your PATH".into()), ..Default::default() };
-    };
-    let work = std::env::temp_dir().join("villain-layer-review").join(uuid::Uuid::new_v4().to_string());
-    if let Err(e) = std::fs::create_dir_all(&work) {
-        return ReviewRecord {
-            error: Some(format!("could not make a folder for the review: {e}")),
-            ..Default::default()
-        };
-    }
-    let runner = |cwd: &Path, model: Model, prompt: &str, said: &dyn Fn(Action)| {
-        let how = Oneshot {
-            model: if model == Model::Review { "opus" } else { "sonnet" },
-            read: true,
-            think: true,
-            user_settings_only: true,
-        };
-        let on_tool = |tool: &str, input: &serde_json::Value| said(review::action_of(tool, input, cwd));
-        oneshot_watched(&program, cwd, how, prompt, |_| {}, on_tool)
-    };
-    let (record, brief) = run(inputs, &work, &runner, &review::Live { app, id });
-    let _ = std::fs::remove_dir_all(&work);
+    let report = review::Live { app, id, of: review::Of::Task };
+    let (record, brief) = with_claude(inputs, &report);
     let _ = std::fs::create_dir_all(dir).and_then(|_| {
         std::fs::write(dir.join("BRIEF.md"), format!("# What Layer's reviewer was given: {}\n\n{brief}\n", task.name))
     });

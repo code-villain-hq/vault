@@ -3,9 +3,11 @@ import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { checkRunsView } from "../lib/pr-checks";
 import type { ReviewPrReaders } from "../lib/review-pr-readers";
+import { useTheirReviews } from "../lib/their-reviews";
 import type { ReviewPrDetails as Snapshot } from "../lib/types";
 import { PrCheckList } from "./PrChecks";
 import { PrComments } from "./PrComments";
+import { layerSays, TheirReview, useTheirReview, type TheirPr } from "./review/TheirReview";
 import { ErrorMessage } from "./ui";
 import "./pr-details.css";
 import "./review-pr-details.css";
@@ -27,6 +29,41 @@ const CHECKS: Record<Checks, { mark: string; tone: string; label: string }> = {
 };
 
 /**
+ * Layer's review of the card (REV-15): the button says where it stands,
+ * and the first press starts it; nothing starts one by itself.
+ */
+function LayerToggle({
+  pr,
+  open,
+  controls,
+  onToggle,
+}: {
+  pr: TheirPr;
+  open: boolean;
+  controls: string;
+  onToggle: () => void;
+}) {
+  const state = useTheirReview(pr);
+  const start = useTheirReviews((s) => s.start);
+  const says = layerSays(state, pr.head_sha);
+  return (
+    <button
+      type="button"
+      className="ui-button review-toggle"
+      aria-expanded={open}
+      aria-controls={controls}
+      title={open ? "Hide Layer's review" : "Show Layer's review"}
+      onClick={() => {
+        if (!open && state && !state.review && !state.progress) void start(pr).catch(() => {});
+        onToggle();
+      }}
+    >
+      {says.tone ? <span className={`mark ${says.tone}`}>{says.text}</span> : says.text}
+    </button>
+  );
+}
+
+/**
  * A card's standing line, and what it says opened below it (REV-12): the
  * checks and the comments are the buttons that show them, so nothing is
  * open until one is asked for, and neither moves when the other opens.
@@ -36,9 +73,12 @@ export function ReviewPrDetails({
   readers,
   checks,
   unresolved,
+  layer,
   children,
 }: {
   pr: Target;
+  /** Someone else's pull request, which Layer can review (REV-15). */
+  layer?: TheirPr;
   readers: ReviewPrReaders;
   checks: Checks;
   /** Unresolved threads, where they are counted: the comments button says so. */
@@ -48,7 +88,13 @@ export function ReviewPrDetails({
 }) {
   const key = readers.keyOf(pr);
   const entry = useStore(readers.store, (entries) => entries.get(key));
-  const open = entry?.comments ? "comments" : entry?.checks ? "checks" : null;
+  const open = entry?.comments
+    ? "comments"
+    : entry?.checks
+      ? "checks"
+      : entry?.layer && layer
+        ? "layer"
+        : null;
   const read = entry?.read ?? { status: "idle" as const };
   const [linkError, setLinkError] = useState<string | null>(null);
   const onOpen = (link: string) => {
@@ -99,6 +145,14 @@ export function ReviewPrDetails({
           >
             {unresolved ? <span className="mark warn">{unresolved} unresolved</span> : "Comments"}
           </button>
+          {layer && (
+            <LayerToggle
+              pr={layer}
+              open={open === "layer"}
+              controls={`${id}-panel`}
+              onToggle={() => readers.toggle(pr, "layer")}
+            />
+          )}
         </span>
       </div>
       {open && (
@@ -106,11 +160,14 @@ export function ReviewPrDetails({
           className="review-pr-details"
           id={`${id}-panel`}
           role="region"
-          aria-label={open === "comments" ? "Comments" : "Check runs"}
+          aria-label={
+            open === "comments" ? "Comments" : open === "layer" ? "Layer's review" : "Check runs"
+          }
           title=""
           {...boundary}
         >
           {open === "comments" && <PrComments read={read} onOpen={onOpen} />}
+          {open === "layer" && layer && <TheirReview pr={layer} />}
           {open === "checks" && read.status === "loading" && (
             <p className="muted" role="status">
               Reading check runs…

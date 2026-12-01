@@ -31,6 +31,8 @@ export interface ReviewFinding {
   quote: string;
   requirement: string | null;
   fix_prompt: string;
+  /** What to write to the author of someone else's pull request (REV-16); empty for your own branch. */
+  comment: string;
   pre_existing: boolean;
   check: Check;
   check_note: string;
@@ -137,3 +139,39 @@ export interface ReviewState {
 }
 
 export type ReviewStarted = "started" | "running" | "nothing" | "held";
+
+/** A finding you posted on someone else's pull request, and where (REV-17). */
+export interface TheirPosted {
+  id: string;
+  /** The comment's page, or the review's for one in its body. */
+  url: string;
+  /** The commit it was posted on. */
+  sha: string;
+  at_ms: number;
+}
+
+/** Layer's review of someone else's pull request (REV-15), as `commands/their_review.rs` keeps it. */
+export interface TheirReview {
+  /** `owner/name`. */
+  repo: string;
+  number: number;
+  url: string;
+  title: string;
+  author: string;
+  branch: string;
+  /** The commit reviewed, and where it left its base. */
+  head_sha: string;
+  base_sha: string;
+  ticket_key: string | null;
+  record: ReviewRecord;
+  /** Findings on no line of the diff: posted in the review's body. */
+  off_diff: string[];
+  posted: TheirPosted[];
+}
+
+export interface TheirReviewState {
+  review: TheirReview | null;
+  progress: ReviewProgress | null;
+}
+
+export type TheirStart = "started" | "running" | "not_registered";

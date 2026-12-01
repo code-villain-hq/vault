@@ -751,11 +751,15 @@ const CEILINGS: Record<string, number> = {
   // Linking a ticket to a task (TASK-21) mirrors its result, event and search: 664.
   "src/lib/types.ts": 670,
   // Every event listener lives here (push, don't poll); a linked ticket's
-  // event (TASK-21) took it to 607.
-  "src/Watchers.tsx": 620,
+  // event (TASK-21) took it to 607; Layer's review of someone else's pull
+  // request (REV-15) added its two, to 630.
+  "src/Watchers.tsx": 640,
   // Every command's wrapper must live here (api-only); the routines' six
   // (§29) took it to 607.
   "src/lib/api.ts": 640,
+  // generate_handler! names every command, one a line; Layer's review of
+  // someone else's pull request (REV-15) added four, to 602.
+  "src-tauri/src/lib.rs": 615,
 };
 
 for (const f of files) {

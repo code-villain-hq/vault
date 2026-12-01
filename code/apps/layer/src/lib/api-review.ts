@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ReviewStarted, ReviewState } from "./types-review";
+import type { ReviewStarted, ReviewState, TheirReviewState, TheirStart } from "./types-review";
 
 /**
  * Layer's review before push (§30), split from `api.ts` like `api-spec.ts`
@@ -21,4 +21,27 @@ export const reviewApi = {
     paneId: string | null,
     draft = false,
   ) => invoke<string>("task_review_fix", { taskId, findingIds, edits, paneId, draft }),
+
+  /** Layer's review of someone else's pull request (REV-15); `repo` is `owner/name`. */
+  theirReview: (repo: string, number: number, url: string) =>
+    invoke<TheirReviewState>("their_review", { repo, number, url }),
+  /** Returns at once; `their-review:changed` follows each step. */
+  theirReviewStart: (repo: string, number: number, url: string) =>
+    invoke<TheirStart>("their_review_start", { repo, number, url }),
+  theirReviewDismiss: (
+    repo: string,
+    number: number,
+    url: string,
+    findingId: string,
+    dismissed: boolean,
+  ) =>
+    invoke<TheirReviewState>("their_review_dismiss", { repo, number, url, findingId, dismissed }),
+  /** One review from your account: the picks with your words (REV-17). */
+  theirReviewPost: (
+    repo: string,
+    number: number,
+    url: string,
+    picks: { id: string; comment: string }[],
+    requestChanges: boolean,
+  ) => invoke<TheirReviewState>("their_review_post", { repo, number, url, picks, requestChanges }),
 };

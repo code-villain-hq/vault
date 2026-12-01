@@ -112,6 +112,33 @@ pub fn commits_between(dir: &Path, from: &str, to: &str) -> u32 {
     run(dir, &["rev-list", "--count", &format!("{from}..{to}")]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
 }
 
+/// Someone else's pull request in the app's copy of its repository
+/// (REV-15): its head as `refs/layer/pull/<n>`, from `refs/pull/<n>/head`,
+/// which GitHub keeps on the base repository for a fork's too, and its base
+/// as `origin/<base>`. Returns the head's commit and where it left the base.
+pub fn fetch_pull(dir: &Path, number: u64, base: &str) -> Result<(String, String)> {
+    if number == 0 || base.trim().is_empty() || base.starts_with('-') {
+        return Err(Error::Git(format!("pull request {number} on {base:?} cannot be fetched")));
+    }
+    let head_ref = format!("refs/layer/pull/{number}");
+    let base_ref = format!("refs/remotes/origin/{base}");
+    run(
+        dir,
+        &[
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "origin",
+            &format!("+refs/pull/{number}/head:{head_ref}"),
+            &format!("+refs/heads/{base}:{base_ref}"),
+        ],
+    )?;
+    let head = run(dir, &["rev-parse", "--verify", "--end-of-options", &format!("{head_ref}^{{commit}}")])?;
+    let head = head.trim().to_string();
+    let from = run(dir, &["merge-base", "--end-of-options", &base_ref, &head])?.trim().to_string();
+    Ok((head, from))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,5 +214,32 @@ mod tests {
         assert_eq!(text_at(&dir, &first, "CLAUDE.md").as_deref(), Some("Be careful.\n"));
         assert_eq!(text_at(&dir, &first, "AGENTS.md"), None);
         assert_eq!(text_at(&dir, "-x", "CLAUDE.md"), None);
+    }
+
+    #[test]
+    fn a_pull_request_is_fetched_by_its_number_with_where_it_left_its_base() {
+        // GitHub: main moved on after the pull request's branch left it, and
+        // the branch is only under refs/pull, as a fork's is.
+        let github = repo();
+        let left_at = head(&github);
+        run(&github, &["checkout", "-qb", "theirs"]).unwrap();
+        std::fs::write(github.join("a.txt"), "one\ntheirs\n").unwrap();
+        run(&github, &["commit", "-qam", "theirs"]).unwrap();
+        let theirs = head(&github);
+        run(&github, &["update-ref", "refs/pull/7/head", &theirs]).unwrap();
+        run(&github, &["checkout", "-q", "main"]).unwrap();
+        run(&github, &["branch", "-qD", "theirs"]).unwrap();
+        std::fs::write(github.join("b.txt"), "later\n").unwrap();
+        run(&github, &["add", "-A"]).unwrap();
+        run(&github, &["commit", "-qm", "later"]).unwrap();
+
+        let copy = github.with_extension("copy");
+        run(&std::env::temp_dir(), &["clone", "-q", github.to_str().unwrap(), copy.to_str().unwrap()]).unwrap();
+
+        let (to, from) = fetch_pull(&copy, 7, "main").unwrap();
+        assert_eq!((to.as_str(), from.as_str()), (theirs.as_str(), left_at.as_str()));
+        let touched = touched_between(&copy, &from, &to).unwrap();
+        assert_eq!(touched, vec![Touched { path: "a.txt".into(), added: 1, removed: 0 }], "not main's later file");
+        assert!(fetch_pull(&copy, 7, "--upload-pack=x").is_err());
     }
 }

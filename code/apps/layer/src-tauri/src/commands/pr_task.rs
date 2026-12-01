@@ -87,14 +87,14 @@ pub(crate) fn not_a_review(task: &Task, what: &str) -> Result<()> {
 
 /// The ticket a pull request is for, from its branch or title, linked only
 /// where a tracker is in use, so that the link opens something.
-fn ticket_for(state: &AppState, head: &str, title: &str) -> (Option<String>, Option<String>) {
+pub(super) fn ticket_for(state: &AppState, head: &str, title: &str) -> (Option<String>, Option<String>) {
     let issue_key = ticket_key_in(head).or_else(|| ticket_key_in(title));
     let issue_url = issue_key.as_ref().and_then(|key| state.config.with(|c| crate::tickets::url_of(c, key)));
     (issue_key.filter(|_| issue_url.is_some()), issue_url)
 }
 
 /// The registered repository whose origin is `host/owner/name` on GitHub.
-fn project_for(state: &AppState, repo: &str, expected: &git::GithubOrigin) -> Result<Project> {
+pub(super) fn project_for(state: &AppState, repo: &str, expected: &git::GithubOrigin) -> Result<Project> {
     let projects = state.config.read().projects;
     projects
         .into_iter()

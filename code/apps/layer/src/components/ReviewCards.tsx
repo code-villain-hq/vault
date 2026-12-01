@@ -127,7 +127,7 @@ export function ReviewCard({
         <span className="spacer" />
         <GitHubLink url={pr.url} open={open} />
       </div>
-      <ReviewPrDetails pr={pr} readers={readers} checks={pr.checks}>
+      <ReviewPrDetails pr={pr} readers={readers} checks={pr.checks} layer={pr}>
         <MyReview pr={pr} />
       </ReviewPrDetails>
     </div>

@@ -5,7 +5,8 @@ import { prPermalinkIdentity } from "./pr-permalink";
 import type { ReviewPrDetails } from "./types";
 
 type Target = Pick<ReviewPrDetails, "repo" | "number" | "url">;
-type Section = "comments" | "checks";
+/** Layer's own review (REV-15) is the third; it reads nothing from GitHub here. */
+type Section = "comments" | "checks" | "layer";
 type Sections = Record<Section, boolean>;
 type Entry = Sections & {
   request: symbol;
@@ -40,9 +41,13 @@ export function createReviewPrReaders(connection: string) {
     store.setState(next, true);
   }
 
-  function start(target: Target, key: string, { comments, checks }: Sections) {
+  function start(target: Target, key: string, { comments, checks, layer }: Sections) {
     const request = Symbol();
-    put(key, { comments, checks, request, read: { status: "loading" } });
+    if (!comments && !checks) {
+      put(key, { comments, checks, layer, request, read: { status: "idle" } });
+      return;
+    }
+    put(key, { comments, checks, layer, request, read: { status: "loading" } });
     const finish = (read: PrDetailRead<ReviewPrDetails>) => {
       const current = store.getState().get(key);
       if (current?.request === request) put(key, { ...current, read });
@@ -57,10 +62,12 @@ export function createReviewPrReaders(connection: string) {
   function toggle(target: Target, section: Section) {
     const key = keyOf(target);
     const entry = store.getState().get(key);
-    const sections = { comments: false, checks: false };
+    const sections = { comments: false, checks: false, layer: false };
     sections[section] = !(entry?.[section] ?? false);
-    if (!sections.comments && !sections.checks) put(key);
-    else if (entry) put(key, { ...entry, ...sections });
+    if (!sections.comments && !sections.checks && !sections.layer) put(key);
+    // GitHub is read when its first section opens, not for Layer's.
+    else if (entry && (entry.read.status !== "idle" || sections.layer))
+      put(key, { ...entry, ...sections });
     else start(target, key, sections);
   }
 
