@@ -1,0 +1,777 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Layer: review their pull requests</title>
+    <link rel="stylesheet" href="../src/design/color.css" />
+    <link rel="stylesheet" href="../src/design/type.css" />
+    <link rel="stylesheet" href="../src/design/shape.css" />
+    <link rel="stylesheet" href="../src/design/components.css" />
+    <link rel="stylesheet" href="../src/components/review/review.css" />
+    <link rel="stylesheet" href="../src/components/review-pr-details.css" />
+    <style>
+      @font-face {
+        font-family: "Atkinson Hyperlegible Next";
+        src: url("../src/design/fonts/atkinson-hyperlegible-next.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Atkinson Hyperlegible Mono";
+        src: url("../src/design/fonts/atkinson-hyperlegible-mono.ttf");
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: "Grenze Gotisch";
+        src: url("../src/design/fonts/grenze-gotisch.ttf");
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font-reading);
+        font-size: var(--type-ui-size);
+        line-height: var(--type-ui-leading);
+        padding: 40px;
+        --read: 17px;
+        --read-small: calc(var(--read) * 0.85);
+        --read-title: calc(var(--read) * 1.25);
+      }
+      ol,
+      ul {
+        list-style: none;
+      }
+      .page {
+        max-width: 1500px;
+        margin: 0 auto;
+        display: grid;
+        gap: 56px;
+      }
+      h1 {
+        font-family: var(--font-display);
+        font-size: 40px;
+      }
+      h2 {
+        font-size: var(--type-title-size);
+      }
+      .lede,
+      .note {
+        color: var(--muted);
+        max-width: 100ch;
+        line-height: 1.6;
+        margin-top: 8px;
+      }
+      .lede b,
+      .note b {
+        color: var(--fg);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+        margin-top: 16px;
+        align-items: start;
+      }
+      .one {
+        margin-top: 16px;
+      }
+      .ground {
+        background: var(--bg);
+        color: var(--fg);
+        padding: 16px;
+        border-radius: var(--radius-lg);
+      }
+      .pair + .pair {
+        margin-top: 16px;
+      }
+      .cap {
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+        margin-bottom: 8px;
+        max-width: 80ch;
+      }
+      .cap b {
+        color: var(--fg);
+      }
+      .marked {
+        outline: 2px dashed var(--accent);
+        outline-offset: 3px;
+        border-radius: var(--radius-sm);
+      }
+
+      /* The Reviews card, as styles.css has it. */
+      .review-card {
+        display: block;
+        width: 100%;
+        border-radius: var(--radius-lg);
+        background: var(--surface);
+        padding: 11px 13px;
+        margin-bottom: 6px;
+      }
+      .review-card .head {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+      .review-card .title {
+        flex: 1;
+        min-width: 0;
+        font-weight: 500;
+        line-height: 1.45;
+      }
+      .review-card .when {
+        flex-shrink: 0;
+        color: var(--status-warn-ink);
+        font-size: var(--type-ui-small-size);
+      }
+      .review-card .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 10px;
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: var(--type-ui-small-size);
+      }
+      .review-card .meta .repo {
+        font-family: var(--font-mono);
+      }
+      .review-card .meta .add {
+        color: var(--status-ok-ink);
+      }
+      .review-card .meta .del {
+        color: var(--status-danger-ink);
+      }
+      .review-card .meta .ui-link {
+        font-size: var(--type-ui-small-size);
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .spacer {
+        flex: 1;
+      }
+      .review-state .lay {
+        color: var(--fg);
+      }
+      .review-state .lay.warn {
+        color: var(--status-warn-ink);
+      }
+      /* The Layer review section is as wide as the card's reading column. */
+      .review-pr-details.lr {
+        max-width: 860px;
+      }
+      .lr .rv-verdict h3 {
+        font-size: var(--read-title);
+      }
+      .lr .rv-sec {
+        margin-top: 10px;
+      }
+      .rv-find.rv-picks {
+        grid-template-columns: 18px auto 1fr auto;
+      }
+      .posthead {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 8px 4px;
+        font-size: var(--read-small);
+        color: var(--muted);
+      }
+      .posthead b {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .select {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        font-size: var(--type-control-size);
+        color: var(--fg);
+        white-space: nowrap;
+      }
+      .select::after {
+        content: "▾";
+        color: var(--faint);
+      }
+      .posted {
+        color: var(--status-ok-ink);
+        font-size: var(--read-small);
+        white-space: nowrap;
+      }
+      .where-goes {
+        color: var(--muted);
+        font-size: var(--read-small);
+      }
+      .gh {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-lg);
+        padding: 14px 16px;
+        display: grid;
+        gap: 10px;
+        max-width: 720px;
+        font-size: var(--read-small);
+      }
+      .gh .who {
+        color: var(--muted);
+      }
+      .gh .who b {
+        color: var(--fg);
+      }
+      .gh .file {
+        font-family: var(--font-mono);
+        color: var(--muted);
+      }
+      .gh .c {
+        border-left: 3px solid var(--line);
+        padding-left: 10px;
+        line-height: 1.55;
+      }
+      .choices {
+        color: var(--muted);
+        max-width: 110ch;
+        display: grid;
+        gap: 6px;
+        margin-top: 10px;
+        line-height: 1.55;
+      }
+      .choices b {
+        color: var(--fg);
+      }
+      .choices li {
+        padding-left: 14px;
+        position: relative;
+      }
+      .choices li::before {
+        content: "·";
+        position: absolute;
+        left: 2px;
+        color: var(--faint);
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="page">
+      <header>
+        <h1>Review their pull requests</h1>
+        <p class="lede">
+          Today a pull request in <b>To review</b> only opens GitHub. Proposed: Layer reviews it the
+          way it reviews your own branch before a push (§30: read-only reviewer, a verifier per
+          finding, the ticket as the requirements). It shows you <b>what to look at</b>, you pick
+          what you agree with, and only what you pick is posted to the pull request, as a review
+          from you. Nothing is posted until you press Post. Dashed outlines mark what's new.
+        </p>
+      </header>
+
+      <!-- 1 -->
+      <section>
+        <h2>1 · One more button on the card</h2>
+        <p class="note">
+          Beside Checks and Comments, at the end of the standing line: <b>Review with Layer</b>. It
+          opens a third section under the card, as the other two do, and starts the review. Layer
+          never starts one by itself: each costs a reviewer run.
+        </p>
+        <div class="pair">
+          <div class="ground">
+            <p class="cap"><b>Today</b></p>
+            <div class="review-card">
+              <div class="head">
+                <span class="title"
+                  >fix(BK-412): hide taxi placeholders between a flight and a train at the same
+                  airport</span
+                >
+                <span class="when">asked 1w</span>
+              </div>
+              <div class="meta">
+                <span class="repo">portal #727</span><span>dana-kim</span
+                ><span><span class="add">+427</span> <span class="del">−15</span> · 9 files</span
+                ><span>draft</span><span class="spacer"></span
+                ><button class="ui-link">GitHub ↗</button>
+              </div>
+              <div class="review-state">
+                <span class="spacer"></span>
+                <span class="review-toggles"
+                  ><button class="ui-button review-toggle">
+                    <span class="mark ok">✓</span> Checks pass</button
+                  ><button class="ui-button review-toggle">Comments</button></span
+                >
+              </div>
+            </div>
+          </div>
+          <div class="ground">
+            <p class="cap"><b>Proposed</b></p>
+            <div class="review-card">
+              <div class="head">
+                <span class="title"
+                  >fix(BK-412): hide taxi placeholders between a flight and a train at the same
+                  airport</span
+                >
+                <span class="when">asked 1w</span>
+              </div>
+              <div class="meta">
+                <span class="repo">portal #727</span><span>dana-kim</span
+                ><span><span class="add">+427</span> <span class="del">−15</span> · 9 files</span
+                ><span>draft</span><span class="spacer"></span
+                ><button class="ui-link">GitHub ↗</button>
+              </div>
+              <div class="review-state">
+                <span class="spacer"></span>
+                <span class="review-toggles"
+                  ><button class="ui-button review-toggle">
+                    <span class="mark ok">✓</span> Checks pass</button
+                  ><button class="ui-button review-toggle">Comments</button
+                  ><button class="ui-button review-toggle marked">Review with Layer</button></span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="pair ground" data-theme="day">
+          <div>
+            <p class="cap"><b>Today</b>, day</p>
+            <div class="review-card">
+              <div class="head">
+                <span class="title"
+                  >fix(BK-412): hide taxi placeholders between a flight and a train at the same
+                  airport</span
+                >
+                <span class="when">asked 1w</span>
+              </div>
+              <div class="meta">
+                <span class="repo">portal #727</span><span>dana-kim</span
+                ><span><span class="add">+427</span> <span class="del">−15</span> · 9 files</span
+                ><span>draft</span><span class="spacer"></span
+                ><button class="ui-link">GitHub ↗</button>
+              </div>
+              <div class="review-state">
+                <span class="spacer"></span>
+                <span class="review-toggles"
+                  ><button class="ui-button review-toggle">
+                    <span class="mark ok">✓</span> Checks pass</button
+                  ><button class="ui-button review-toggle">Comments</button></span
+                >
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap"><b>Proposed</b>, day</p>
+            <div class="review-card">
+              <div class="head">
+                <span class="title"
+                  >fix(BK-412): hide taxi placeholders between a flight and a train at the same
+                  airport</span
+                >
+                <span class="when">asked 1w</span>
+              </div>
+              <div class="meta">
+                <span class="repo">portal #727</span><span>dana-kim</span
+                ><span><span class="add">+427</span> <span class="del">−15</span> · 9 files</span
+                ><span>draft</span><span class="spacer"></span
+                ><button class="ui-link">GitHub ↗</button>
+              </div>
+              <div class="review-state">
+                <span class="spacer"></span>
+                <span class="review-toggles"
+                  ><button class="ui-button review-toggle">
+                    <span class="mark ok">✓</span> Checks pass</button
+                  ><button class="ui-button review-toggle">Comments</button
+                  ><button class="ui-button review-toggle marked">Review with Layer</button></span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2 -->
+      <section>
+        <h2>2 · It reviews, under the card</h2>
+        <p class="note">
+          Layer fetches the pull request's head into its own copy of the repository (a fork's too),
+          and reviews the commits since it left its base. The ticket is the Jira key in the branch
+          or title, and the pull request's description is read as well. The steps are the ones the
+          Review tab shows. You can close the section, or go on with other cards: the button then
+          says <b>Reviewing · 2 of 4</b>.
+        </p>
+        <div class="one ground">
+          <div class="review-card">
+            <div class="head">
+              <span class="title"
+                >fix(BK-412): hide taxi placeholders between a flight and a train at the same
+                airport</span
+              >
+              <span class="when">asked 1w</span>
+            </div>
+            <div class="meta">
+              <span class="repo">portal #727</span><span>dana-kim</span
+              ><span><span class="add">+427</span> <span class="del">−15</span> · 9 files</span
+              ><span>draft</span><span class="spacer"></span
+              ><button class="ui-link">GitHub ↗</button>
+            </div>
+            <div class="review-state">
+              <span class="spacer"></span>
+              <span class="review-toggles"
+                ><button class="ui-button review-toggle">
+                  <span class="mark ok">✓</span> Checks pass</button
+                ><button class="ui-button review-toggle">Comments</button
+                ><button class="ui-button review-toggle" aria-expanded="true">
+                  <span class="ui-live-dot"></span> Reviewing · 2 of 4
+                </button></span
+              >
+            </div>
+            <div class="review-pr-details lr rv-view">
+              <ol class="rv-steps">
+                <li class="rv-step rv-step-done">
+                  <span class="rv-mark">✓</span
+                  ><span class="rv-step-name">Fetching the pull request</span
+                  ><span class="rv-took">3 s</span>
+                </li>
+                <li class="rv-step rv-step-done">
+                  <span class="rv-mark">✓</span
+                  ><span class="rv-step-name">Reading the ticket BK-412</span
+                  ><span class="rv-took">41 s</span>
+                </li>
+                <li class="rv-step rv-step-now">
+                  <span class="rv-mark"><span class="ui-live-dot"></span></span
+                  ><span class="rv-step-name">Reviewing portal</span
+                  ><span class="rv-took">1:12</span>
+                  <ul class="rv-reads">
+                    <li><span class="rv-verb">Read</span> src/trip/timeline/placeholders.ts</li>
+                    <li><span class="rv-verb">Searched</span> "sameAirport" in src/</li>
+                  </ul>
+                </li>
+                <li class="rv-step rv-step-later">
+                  <span class="rv-mark">○</span><span class="rv-step-name">Checking findings</span
+                  ><span class="rv-took"></span>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3 -->
+      <section>
+        <h2>3 · What to look at, and you pick what to post</h2>
+        <p class="note">
+          It leads with what the pull request does (the summary, §30's REVW-26) and then the
+          findings the verifiers kept, must fix first. Each finding has a box, and
+          <b>nothing is picked</b> until you pick it: picking it is you agreeing. Opened, a finding
+          shows the lines, what's wrong, and <b>the comment to post</b>: written to the author, not
+          to an agent, and yours to edit. Dismiss takes one out for good. The button counts what's
+          picked: <b>Post 2 comments</b>, as a review that comments, or one that asks for changes.
+          Approving stays on GitHub.
+        </p>
+        <div class="one ground">
+          <div class="review-card">
+            <div class="head">
+              <span class="title"
+                >fix(BK-412): hide taxi placeholders between a flight and a train at the same
+                airport</span
+              >
+              <span class="when">asked 1w</span>
+            </div>
+            <div class="meta">
+              <span class="repo">portal #727</span><span>dana-kim</span
+              ><span><span class="add">+427</span> <span class="del">−15</span> · 9 files</span
+              ><span>draft</span><span class="spacer"></span
+              ><button class="ui-link">GitHub ↗</button>
+            </div>
+            <div class="review-state">
+              <span class="spacer"></span>
+              <span class="review-toggles"
+                ><button class="ui-button review-toggle">
+                  <span class="mark ok">✓</span> Checks pass</button
+                ><button class="ui-button review-toggle">Comments</button
+                ><button class="ui-button review-toggle marked" aria-expanded="true">
+                  <span class="mark warn">●</span> Layer: 3 to look at
+                </button></span
+              >
+            </div>
+            <div class="review-pr-details lr rv-view">
+              <div class="rv-verdict">
+                <h3>3 to look at</h3>
+                <span class="ui-status ui-status-warn rv-pill">Risk medium</span>
+                <div class="rv-grow"><button class="ui-button">Review again</button></div>
+              </div>
+              <p class="rv-meta">At <b>3abcd27</b> · 4 minutes ago · 2 the verifiers disproved</p>
+              <div class="rv-sum">
+                <div class="rv-sum-row rv-sum-one">
+                  <div>
+                    <p class="rv-read">
+                      Leaves out the taxi placeholder between two legs that arrive and leave at the
+                      same airport.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="posthead marked">
+                <input type="checkbox" class="rv-pick" checked />
+                <b>2 of 3 picked</b><span class="spacer"></span> <span>Post as</span
+                ><span class="select">Comment</span>
+                <button class="ui-button ui-button-primary">Post 2 comments</button>
+              </div>
+              <div class="rv-sec">
+                <div class="ui-row rv-row rv-on">
+                  <div class="rv-find rv-picks">
+                    <input type="checkbox" class="rv-pick" checked />
+                    <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                    <span class="rv-what"
+                      ><i class="chev">›</i
+                      ><b>A train that leaves from the airport's own station still gets a taxi</b
+                      ><span>src/trip/timeline/placeholders.ts:58</span></span
+                    >
+                    <span class="rv-acts"><button class="ui-button">Dismiss</button></span>
+                  </div>
+                </div>
+                <div class="rv-opened">
+                  <div class="rv-find rv-picks">
+                    <input type="checkbox" class="rv-pick" checked />
+                    <span class="ui-status ui-status-warn rv-pill">Worth a look</span>
+                    <span class="rv-what"
+                      ><i class="chev">⌄</i><b>Airports are compared by name, not by code</b
+                      ><span>src/trip/timeline/placeholders.ts:71</span></span
+                    >
+                  </div>
+                  <pre
+                    class="rv-code"
+                  ><div><span class="rv-n">71</span>  const same = prev.arrival.name === next.departure.name;</div><div><span class="rv-n">72</span>  if (same) return null;</div></pre>
+                  <div class="rv-why">
+                    <span class="rv-lbl">What's wrong</span>
+                    <p class="rv-read">
+                      Two legs at the same airport can carry different names ("Munich" and "Munich
+                      Airport"), so the placeholder still shows. The legs have IATA codes.
+                    </p>
+                    <p class="rv-kept">
+                      <span class="rv-kept-mark">✓</span> Kept by the verifier ·
+                      <button class="rv-kept-why">Why</button>
+                    </p>
+                  </div>
+                  <div class="rv-why marked">
+                    <span class="rv-lbl">The comment to post, on line 71</span>
+                    <textarea class="ui-field rv-ask" rows="3">
+This compares airports by name. A flight that lands at "Munich" and a train from "Munich Airport" would still get a taxi placeholder. Could it compare `iata` instead? Both legs have it.</textarea>
+                    <div class="rv-bar">
+                      <span class="rv-hint">Posted as you, on dana-kim's pull request</span>
+                      <button class="ui-button">Dismiss</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="ui-row rv-row">
+                  <div class="rv-find rv-picks">
+                    <input type="checkbox" class="rv-pick" />
+                    <span class="ui-status ui-status-warn rv-pill">Worth a look</span>
+                    <span class="rv-what"
+                      ><i class="chev">›</i><b>No test for a train after a flight</b
+                      ><span
+                        >src/trip/timeline/placeholders.test.ts · not on a changed line</span
+                      ></span
+                    >
+                    <span class="rv-acts"><button class="ui-button">Dismiss</button></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="note">
+          A finding on a line the pull request did not change cannot be a comment on that line: it
+          goes into the review's own text, with its file and line, and its row says so.
+        </p>
+      </section>
+
+      <!-- 4 -->
+      <section>
+        <h2>4 · Posted, as one review from you</h2>
+        <p class="note">
+          One GitHub review, with a comment on each picked line, from your account, as any review
+          you write there. Posted rows say so and link to their comment; the box is gone from them.
+          What you left unpicked stays, so you can still post it, or dismiss it. The card then says
+          <b>You commented</b>, from GitHub, as today.
+        </p>
+        <div class="pair ground" data-theme="day">
+          <div>
+            <p class="cap"><b>In Layer</b>, day</p>
+            <div class="review-card">
+              <div class="head">
+                <span class="title"
+                  >fix(BK-412): hide taxi placeholders between a flight and a train at the same
+                  airport</span
+                >
+                <span class="when">asked 1w</span>
+              </div>
+              <div class="meta">
+                <span class="repo">portal #727</span><span>dana-kim</span
+                ><span><span class="add">+427</span> <span class="del">−15</span> · 9 files</span
+                ><span>draft</span><span class="spacer"></span
+                ><button class="ui-link">GitHub ↗</button>
+              </div>
+              <div class="review-state">
+                <span class="said">You commented</span><span class="spacer"></span>
+                <span class="review-toggles"
+                  ><button class="ui-button review-toggle">
+                    <span class="mark ok">✓</span> Checks pass</button
+                  ><button class="ui-button review-toggle">Comments 2</button
+                  ><button class="ui-button review-toggle" aria-expanded="true">
+                    Layer: 2 posted
+                  </button></span
+                >
+              </div>
+              <div class="review-pr-details lr rv-view">
+                <div class="rv-verdict">
+                  <h3>2 posted, 1 left</h3>
+                  <div class="rv-grow"><button class="ui-button">Review again</button></div>
+                </div>
+                <p class="rv-meta">At <b>3abcd27</b> · posted 1 minute ago</p>
+                <div class="rv-sec">
+                  <div class="ui-row rv-row">
+                    <div class="rv-find rv-picks">
+                      <span></span>
+                      <span class="ui-status ui-status-danger rv-pill">Must fix</span>
+                      <span class="rv-what"
+                        ><i class="chev">›</i
+                        ><b>A train that leaves from the airport's own station still gets a taxi</b
+                        ><span>placeholders.ts:58</span></span
+                      >
+                      <span class="rv-acts"><a class="posted marked">Posted ↗</a></span>
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find rv-picks">
+                      <span></span>
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span>
+                      <span class="rv-what"
+                        ><i class="chev">›</i><b>Airports are compared by name, not by code</b
+                        ><span>placeholders.ts:71</span></span
+                      >
+                      <span class="rv-acts"><a class="posted">Posted ↗</a></span>
+                    </div>
+                  </div>
+                  <div class="ui-row rv-row">
+                    <div class="rv-find rv-picks">
+                      <input type="checkbox" class="rv-pick" />
+                      <span class="ui-status ui-status-warn rv-pill">Worth a look</span>
+                      <span class="rv-what"
+                        ><i class="chev">›</i><b>No test for a train after a flight</b
+                        ><span>placeholders.test.ts · not on a changed line</span></span
+                      >
+                      <span class="rv-acts"><button class="ui-button">Dismiss</button></span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="cap"><b>On GitHub</b>: a review like one you'd write</p>
+            <div class="gh">
+              <p class="who"><b>you</b> reviewed · Comment</p>
+              <p class="file">src/trip/timeline/placeholders.ts, line 58</p>
+              <p class="c">
+                When the train leaves from the airport's own station, the two legs have different
+                place types, so this still adds a taxi. BK-412 asks for none between them.
+              </p>
+              <p class="file">src/trip/timeline/placeholders.ts, line 71</p>
+              <p class="c">
+                This compares airports by name. A flight that lands at "Munich" and a train from
+                "Munich Airport" would still get a taxi placeholder. Could it compare
+                <code>iata</code> instead? Both legs have it.
+              </p>
+            </div>
+            <p class="note">
+              No "Layer" signature and no review status on their pull request: it is your review.
+              Ask if you want a quiet "Found with Layer" line under it.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5 -->
+      <section>
+        <h2>5 · The author pushes again</h2>
+        <p class="note">
+          The review says it is out of date, and Review again builds on the one before, as §30's
+          does: what you posted stays posted and is not offered again, what you dismissed stays
+          dismissed, and a finding the new commits fixed is gone. A finding still there after you
+          posted it says <b>still there</b>, so you know your comment was not acted on.
+        </p>
+        <div class="one ground">
+          <div class="review-card">
+            <div class="head">
+              <span class="title"
+                >fix(BK-412): hide taxi placeholders between a flight and a train at the same
+                airport</span
+              >
+              <span class="when">asked 1w</span>
+            </div>
+            <div class="meta">
+              <span class="repo">portal #727</span><span>dana-kim</span
+              ><span><span class="add">+451</span> <span class="del">−18</span> · 10 files</span
+              ><span>draft</span><span class="spacer"></span
+              ><button class="ui-link">GitHub ↗</button>
+            </div>
+            <div class="review-state">
+              <span class="said warn">New commits since your review</span
+              ><span class="spacer"></span>
+              <span class="review-toggles"
+                ><button class="ui-button review-toggle">
+                  <span class="mark ok">✓</span> Checks pass</button
+                ><button class="ui-button review-toggle">Comments 3</button
+                ><button class="ui-button review-toggle marked">Layer: out of date</button></span
+              >
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>What I chose, for you to say yes or no to</h2>
+        <ul class="choices">
+          <li>
+            <b>Started by you, never by itself.</b> Each review is an Opus run plus Sonnet
+            verifiers. Auto-review of new requests can come later as a setting.
+          </li>
+          <li>
+            <b>Nothing picked by default.</b> You asked to decide: a box you tick is the decision.
+            (§30 picks must-fix ones for you; here the post goes to someone else.)
+          </li>
+          <li>
+            <b>Comment or Request changes</b>, no Approve: an approval from a machine read is the
+            one thing that should stay a person's click on GitHub.
+          </li>
+          <li>
+            <b>Needs the repository in Layer</b>: it reviews in Layer's own copy. A pull request in
+            a repository that is not registered says so, with Add repository.
+          </li>
+          <li>
+            <b>Same reviewer as before a push</b> (§30: read-only copy, verifiers, the repository's
+            own review guidance). The reviewer also writes a comment for the author, beside its fix
+            prompt.
+          </li>
+          <li>
+            <b>Kept on this Mac</b>, in Layer's data folder, until the pull request leaves your list
+            (merged, closed or no longer asked of you).
+          </li>
+          <li>
+            <b>No change to their pull request</b> besides the review: no description section, no
+            commit status. Those stay for your own (REVW-15, REVW-16).
+          </li>
+          <li>
+            <b>Not this time:</b> the "Opened by you" tab. Your own pull requests are reviewed from
+            their task.
+          </li>
+        </ul>
+      </section>
+    </div>
+  </body>
+</html>
