@@ -44,6 +44,9 @@ pub struct Hidden {
     /// A plan waiting for the user's Go on: the Henchman never says it
     /// (ROUT-21).
     pub from_henchman: HashSet<String>,
+    /// Agents in tasks a quiet routine's runs made, while they do not ask:
+    /// finishing or waiting tells nobody (ROUT-23).
+    pub quiet: HashSet<String>,
 }
 
 /// What a run's news is about (ROUT-10, ROUT-21).
@@ -190,10 +193,15 @@ impl RoutineWatch {
             .collect();
         let now = Utc::now();
         let settled = self.began.elapsed() >= HOLD;
-        let (news, hidden) = routines::change(app, &folder, |all| {
+        let (news, mut hidden) = routines::change(app, &folder, |all| {
             let names: HashMap<String, String> = all.routines.iter().map(|r| (r.id.clone(), r.name.clone())).collect();
+            let quiet: HashSet<&str> = all.routines.iter().filter(|r| r.quiet).map(|r| r.id.as_str()).collect();
             let mut news = Vec::new();
             let mut hidden = Hidden::default();
+            let handed: HashSet<&str> =
+                all.routines.iter().filter(|r| r.quiet).flat_map(|r| r.handed.iter().map(String::as_str)).collect();
+            hidden.quiet = quiet_panes(&handed, tasks);
+            let quiet: HashSet<String> = quiet.into_iter().map(str::to_string).collect();
             let mut changed = false;
             for run in all.runs.iter_mut().filter(|r| r.state.live()) {
                 let before = run.clone();
@@ -215,7 +223,8 @@ impl RoutineWatch {
                 let seen = run.pane_id.as_deref().and_then(|p| seen.get(p));
                 if let Some(what) = advance(run, seen, now) {
                     let name = names.get(&run.routine_id).cloned().unwrap_or_default();
-                    news.push(Told { name, routine: run.routine_id.clone(), what, run: run.clone() });
+                    let quiet = quiet.contains(&run.routine_id);
+                    news.push(Told { name, routine: run.routine_id.clone(), what, run: run.clone(), quiet });
                 }
                 if let (Some(_), Some(pane)) = (&run.task_id, &run.pane_id) {
                     if run.state.live() {
@@ -229,9 +238,11 @@ impl RoutineWatch {
             }
             ((news, hidden), changed)
         });
+        let news: Vec<Told> = news.into_iter().filter(told).collect();
         if !news.is_empty() {
             tell(app, &news, notify);
         }
+        hidden.quiet.retain(|p| !hidden.from_watch.contains(p));
         if settled {
             self.reads.when_due(app, state);
             self.start_due(app, state, &folder);
@@ -301,6 +312,23 @@ struct Told {
     routine: String,
     what: News,
     run: Run,
+    /// Its routine tells only when it needs the user (ROUT-23).
+    quiet: bool,
+}
+
+/// Whether news reaches the user: a quiet routine's finished run does not;
+/// one asking, or a plan waiting for Go on, still does (ROUT-23).
+fn told(t: &Told) -> bool {
+    !(t.quiet && t.what == News::Done)
+}
+
+/// The agents in `handed` tasks that are not asking (ROUT-23).
+fn quiet_panes(handed: &HashSet<&str>, tasks: &[(PaneInfo, bool)]) -> HashSet<String> {
+    tasks
+        .iter()
+        .filter(|(p, _)| handed.contains(p.task_id.as_str()) && p.activity != Activity::Asking)
+        .map(|(p, _)| p.id.clone())
+        .collect()
 }
 
 /// Into the message center always, as banners while the window is away and
@@ -424,6 +452,46 @@ mod tests {
         assert_eq!((r.state, r.went_on), (RunState::Working, true));
         assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Utc::now()), Some(News::Done));
         assert_eq!(r.state, RunState::Done);
+    }
+
+    #[test]
+    fn a_quiet_routines_finished_run_tells_nobody_but_one_that_asks_still_does() {
+        let t = |what, quiet| Told { name: "Dependabot".into(), routine: "r1".into(), what, run: run(), quiet };
+        assert!(!told(&t(News::Done, true)));
+        assert!(told(&t(News::Asking, true)));
+        assert!(told(&t(News::Plan, true)));
+        assert!(told(&t(News::Done, false)), "a routine that is not quiet tells as before");
+    }
+
+    #[test]
+    fn the_agents_of_a_quiet_routines_tasks_are_heard_only_when_they_ask() {
+        let now = Utc::now();
+        let pane = |id: &str, task: &str, activity| PaneInfo {
+            id: id.into(),
+            task_id: task.into(),
+            checkout_id: None,
+            kind: PaneKind::Agent,
+            title: "Claude Code".into(),
+            agent_id: Some("claude".into()),
+            cwd: "/tmp".into(),
+            running: true,
+            exit_code: None,
+            started_at: now,
+            last_output_at: now,
+            notice: None,
+            activity,
+            activity_since: now,
+            topic: None,
+            acp: false,
+            loop_said: None,
+        };
+        let tasks = [
+            (pane("done", "fix", Activity::Done), false),
+            (pane("asks", "fix", Activity::Asking), false),
+            (pane("other", "mine", Activity::Done), false),
+        ];
+        let quiet = quiet_panes(&HashSet::from(["fix"]), &tasks);
+        assert_eq!(quiet, HashSet::from(["done".to_string()]));
     }
 
     #[test]

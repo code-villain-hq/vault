@@ -33,14 +33,20 @@ pub(crate) fn is_run_room(state: &AppState, cwd: &str) -> bool {
 /// with, to open it on its routine's model and effort (ROUT-4); none for
 /// any other agent.
 pub(crate) fn run_agent(app: &AppHandle, state: &AppState, task: &str, cwd: &str) -> Option<HenchmanAgent> {
-    let id = match Path::new(cwd).strip_prefix(rooms(state)).ok().and_then(|p| p.components().next()) {
-        Some(routine) => routine.as_os_str().to_string_lossy().to_string(),
+    let id = match room_routine(state, cwd) {
+        Some(routine) => routine,
         None if task != CHAT_TASK_ID => {
             routines::read(app, state.config.folder(), |all| all.task_run(task).map(|r| r.routine_id.clone()))?
         }
         None => return None,
     };
     routines::read(app, state.config.folder(), |all| all.routines.iter().find(|r| r.id == id).map(|r| r.agent.clone()))
+}
+
+/// The routine whose run works in `cwd`, a run's room.
+pub(crate) fn room_routine(state: &AppState, cwd: &str) -> Option<String> {
+    let routine = Path::new(cwd).strip_prefix(rooms(state)).ok()?.components().next()?;
+    Some(routine.as_os_str().to_string_lossy().to_string())
 }
 
 pub(super) fn new_id() -> String {
@@ -96,13 +102,24 @@ fn run_context(routine: &Routine) -> String {
             "Doing something automatically or every time means changing this routine: its ",
             "prompt, its schedule or its agent, with `update_routine` on id `{id}`, after the ",
             "user agrees. Don't offer to make a routine for what this one already does.\n",
+            "{quiet}",
         ),
         name = routine.name,
         id = routine.id,
         when = schedule(routine),
         off = if routine.on { "" } else { " (it is turned off now)" },
+        quiet = if routine.quiet { QUIET } else { "" },
     )
 }
+
+/// For a routine that tells only when it needs the user (ROUT-23): the run,
+/// and every agent it hands a task to.
+pub(crate) const QUIET: &str = concat!(
+    "\nThis routine works end to end and tells the user only when it needs them. What ",
+    "you reply is kept for them to read later; nobody is told of it. When the work cannot go on without ",
+    "the user (a decision only they can make, access you lack, something you tried and ",
+    "could not fix), call `routine_needs_you` with why, once. Never for news or a summary.\n",
+);
 
 /// When a routine runs, in words.
 fn schedule(r: &Routine) -> String {
@@ -243,6 +260,7 @@ pub struct RoutinePatch {
     pub label: Option<String>,
     pub does: Option<Does>,
     pub limits: Option<Limits>,
+    pub quiet: Option<bool>,
 }
 
 impl RoutinePatch {
@@ -318,6 +336,7 @@ fn apply(r: &mut Routine, patch: RoutinePatch, now: &DateTime<Local>) -> Result<
     r.at = patch.at.map(|a| a.trim().to_string()).unwrap_or_else(|| r.at.clone());
     r.weekday = patch.weekday.unwrap_or(r.weekday);
     r.on = patch.on.unwrap_or(r.on);
+    r.quiet = patch.quiet.unwrap_or(r.quiet);
     if let Some(agent) = patch.agent_id {
         // Another agent's models and efforts are its own: back to it deciding.
         if agent != r.agent.agent_id {
@@ -454,6 +473,14 @@ pub async fn routine_open_run(app: AppHandle, run_id: String) -> Result<PaneInfo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quiet_routines_run_is_told_to_reach_the_user_only_through_routine_needs_you() {
+        let r = Routine { name: "Dependabot".into(), quiet: true, ..Default::default() };
+        assert!(run_context(&r).contains("`routine_needs_you`"));
+        let loud = Routine { quiet: false, ..r };
+        assert!(!run_context(&loud).contains("routine_needs_you"));
+    }
 
     #[test]
     fn another_time_waits_for_the_next_one_but_a_new_prompt_changes_nothing_else() {

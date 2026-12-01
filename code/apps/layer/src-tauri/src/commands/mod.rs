@@ -175,6 +175,7 @@ mod review_record;
 mod review_run;
 mod review_tool;
 mod routine_limits;
+pub(crate) mod routine_needs;
 mod routine_tickets;
 mod routine_tools;
 mod routine_watch;

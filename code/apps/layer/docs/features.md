@@ -1652,6 +1652,7 @@ never hold credentials themselves.
 | `update_routine` | a chat's: change a routine; a field left out stays (ROUT-11) | to turn on one that starts on a ticket or a signal, or raise a limit |
 | `run_routine` | a chat's: run a routine on a schedule now, or look now for one on a ticket or a signal (ROUT-5, ROUT-11) | |
 | `delete_routine` | a chat's: delete a routine and its runs (ROUT-11) | yes |
+| `routine_needs_you` | a routine's run, or an agent in a task one made: tell the user why the work cannot go on without them (ROUT-23) | |
 | `browser_navigate` | open a page in the task's browser tab (BRW-3), and get its outline | |
 | `browser_back` | back one page | |
 | `browser_snapshot` | the page as an outline, each element it can act on numbered | |
@@ -1717,7 +1718,8 @@ never hold credentials themselves.
   work it should not do itself had no way to hand that work on: the
   task stood empty, with no agent and nothing saying what it was for.
   An unknown agent, or a `prompt` without one, is refused before any
-  worktree is made.
+  worktree is made. A task a routine's run makes answers to that routine
+  (ROUT-23).
 
 Code: `mcp.rs`, `commands/task_tool.rs` (`create_task`), `agents.rs` (per-CLI wiring), `commands/panes.rs`
 (`plug_in`).
@@ -4819,7 +4821,8 @@ ROUT-7 and ROUT-12. The limits (ROUT-18) hold runs on a ticket so far.
 - **ROUT-10** When a run finishes or asks for permission, it MUST be
   recorded in the message center, and with *Notify when agents need you*
   on and the window away, it is a banner too. Both name the routine and
-  open its page.
+  open its page. A run that finishes in a routine that tells only when it
+  needs you makes neither (ROUT-23).
 - **ROUT-11** A chat's agent (§5), the Henchman's and a run's included,
   MUST be able to do what the view does through Layer's MCP tools (§12):
   list the routines with their next times and newest runs, make one,
@@ -4950,6 +4953,30 @@ ROUT-7 and ROUT-12. The limits (ROUT-18) hold runs on a ticket so far.
   (HEN-14), one line each: "started it: it got the label layer (Ready
   tickets)", "filed it: a new error in api (New errors in production)",
   "investigated it: …", with the ticket's key or the task opening it.
+- **ROUT-23** A routine MUST have a switch, **Only when it needs me**,
+  off by default, for a routine that does its work end to end. A daily
+  Dependabot run made a message and a banner every day, and each task it
+  handed work to (MCP-7) made more when its agent finished, though
+  nothing needed the user. With the switch on:
+  - a run that finishes makes no message and no banner. It is still on
+    the routine's page with what it said (ROUT-8).
+  - the agents of the tasks its runs made with `create_task` answer to
+    the routine: finishing, or waiting idle, makes no message, banner or
+    dock count. The routine keeps its newest 30 such tasks.
+  - what still reaches the user: a run, or one of those agents, asking
+    for permission; a plan waiting for Go on (ROUT-21); and
+    `routine_needs_you`, which records a message saying why, naming the
+    routine, and with *Notify when agents need you* on and the window
+    away, a banner. It opens the run's page, or the agent's pane.
+  - the run's context, and the first message of each agent it hands a
+    task to, say that the user hears of them only through
+    `routine_needs_you`, and only when the work cannot go on without
+    them.
+  `routine_needs_you` is offered to a routine's run, and to an agent in a
+  task one made, whatever the switch; any other caller is refused.
+  Through an agent, the switch is `quiet` on `update_routine`, and needs
+  no `confirm`: it changes what the user hears, not what the routine
+  does.
 
 Code: `src-tauri/src/routines.rs` (ROUT-2, ROUT-3, ROUT-5 to ROUT-7: the
 schedule and what is kept), `commands/routines.rs` (the commands, and

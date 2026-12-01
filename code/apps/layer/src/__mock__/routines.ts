@@ -29,6 +29,8 @@ const onSchedule = () =>
     read_at: null,
     read_error: "",
     fresh: false,
+    quiet: false,
+    handed: [],
   }) satisfies Partial<Routine>;
 
 export function routineAnswers(seeded: boolean, spawn: Spawn) {
@@ -270,6 +272,7 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
       if (p.model !== undefined) r.agent.model = p.model;
       if (p.effort !== undefined) r.agent.effort = p.effort;
       if (p.on !== undefined) r.on = p.on;
+      if (p.quiet !== undefined) r.quiet = p.quiet;
       if (p.starts !== undefined) {
         r.starts = p.starts;
         if (p.starts === "ticket") r.on = false;

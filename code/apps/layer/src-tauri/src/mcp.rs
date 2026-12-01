@@ -973,7 +973,8 @@ mod tests {
                 .chain(commands::review_tools())
                 .chain(details::tools())
                 .chain(commands::epic_tools())
-                .chain(commands::routine_listed()),
+                .chain(commands::routine_listed())
+                .chain(commands::routine_needs::needs_tools()),
         );
         all.extend(
             commands::tracker_tools(Some(TrackerKind::Jira))

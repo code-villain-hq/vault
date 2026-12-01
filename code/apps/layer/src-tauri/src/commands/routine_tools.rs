@@ -24,10 +24,11 @@ fn is_chat(state: &AppState, caller: Option<&str>) -> bool {
 
 /// The routines' tools, for a chat; none for any other caller.
 pub fn routine_tools(app: &AppHandle, caller: Option<&str>) -> Vec<Value> {
-    if !is_chat(&app.state::<AppState>(), caller) {
-        return Vec::new();
+    let mut tools = if is_chat(&app.state::<AppState>(), caller) { routine_listed() } else { Vec::new() };
+    if super::routine_needs::answers_to(app, caller).is_some() {
+        tools.extend(super::routine_needs::needs_tools());
     }
-    routine_listed()
+    tools
 }
 
 /// Every one of them, whoever asks: `mcp.rs`'s tests check the gate on it.
@@ -57,6 +58,8 @@ pub fn routine_listed() -> Vec<Value> {
                             "at_once": { "type": "integer" }, "per_day": { "type": "integer" },
                             "prs": { "type": "integer" }, "tickets": { "type": "integer" },
                             "comments": { "type": "integer" } } },
+            "quiet": bool_prop("Only when it needs me: finished runs, and the agents of tasks its runs \
+                                 made, tell nobody; they call routine_needs_you when they need the user"),
             "confirm": confirm_prop()
         })
     };
@@ -103,11 +106,22 @@ pub fn routine_listed() -> Vec<Value> {
 }
 
 pub fn routine_owns(name: &str) -> bool {
-    matches!(name, "list_routines" | "create_routine" | "update_routine" | "run_routine" | "delete_routine")
+    matches!(
+        name,
+        "list_routines" | "create_routine" | "update_routine" | "run_routine" | "delete_routine" | "routine_needs_you"
+    )
 }
 
 /// The confirm gate is `mcp.rs`'s: `delete_routine` is in its `DANGER` list.
 pub async fn routine_call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) -> Result<Value> {
+    if name == "routine_needs_you" {
+        // It writes the runs down: off the runtime, as every other.
+        let (handle, caller) = (app.clone(), caller.map(str::to_string));
+        return super::blocking(app.clone(), move |_| {
+            super::routine_needs::needs_call(&handle, args, caller.as_deref())
+        })
+        .await;
+    }
     if !is_chat(&app.state::<AppState>(), caller) {
         return Err(Error::Other(format!("{name} is for chats; this pane is not a chat")));
     }

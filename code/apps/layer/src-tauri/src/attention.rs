@@ -182,7 +182,11 @@ pub fn spawn(app: AppHandle) -> std::io::Result<()> {
                 // While a Henchman runs, the agents it hears of reach you
                 // through it, and only when it needs you (HEN-13). A
                 // routine's runs reach you through their routine (ROUT-10).
-                let told: Vec<_> = heard.into_iter().filter(|(p, _)| !hidden.from_watch.contains(&p.id)).collect();
+                // A quiet routine's task agents only when they ask (ROUT-23).
+                let told: Vec<_> = heard
+                    .into_iter()
+                    .filter(|(p, _)| !hidden.from_watch.contains(&p.id) && !hidden.quiet.contains(&p.id))
+                    .collect();
                 let (count, news) = watch.pass(&henchman_quiet(&state, &told), Instant::now());
                 let (needs, raised) = henchman_needs(&app, &state, &panes);
                 // Kept whatever the switch and wherever you are looking

@@ -51,6 +51,10 @@ export interface Routine {
   read_at: string | null;
   read_error: string;
   fresh: boolean;
+  /** Only when it needs me: finished runs, and the agents of its tasks, tell nobody (ROUT-23). */
+  quiet: boolean;
+  /** Tasks its runs handed work to, newest last. */
+  handed: string[];
   /** When it runs next; null while it is off. */
   next: string | null;
 }
@@ -120,4 +124,5 @@ export interface RoutinePatch {
   label?: string;
   does?: Does;
   limits?: Limits;
+  quiet?: boolean;
 }

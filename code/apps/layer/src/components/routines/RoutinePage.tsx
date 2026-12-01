@@ -278,6 +278,13 @@ export function RoutinePage({ routine: r, runs }: { routine: Routine; runs: Rout
         </Field>
       </AgentAndModel>
 
+      <Switch
+        label="Only when it needs me"
+        detail="Finished runs, and the agents of the tasks they start, tell nobody. They reach you only when the work can't go on without you."
+        checked={r.quiet}
+        onChange={(quiet) => void save({ quiet })}
+      />
+
       <div className="routine-runs-head">Runs</div>
       {runs.length === 0 ? (
         <div className="muted routine-none">

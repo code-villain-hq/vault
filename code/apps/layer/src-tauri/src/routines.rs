@@ -20,6 +20,8 @@ use crate::config::HenchmanAgent;
 const RUNS_KEPT: usize = 30;
 /// Tickets a routine remembers starting (ROUT-14).
 const STARTED_KEPT: usize = 500;
+/// How many of the tasks its runs handed work to a routine keeps (ROUT-23).
+const HANDED_KEPT: usize = 30;
 /// A run started this long after its time caught up (ROUT-6): Layer was
 /// closed or the Mac asleep. Under it, the pass was only a few seconds late.
 const LATE_AFTER: chrono::Duration = chrono::Duration::minutes(2);
@@ -142,6 +144,12 @@ pub struct Routine {
     pub read_error: String,
     /// The next read is a snapshot for `held`, not tickets to start.
     pub fresh: bool,
+    /// Only when it needs me: finished runs, and the agents of the tasks
+    /// they handed work to, tell nobody (ROUT-23).
+    pub quiet: bool,
+    /// Tasks its runs made with `create_task`, newest last: their agents
+    /// answer to it (ROUT-23, MCP-7).
+    pub handed: Vec<String>,
 }
 
 impl Routine {
@@ -151,6 +159,14 @@ impl Routine {
         self.started.push(key.to_string());
         let over = self.started.len().saturating_sub(STARTED_KEPT);
         self.started.drain(..over);
+    }
+
+    /// Remember a task one of its runs handed work to, keeping the newest.
+    pub fn hand(&mut self, task: &str) {
+        self.handed.retain(|t| t != task);
+        self.handed.push(task.to_string());
+        let over = self.handed.len().saturating_sub(HANDED_KEPT);
+        self.handed.drain(..over);
     }
 }
 
@@ -178,6 +194,8 @@ impl Default for Routine {
             read_at: None,
             read_error: String::new(),
             fresh: false,
+            quiet: false,
+            handed: Vec::new(),
         }
     }
 }
@@ -500,6 +518,18 @@ mod tests {
 
     fn routine(every: Every, time: &str) -> Routine {
         Routine { id: "r1".into(), every, at: time.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_routine_keeps_the_newest_tasks_its_runs_handed_work_to() {
+        let mut r = Routine::default();
+        for i in 0..40 {
+            r.hand(&format!("t{i}"));
+        }
+        r.hand("t15");
+        assert_eq!(r.handed.len(), HANDED_KEPT);
+        assert_eq!(r.handed.last().map(String::as_str), Some("t15"), "handed again, it is newest");
+        assert!(!r.handed.contains(&"t0".to_string()));
     }
 
     #[test]

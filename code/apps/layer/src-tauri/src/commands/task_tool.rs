@@ -70,6 +70,8 @@ pub async fn task_tool_call(app: &AppHandle, args: Value, caller: Option<&str>) 
     let handle = app.clone();
     let (task, pane) = super::blocking(app.clone(), move |s| {
         let task = super::new_task(s, req)?;
+        // A routine's run hands it work: the task answers to that routine.
+        let quiet = chat.as_deref().and_then(|room| handed(&handle, s, room, &task.id));
         let task = match chat {
             Some(room) => super::link_chat(s, task, room)?,
             None => task,
@@ -77,6 +79,14 @@ pub async fn task_tool_call(app: &AppHandle, args: Value, caller: Option<&str>) 
         let Some((agent, prompt)) = agent else { return Ok((task, None)) };
         // The same ending every opening prompt gets: Spec first, if on.
         let prompt = prompt.map(|p| super::spec_work::with_spec_line(s, &task, p));
+        let prompt = match quiet {
+            Some(name) => Some(format!(
+                "{}\n\nYou work for the routine **{name}**.{}",
+                prompt.unwrap_or_default(),
+                super::routines::QUIET
+            )),
+            None => prompt,
+        };
         let pane = start_agent(&handle, s, task.id.clone(), agent, None, prompt, Resume::No, None, None, false)?;
         Ok((task, Some(pane)))
     })
@@ -86,6 +96,17 @@ pub async fn task_tool_call(app: &AppHandle, args: Value, caller: Option<&str>) 
         map.insert("pane".into(), serde_json::to_value(pane)?);
     }
     Ok(out)
+}
+
+/// Remember `task` on the routine whose run works in `room` (ROUT-23), and
+/// say whether it is quiet: its name if so.
+fn handed(app: &AppHandle, state: &AppState, room: &str, task: &str) -> Option<String> {
+    let id = super::routines::room_routine(state, room)?;
+    crate::routines::change(app, state.config.folder(), |all| {
+        let Some(r) = all.routines.iter_mut().find(|r| r.id == id) else { return (None, false) };
+        r.hand(task);
+        (r.quiet.then(|| r.name.clone()), true)
+    })
 }
 
 #[cfg(test)]
