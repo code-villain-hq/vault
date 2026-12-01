@@ -1,0 +1,110 @@
+//! `create_task` for agents (CHAT-3, MCP-7): a task with no ticket, and
+//! optionally an agent started in it with a prompt. A routine's run once made
+//! such a task for work it was not to do itself, and left it standing empty:
+//! nothing could hand the work on to an agent of the task's own.
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, Manager};
+
+use crate::agents;
+use crate::error::{Error, Result};
+use crate::mcp::{arg, caller_chat, required, resolve_repos, str_prop, tool};
+
+use super::panes::{start_agent, Resume};
+use super::AppState;
+
+pub fn task_tools() -> Vec<Value> {
+    vec![tool(
+        "create_task",
+        "Create a task with no Jira ticket behind it: a worktree in each named \
+         repository, all on one branch. Give `agent` and `prompt` to hand the work to \
+         an agent started in the task, rather than doing it yourself.",
+        json!({
+            "name": str_prop("What the work is; the branch is derived from it"),
+            "repos": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Repository names from list_repos"
+            },
+            "branch": str_prop("Explicit branch name, overriding the derived one"),
+            "base": str_prop("Branch to cut from in every repo. Each repo's default when omitted."),
+            "agent": str_prop("Agent id to start in the task, e.g. claude. Omit for worktrees only."),
+            "prompt": str_prop("The agent's first message: the work, with what it needs to know"),
+        }),
+        vec!["name", "repos"],
+    )]
+}
+
+/// The agent to start, checked before any worktree is made, so a typo never
+/// leaves a task behind with nobody in it.
+fn wanted_agent(args: &Value) -> Result<Option<(String, Option<String>)>> {
+    let prompt = arg(args, "prompt").map(str::trim).filter(|p| !p.is_empty()).map(str::to_string);
+    match arg(args, "agent").map(str::trim).filter(|a| !a.is_empty()) {
+        Some(id) if agents::find(id).is_some() => Ok(Some((id.to_string(), prompt))),
+        Some(id) => {
+            let known: Vec<&str> = agents::AGENTS.iter().map(|a| a.id).collect();
+            Err(Error::NotFound(format!("no agent {id}; known: {}", known.join(", "))))
+        }
+        None if prompt.is_some() => Err(Error::Other("a prompt needs an agent to read it: give `agent`".into())),
+        None => Ok(None),
+    }
+}
+
+pub async fn task_tool_call(app: &AppHandle, args: Value, caller: Option<&str>) -> Result<Value> {
+    let state = app.state::<AppState>();
+    let agent = wanted_agent(&args)?;
+    let req = super::NewTask {
+        name: required(&args, "name")?.to_string(),
+        project_ids: resolve_repos(&state, &args)?,
+        branch: arg(&args, "branch").map(str::to_string),
+        branch_suffix: None,
+        base: arg(&args, "base").map(str::to_string),
+        issue_key: None,
+        issue_url: None,
+        epic_key: None,
+        epic: false,
+        sub_task: None,
+        toolset: None,
+    };
+    let chat = caller_chat(&state.ptys, caller);
+    let handle = app.clone();
+    let (task, pane) = super::blocking(app.clone(), move |s| {
+        let task = super::new_task(s, req)?;
+        let task = match chat {
+            Some(room) => super::link_chat(s, task, room)?,
+            None => task,
+        };
+        let Some((agent, prompt)) = agent else { return Ok((task, None)) };
+        // The same ending every opening prompt gets: Spec first, if on.
+        let prompt = prompt.map(|p| super::spec_work::with_spec_line(s, &task, p));
+        let pane = start_agent(&handle, s, task.id.clone(), agent, None, prompt, Resume::No, None, None, false)?;
+        Ok((task, Some(pane)))
+    })
+    .await?;
+    let mut out = serde_json::to_value(task)?;
+    if let (Some(pane), Some(map)) = (pane, out.as_object_mut()) {
+        map.insert("pane".into(), serde_json::to_value(pane)?);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_agent_named_is_started_with_its_prompt() {
+        let got = wanted_agent(&json!({ "agent": "claude", "prompt": " Merge the green Dependabot PRs " })).unwrap();
+        assert_eq!(got, Some(("claude".to_string(), Some("Merge the green Dependabot PRs".to_string()))));
+        assert_eq!(wanted_agent(&json!({ "agent": "claude" })).unwrap(), Some(("claude".to_string(), None)));
+        assert_eq!(wanted_agent(&json!({})).unwrap(), None);
+    }
+
+    #[test]
+    fn an_unknown_agent_or_a_prompt_for_nobody_is_refused_before_any_worktree() {
+        let err = wanted_agent(&json!({ "agent": "clade" })).unwrap_err().to_string();
+        assert!(err.contains("no agent clade"), "{err}");
+        let err = wanted_agent(&json!({ "prompt": "do it" })).unwrap_err().to_string();
+        assert!(err.contains("needs an agent"), "{err}");
+    }
+}

@@ -1615,7 +1615,7 @@ never hold credentials themselves.
 | `add_repo` | add a repo to a task, telling its agents | |
 | `set_base` | change the branch a task's repo is measured against and opens its next PR into (TASK-6) | |
 | `forget_repo` | unregister a repo (never deletes files) | yes |
-| `create_task` | a task with no ticket | |
+| `create_task` | a task with no ticket, optionally with an agent told a prompt (MCP-7) | |
 | `task_link_ticket` | link an existing ticket to a regular task by ID and key (TASK-21, TKT-23) | yes |
 | `task_rename` | set or clear a local Work task or caller Chat display name (MCP-6) | |
 | `task_set_tag` | add or remove one local text tag (MCP-6) | |
@@ -1711,8 +1711,15 @@ never hold credentials themselves.
   restart. A new assigned tag joins the profile catalog in the same
   successful write. These tools change no Git, Jira, GitHub or Slack
   state and need no `confirm`.
+- **MCP-7** `create_task` MUST start an agent in the new task when
+  given `agent`, with `prompt` as its first message, as `start_work`
+  does for a ticket. A chat or a routine's run that made a task for
+  work it should not do itself had no way to hand that work on: the
+  task stood empty, with no agent and nothing saying what it was for.
+  An unknown agent, or a `prompt` without one, is refused before any
+  worktree is made.
 
-Code: `mcp.rs`, `agents.rs` (per-CLI wiring), `commands/panes.rs`
+Code: `mcp.rs`, `commands/task_tool.rs` (`create_task`), `agents.rs` (per-CLI wiring), `commands/panes.rs`
 (`plug_in`).
 
 Known gaps:

@@ -201,7 +201,7 @@ const PANE_HEADER: &str = "x-villain-pane";
 /// The room folder of the chat whose agent is calling, if it is a chat's
 /// (CHAT-3). The folder rather than the pane, which gets a new id at every
 /// launch while the room stays.
-fn caller_chat(ptys: &crate::pty::PtyManager, pane: Option<&str>) -> Option<String> {
+pub(crate) fn caller_chat(ptys: &crate::pty::PtyManager, pane: Option<&str>) -> Option<String> {
     let info = ptys.info(pane?).ok()?;
     (info.task_id == commands::CHAT_TASK_ID).then_some(info.cwd)
 }
@@ -237,6 +237,7 @@ async fn dispatch(app: &AppHandle, method: &str, params: Value, caller: Option<&
                     .chain(commands::pr_images_tools())
                     .chain(commands::finish_tools())
                     .chain(commands::base_tools())
+                    .chain(commands::task_tools())
                     .chain(commands::review_tools())
                     .chain(details::tools())
                     .chain(commands::epic_tools())
@@ -496,22 +497,6 @@ fn tools() -> Vec<Value> {
             vec!["repo"],
         ),
         tool(
-            "create_task",
-            "Create a task with no Jira ticket behind it: a worktree in each named \
-             repository, all on one branch.",
-            json!({
-                "name": str_prop("What the work is; the branch is derived from it"),
-                "repos": {
-                    "type": "array",
-                    "items": { "type": "string" },
-                    "description": "Repository names from list_repos"
-                },
-                "branch": str_prop("Explicit branch name, overriding the derived one"),
-                "base": str_prop("Branch to cut from in every repo. Each repo's default when omitted.")
-            }),
-            vec!["name", "repos"],
-        ),
-        tool(
             "open_prs",
             "Push every repository in a task that has changes and open a pull \
              request for each, then post the links back to the Jira ticket. Needs \
@@ -626,7 +611,7 @@ pub(crate) fn spec_tools() -> Vec<Value> {
 }
 
 /// Agents think in repository names, not ids.
-fn resolve_repos(state: &tauri::State<'_, AppState>, args: &Value) -> Result<Vec<String>> {
+pub(crate) fn resolve_repos(state: &tauri::State<'_, AppState>, args: &Value) -> Result<Vec<String>> {
     let wanted: Vec<String> = args
         .get("repos")
         .and_then(|r| r.as_array())
@@ -746,33 +731,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
             Ok(json!({ "forgot": found.name, "path": found.path }))
         }
 
-        "create_task" => {
-            let ids = resolve_repos(&state, &args)?;
-            let req = commands::NewTask {
-                name: required(&args, "name")?.to_string(),
-                project_ids: ids,
-                branch: arg(&args, "branch").map(str::to_string),
-                branch_suffix: None,
-                base: arg(&args, "base").map(str::to_string),
-                issue_key: None,
-                issue_url: None,
-                epic_key: None,
-                epic: false,
-                sub_task: None,
-                toolset: None,
-            };
-            let chat = caller_chat(&state.ptys, caller);
-            let task = commands::blocking(app.clone(), move |s| {
-                let task = commands::new_task(s, req)?;
-                match chat {
-                    Some(room) => commands::link_chat(s, task, room),
-                    None => Ok(task),
-                }
-            })
-            .await?;
-            Ok(serde_json::to_value(task)?)
-        }
-
+        "create_task" => commands::task_tool_call(app, args, caller).await,
         "slack_diagnose" => Ok(commands::slack_diagnose(state).await?),
         n if details::owns(n) => details::call(app, n, args, caller).await,
         n if commands::tracker_owns(n) => commands::tracker_call(app, n, args, caller_chat(&state.ptys, caller)).await,
@@ -1010,6 +969,7 @@ mod tests {
                 .chain(commands::pr_images_tools())
                 .chain(commands::finish_tools())
                 .chain(commands::base_tools())
+                .chain(commands::task_tools())
                 .chain(commands::review_tools())
                 .chain(details::tools())
                 .chain(commands::epic_tools())
