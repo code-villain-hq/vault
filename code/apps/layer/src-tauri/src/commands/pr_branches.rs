@@ -1,5 +1,6 @@
 //! Which branches a checkout's pull requests come from (PR-14): the task's
-//! own, and the one its folder is on when an agent moved it to another.
+//! own, the one its folder is on when an agent moved it to another, and the
+//! one on origin that branch pushes to when it was pushed under another name.
 //! Asked for the task's branch alone, a PR an agent opened from a branch of
 //! its own was on GitHub while the task said "no PR".
 
@@ -16,7 +17,7 @@ use super::off_runtime;
 /// Runs git, so not on the async workers.
 pub(crate) fn branches_of(checkout: &Checkout, task_branch: &str) -> Vec<String> {
     let mut out = vec![task_branch.to_string()];
-    out.extend(git::other_branch(&PathBuf::from(&checkout.path), task_branch, &checkout.base));
+    out.extend(git::other_branches(&PathBuf::from(&checkout.path), task_branch, &checkout.base));
     out
 }
 
@@ -117,6 +118,42 @@ mod tests {
         let dir = repo();
         git(&dir, &["checkout", "-q", "-b", "DT-22303"]);
         assert_eq!(branches_of(&checkout(&dir, "main"), "DT-22303"), vec!["DT-22303".to_string()]);
+    }
+
+    #[test]
+    fn a_task_branch_pushed_under_another_name_is_asked_about_that_name_too() {
+        let dir = repo();
+        git(&dir, &["checkout", "-q", "-b", "DT-22596"]);
+        git(&dir, &["config", "branch.DT-22596.remote", "origin"]);
+        git(&dir, &["config", "branch.DT-22596.merge", "refs/heads/reduce-local-memory"]);
+        assert_eq!(
+            branches_of(&checkout(&dir, "main"), "DT-22596"),
+            vec!["DT-22596".to_string(), "reduce-local-memory".to_string()],
+        );
+    }
+
+    #[test]
+    fn a_branch_pushing_to_its_base_or_to_another_remote_adds_nothing() {
+        let dir = repo();
+        git(&dir, &["checkout", "-q", "-b", "DT-1"]);
+        git(&dir, &["config", "branch.DT-1.remote", "origin"]);
+        git(&dir, &["config", "branch.DT-1.merge", "refs/heads/development"]);
+        assert_eq!(branches_of(&checkout(&dir, "development"), "DT-1"), vec!["DT-1".to_string()]);
+        git(&dir, &["config", "branch.DT-1.remote", "fork"]);
+        git(&dir, &["config", "branch.DT-1.merge", "refs/heads/fix-it"]);
+        assert_eq!(branches_of(&checkout(&dir, "development"), "DT-1"), vec!["DT-1".to_string()]);
+    }
+
+    #[test]
+    fn an_agents_branch_and_where_it_pushes_are_both_asked_about() {
+        let dir = repo();
+        git(&dir, &["checkout", "-q", "-b", "fix/memory"]);
+        git(&dir, &["config", "branch.fix/memory.remote", "origin"]);
+        git(&dir, &["config", "branch.fix/memory.merge", "refs/heads/reduce-local-memory"]);
+        assert_eq!(
+            branches_of(&checkout(&dir, "main"), "DT-1"),
+            vec!["DT-1".to_string(), "fix/memory".to_string(), "reduce-local-memory".to_string()],
+        );
     }
 
     #[test]

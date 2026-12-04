@@ -1068,15 +1068,20 @@ send feedback to an agent, and finish a merged task.
   this. A repository with no open pull request is refused: images are
   added to a PR, never the reason one is opened.
 - **PR-14** A repository's pull requests are those from the task's branch
-  and, when its folder is on another branch, from that branch too: the PR
-  tab, the sweep (PR-8), feedback (PR-6), retargeting and `pr_images`
-  (PR-13) all look in both. The folder's own base and the repository's
-  default branch don't count as another branch. Open pull requests (PR-1)
+  and, when its folder is on another branch, from that branch too; and
+  when the folder's branch pushes to a branch of another name on origin
+  (`git push -u origin DT-1:fix-memory`), from that one as well, read from
+  the branch's settings so that a merged PR whose branch was deleted is
+  still found. The PR tab, the sweep (PR-8), feedback (PR-6), retargeting
+  and `pr_images` (PR-13) all look in each. The folder's own base and the
+  repository's default branch don't count as another branch, and a branch
+  that pushes to another remote adds nothing. Open pull requests (PR-1)
   still pushes and opens from the task's branch, and agents are told to
   commit, push and open pull requests there. Before, an agent that
-  put a repository on a branch of its own and opened its PR from there
-  left the task saying "no PR" while the PR waited on GitHub. A PR from a
-  branch the folder has since left is still not found.
+  put a repository on a branch of its own and opened its PR from there,
+  or pushed the task's branch under another name, left the task saying
+  "no PR" while the PR waited on GitHub. A PR from a branch the folder has
+  since left is still not found.
 - **PR-15** An open pull request's card MUST move it between draft and
   ready for review: a draft has a Ready for review button beside its draft
   chip, and a ready one a quiet Back to draft link under its title. GitHub

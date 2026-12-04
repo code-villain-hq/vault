@@ -148,16 +148,38 @@ pub fn current_branch(dir: &Path) -> Result<String> {
     Ok(run(dir, &["rev-parse", "--abbrev-ref", "HEAD"])?.trim().to_string())
 }
 
-/// The branch a task's folder is on when it is not the task's own (PR-14):
-/// an agent may cut one and open its pull request from there. Not its base
-/// or the repo's default branch, whose pull requests are everyone's, and
-/// none when HEAD is detached.
-pub fn other_branch(dir: &Path, task_branch: &str, base: &str) -> Option<String> {
-    let on = run(dir, &["symbolic-ref", "-q", "--short", "HEAD"]).ok()?.trim().to_string();
-    if on.is_empty() || on == task_branch || on == base || on == default_branch(dir) {
-        return None;
+/// The branches other than the task's own that a task's folder may have a
+/// pull request from (PR-14): the one it is on, when an agent cut one, and
+/// the one on origin that branch pushes to, when it was pushed under another
+/// name (`git push -u origin DT-1:fix-memory`). Asked for the folder's branch
+/// alone, a task whose every repository had a PR from such a branch said
+/// "no PR". Not its base or the repo's default branch, whose pull requests
+/// are everyone's, and nothing from a detached HEAD.
+pub fn other_branches(dir: &Path, task_branch: &str, base: &str) -> Vec<String> {
+    let Ok(on) = run(dir, &["symbolic-ref", "-q", "--short", "HEAD"]) else {
+        return Vec::new();
+    };
+    let on = on.trim().to_string();
+    if on.is_empty() {
+        return Vec::new();
     }
-    Some(on)
+    // Read from the branch's config, not its remote-tracking ref: that goes
+    // when a merged PR's branch is deleted and pruned, and the merged PR is
+    // what the task still has to find. Nor through `%(upstream)`, which is
+    // empty unless the remote has a fetch refspec to map it with.
+    let setting = |key: &str| run(dir, &["config", "--get", &format!("branch.{on}.{key}")]).ok();
+    let pushes_to = setting("remote")
+        .filter(|remote| remote.trim() == "origin")
+        .and_then(|_| setting("merge"))
+        .and_then(|merge| merge.trim().strip_prefix("refs/heads/").map(str::to_string));
+    let default = default_branch(dir);
+    let mut out: Vec<String> = Vec::new();
+    for b in std::iter::once(on).chain(pushes_to) {
+        if !b.is_empty() && b != task_branch && b != base && b != default && !out.contains(&b) {
+            out.push(b);
+        }
+    }
+    out
 }
 
 /// The repo's default branch, best-effort: origin/HEAD, then main, then master.
