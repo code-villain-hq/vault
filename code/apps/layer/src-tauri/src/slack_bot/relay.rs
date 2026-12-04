@@ -115,6 +115,8 @@ pub struct Reader {
     /// The chat should work without asking (BOT-12), until its mode is
     /// checked once.
     check_auto: bool,
+    /// The agent's own name for `auto`: Codex's is `agent`.
+    auto: &'static str,
 }
 
 /// What a read of a conversation has for its thread.
@@ -138,9 +140,10 @@ pub struct Out {
 }
 
 impl Reader {
-    /// A reader for a chat that should, or need not, be in `auto` mode.
-    pub fn new(wants_auto: bool) -> Self {
-        Reader { check_auto: wants_auto, ..Reader::default() }
+    /// A reader for a chat that should, or need not, be in `auto` mode,
+    /// which the agent calls `auto`.
+    pub fn new(wants_auto: bool, auto: &'static str) -> Self {
+        Reader { check_auto: wants_auto, auto, ..Reader::default() }
     }
 
     /// The revision to ask the conversation for changes after.
@@ -164,7 +167,7 @@ impl Reader {
         // it starts in is the one the chat got.
         let not_auto = if self.check_auto && (view.busy || ended) {
             self.check_auto = false;
-            super::not_auto(&view.settings)
+            super::not_auto(&view.settings, self.auto)
         } else {
             None
         };
@@ -214,7 +217,8 @@ pub async fn follow(app: AppHandle, pane: String, thread: SlackThread) {
         let mut seen = *turns.borrow_and_update();
         let wants_auto =
             super::presets_for(&state.config.read(), &thread.room).iter().any(|(c, v)| c == "mode" && v == super::AUTO);
-        let mut reader = Reader::new(wants_auto);
+        let agent = state.ptys.info(&pane).ok().and_then(|p| p.agent_id).unwrap_or_default();
+        let mut reader = Reader::new(wants_auto, crate::agents::acp_mode(&agent, super::AUTO));
         // The turn's card and progress message, once posted.
         let mut card: Option<String> = None;
         let mut progress: Option<String> = None;
@@ -463,7 +467,7 @@ mod tests {
 
     #[test]
     fn a_chat_that_starts_its_first_turn_out_of_auto_mode_says_so_once() {
-        let mut r = Reader::new(true);
+        let mut r = Reader::new(true, "auto");
         let mut opened = view(1, 0, true, vec![]);
         opened.settings = modes("default");
         assert_eq!(r.read(opened, false).not_auto, None, "not yet: the mode is set before the first prompt");
@@ -478,7 +482,7 @@ mod tests {
     #[test]
     fn a_chat_in_auto_mode_or_not_meant_to_be_says_nothing() {
         for (wants, mode) in [(true, "auto"), (false, "default")] {
-            let mut r = Reader::new(wants);
+            let mut r = Reader::new(wants, "auto");
             r.read(view(1, 0, true, vec![]), false);
             let mut working = view(2, 1, true, vec![(0, user("[Slack] look"))]);
             (working.busy, working.settings) = (true, modes(mode));

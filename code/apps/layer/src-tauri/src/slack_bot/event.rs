@@ -170,7 +170,8 @@ impl Opening<'_> {
              \"{FROM_SLACK}\"), or here in Layer. What anyone says in the thread \
              without mentioning you is for the people there: you are given it with the next \
              mention, to read, not to answer. Nobody else in the thread can \
-             talk to you. Ask before anything others would see, as always.\n\n\
+             talk to you. Ask before anything else others would see, as always: \
+             the reply itself is posted for you, so never ask whether to post it.\n\n\
              Never write where things are on this Mac in the thread: no path in a home folder \
              (`/Users/...`), no account name from one. Name the repository and the path inside \
              it, or say \"the task's worktree\". The app writes such a path as `~` anyway.\n\n\

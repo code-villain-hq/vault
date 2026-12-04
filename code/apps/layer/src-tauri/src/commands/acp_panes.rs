@@ -87,6 +87,7 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
         Some(chosen) => super::henchman::presets(&chosen, def.id),
         None => launch_presets(&state.config.read(), &opts.cwd, henchman, def.id),
     };
+    let presets = in_agents_words(presets, def.id);
     let meta = henchman.then(super::henchman::session_meta);
     state.ptys.spawn_acp(app, opts, acp::Launch { mcp, pick, prompt, presets, meta, on_session: Some(on_session) })
 }
@@ -109,6 +110,18 @@ fn launch_presets(config: &crate::config::AppConfig, cwd: &str, henchman: bool, 
     } else {
         vec![("mode".to_string(), "default".to_string())]
     }
+}
+
+/// Presets with the mode named as the agent names it: Codex's `auto` is
+/// `agent`, and it has no `default`.
+fn in_agents_words(presets: Vec<(String, String)>, agent: &str) -> Vec<(String, String)> {
+    presets
+        .into_iter()
+        .map(|(c, v)| {
+            let v = if c == "mode" { crate::agents::acp_mode(agent, &v).to_string() } else { v };
+            (c, v)
+        })
+        .collect()
 }
 
 /// The models a conversation was offered: its settings in the `model`
@@ -226,5 +239,19 @@ mod tests {
         assert_eq!(launch_presets(&with_bot(false, true), "/chat/slack", false, "claude"), manual());
         assert_eq!(launch_presets(&with_bot(true, false), "/chat/slack", false, "claude"), auto());
         assert_eq!(launch_presets(&with_bot(false, true), "/chat/mine", false, "claude"), auto());
+    }
+
+    #[test]
+    fn a_mode_is_asked_for_by_the_agents_own_name() {
+        // Codex calls working without asking `agent` (Auto review), and
+        // asking first `read-only`; told `auto`, it stayed where it was.
+        let mut presets = auto();
+        presets.push(("model".into(), "auto".into()));
+        assert_eq!(
+            in_agents_words(presets.clone(), "codex"),
+            [("mode".to_string(), "agent".to_string()), ("model".to_string(), "auto".to_string())]
+        );
+        assert_eq!(in_agents_words(manual(), "codex"), [("mode".to_string(), "read-only".to_string())]);
+        assert_eq!(in_agents_words(presets.clone(), "claude"), presets);
     }
 }

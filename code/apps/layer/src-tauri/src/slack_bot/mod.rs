@@ -63,19 +63,20 @@ pub fn is_thread_room(config: &crate::config::AppConfig, room: &str) -> bool {
 }
 
 /// Why a chat that should work without asking will not (BOT-12): the mode
-/// it is in instead, in words. None when it is in `auto`. Read once its
+/// it is in instead, in words. None when it is in `auto`, by the agent's own
+/// name for it (`auto` for Claude Code, `agent` for Codex). Read once its
 /// first turn starts, after the launch's settings are set.
-pub fn not_auto(settings: &[crate::acp::Setting]) -> Option<String> {
+pub fn not_auto(settings: &[crate::acp::Setting], auto: &str) -> Option<String> {
     let Some(mode) = settings.iter().find(|s| s.category.as_deref() == Some("mode")) else {
         return Some("the agent offers no modes to choose from".to_string());
     };
-    if mode.current == AUTO {
+    if mode.current == auto {
         None
-    } else if mode.options.iter().any(|o| o.value == AUTO) {
+    } else if mode.options.iter().any(|o| o.value == auto) {
         Some(format!("the agent put it in `{}` instead, which its model may need", mode.current))
     } else {
         Some(format!(
-            "the agent offers no `auto` mode, so it is in `{}`; its ACP adapter may be out of date",
+            "the agent offers no `{auto}` mode, so it is in `{}`; its ACP adapter may be out of date",
             mode.current
         ))
     }
@@ -354,12 +355,16 @@ mod tests {
 
     #[test]
     fn a_chat_not_in_auto_mode_says_why_in_words() {
-        assert_eq!(not_auto(&[mode("auto", &["default", "auto"])]), None);
-        let fell_back = not_auto(&[mode("acceptEdits", &["default", "acceptEdits", "auto"])]).unwrap();
+        assert_eq!(not_auto(&[mode("auto", &["default", "auto"])], "auto"), None);
+        let fell_back = not_auto(&[mode("acceptEdits", &["default", "acceptEdits", "auto"])], "auto").unwrap();
         assert!(fell_back.contains("`acceptEdits` instead"), "{fell_back}");
-        let old = not_auto(&[mode("default", &["default", "acceptEdits", "dontAsk"])]).unwrap();
+        let old = not_auto(&[mode("default", &["default", "acceptEdits", "dontAsk"])], "auto").unwrap();
         assert!(old.contains("no `auto` mode") && old.contains("out of date"), "{old}");
-        assert!(not_auto(&[]).unwrap().contains("no modes"));
+        assert!(not_auto(&[], "auto").unwrap().contains("no modes"));
+        // Codex's Auto review is its `agent`: it was warned about as an
+        // adapter out of date.
+        let codex = [mode("agent", &["read-only", "workspace-write", "agent", "agent-full-access"])];
+        assert_eq!(not_auto(&codex, crate::agents::acp_mode("codex", AUTO)), None);
     }
 
     #[test]

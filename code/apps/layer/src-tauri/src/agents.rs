@@ -55,6 +55,20 @@ pub struct AcpCommand {
     /// The version §20's table says it was checked against: an older one, or
     /// a newer major release, is not supported (ACP-17).
     pub checked: &'static str,
+    /// The agent's own names for the modes Layer asks for, where they are
+    /// not Layer's: (Layer's, the agent's). Layer says `auto` for working
+    /// without asking short of what is judged unsafe, and `default` for
+    /// asking first (PANE-18).
+    pub modes: &'static [(&'static str, &'static str)],
+}
+
+/// An ACP agent's name for one of Layer's modes; Layer's own for an agent
+/// that names none, or is not in the catalogue.
+pub fn acp_mode<'a>(agent_id: &str, layer: &'a str) -> &'a str {
+    match find(agent_id).and_then(|a| a.acp) {
+        Some(acp) => acp.modes.iter().find(|(l, _)| *l == layer).map_or(layer, |(_, own)| own),
+        None => layer,
+    }
 }
 
 /// How the app plugs into an agent CLI for one launch: how the CLI says
@@ -612,7 +626,7 @@ pub const AGENTS: &[AgentDef] = &[
         session_store: Some(SessionStore::SlugUnderHome { dir: ".claude/projects", ext: "jsonl" }),
         // Not Claude Code itself: Zed's adapter around the Claude Agent SDK,
         // installed on its own, with the SDK version it bundles.
-        acp: Some(AcpCommand { program: "claude-agent-acp", args: &[], checked: "0.98.0" }),
+        acp: Some(AcpCommand { program: "claude-agent-acp", args: &[], checked: "0.98.0", modes: &[] }),
     },
     AgentDef {
         id: "gemini",
@@ -624,7 +638,7 @@ pub const AGENTS: &[AgentDef] = &[
         resume_args: None,
         resume_by_id: None,
         session_store: None,
-        acp: Some(AcpCommand { program: "gemini", args: &["--acp"], checked: "0.63.0" }),
+        acp: Some(AcpCommand { program: "gemini", args: &["--acp"], checked: "0.63.0", modes: &[] }),
     },
     AgentDef {
         id: "opencode",
@@ -644,7 +658,7 @@ pub const AGENTS: &[AgentDef] = &[
         resume_args: None,
         resume_by_id: None,
         session_store: None,
-        acp: Some(AcpCommand { program: "opencode", args: &["acp"], checked: "2.2.5" }),
+        acp: Some(AcpCommand { program: "opencode", args: &["acp"], checked: "2.2.5", modes: &[] }),
     },
     AgentDef {
         id: "copilot",
@@ -663,7 +677,7 @@ pub const AGENTS: &[AgentDef] = &[
         resume_by_id: None,
         session_store: None,
         // In public preview, as of 1.0.100.
-        acp: Some(AcpCommand { program: "copilot", args: &["--acp"], checked: "1.0.100" }),
+        acp: Some(AcpCommand { program: "copilot", args: &["--acp"], checked: "1.0.100", modes: &[] }),
     },
     AgentDef {
         id: "codex",
@@ -683,7 +697,14 @@ pub const AGENTS: &[AgentDef] = &[
         session_store: None,
         // Not Codex itself, which speaks no ACP: the adapter around it
         // (Homebrew `codex-acp`), signed in with Codex's own login.
-        acp: Some(AcpCommand { program: "codex-acp", args: &[], checked: "2.13.0" }),
+        // Its modes, as 2.13.0 offers them: Auto review asks only about
+        // what it judges unsafe; Read-only asks before editing a file.
+        acp: Some(AcpCommand {
+            program: "codex-acp",
+            args: &[],
+            checked: "2.13.0",
+            modes: &[("auto", "agent"), ("default", "read-only")],
+        }),
     },
 ];
 

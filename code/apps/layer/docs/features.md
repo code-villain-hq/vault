@@ -554,7 +554,8 @@ Each of them can also run as a conversation the app draws, over ACP (§20).
   agent left alone would still not ask. An agent that offers no such mode
   keeps its own; one already running keeps its mode. Codex follows the
   same setting with `--approve-for-me`; turned off, it keeps its own
-  mode.
+  mode. Over ACP, `auto` and `default` are asked for by the agent's own
+  names for them: Codex's are `agent` (Auto review) and `read-only`.
 - **PANE-19** Images dropped on a terminal MUST be saved as ACP-20 saves
   them (up to ten PNG, JPEG, GIF or WebP, 10 MiB each, in `attachments/`
   of the task root or chat room) and their paths pasted at the cursor,
@@ -3358,9 +3359,6 @@ Known gaps:
   own (ACP-9).
 - Copilot's ACP mode is in public preview. Gemini CLI was checked only as
   far as `initialize`.
-- Codex over ACP offers no `auto` or `default` mode (its modes are
-  Read-only, Workspace access, Auto review and Full access), so it opens in
-  its own Auto review whether "Start Claude Code in auto mode" is on or off.
 - Cursor, Goose and the rest of the ACP registry are
   not in the catalogue: each needs checking against a real install first,
   as PANE-1 asks.
@@ -3876,7 +3874,8 @@ mention sent while the app is closed is never seen.
   each time the chat opens, put back at launch or restarted too. An agent
   that offers no `auto` mode is left in its own; a chat already open keeps
   the mode it has. After it opens, the mode is the user's to change
-  (ACP-12). When its first turn starts in any mode but `auto` (the agent
+  (ACP-12). `auto` and `default` are the agent's own names for them
+  (PANE-18). When its first turn starts in any mode but `auto` (the agent
   offers none, or put it back, as Claude's adapter does for a model
   without `auto`), the bot MUST say so once in the thread and in the
   message center, naming the mode it is in, so a chat that will stop to
