@@ -216,7 +216,8 @@ pub struct Started {
 }
 
 /// The one-click path: ticket -> worktree per repo -> agent primed with both
-/// the ticket and the layout.
+/// the ticket and the layout. `brief` comes only from an agent's
+/// `start_work` (MCP-8), and follows the ticket in that prompt.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn start_work_on_ticket(
@@ -231,6 +232,7 @@ pub async fn start_work_on_ticket(
     expected_url: Option<String>,
     toolset: Option<String>,
     write_spec: Option<bool>,
+    brief: Option<String>,
 ) -> Result<Started> {
     let epic = epic.unwrap_or(false);
     // A second task for the same ticket would try to check the same branch out
@@ -291,6 +293,7 @@ pub async fn start_work_on_ticket(
     if let Some(agent_id) = agent_id {
         let repos = task_repos(&state, &task);
         let prompt = ticket_prompt(&issue, &task, &repos, true);
+        let prompt = super::task_tool::with_brief(prompt, brief.as_deref());
         let (task_id, started) = (task.id.clone(), task.clone());
         let handle = app.clone();
         super::blocking(app.clone(), move |state| {

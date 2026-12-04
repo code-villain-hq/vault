@@ -1652,7 +1652,7 @@ never hold credentials themselves.
 | `slack_cleanup` | delete this app's own posts (`dry_run` to list) | to delete |
 | `slack_delete` | delete specific posts by permalink | yes |
 | `slack_diagnose` | the token's scopes and channel | |
-| `start_work` | a task from a ticket, optionally with an agent | |
+| `start_work` | a task from a ticket, optionally with an agent told a prompt after the ticket (MCP-8) | |
 | `handoff_prompt` | a pane's handoff briefing (needs "Let agents read terminal output") | |
 | `list_panes` | panes and their states | |
 | `pane_output` | a pane's recent output (needs "Let agents read terminal output") | |
@@ -1765,8 +1765,14 @@ never hold credentials themselves.
   An unknown agent, or a `prompt` without one, is refused before any
   worktree is made. A task a routine's run makes answers to that routine
   (ROUT-23).
+- **MCP-8** `start_work` MUST take `prompt` too, and its agent MUST read it
+  after the ticket's text, as what the caller already knows. A Slack chat
+  that had found a bug's cause, down to the commit, made the ticket's task
+  and could not pass that on: the task's agent started from the ticket
+  alone and had to find it again. An unknown agent, or a `prompt` without
+  one, is refused before the ticket is read or any worktree is made.
 
-Code: `mcp.rs`, `commands/task_tool.rs` (`create_task`), `agents.rs` (per-CLI wiring), `commands/panes.rs`
+Code: `mcp.rs`, `commands/task_tool.rs` (`create_task`, `start_work`), `agents.rs` (per-CLI wiring), `commands/panes.rs`
 (`plug_in`).
 
 Known gaps:

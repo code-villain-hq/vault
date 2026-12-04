@@ -320,6 +320,7 @@ async fn make_task(
         None,
         None,
         Some(plan),
+        None,
     )
     .await?;
     let task = started.task;

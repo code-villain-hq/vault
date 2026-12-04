@@ -420,23 +420,6 @@ fn tools() -> Vec<Value> {
             vec![],
         ),
         tool(
-            "start_work",
-            "Create a task from a Jira issue: a worktree in each named repository, \
-             all on one branch, optionally with an agent started in it.",
-            json!({
-                "issue_key": str_prop("Jira issue key"),
-                "repos": {
-                    "type": "array",
-                    "items": { "type": "string" },
-                    "description": "Repository names from list_repos"
-                },
-                "agent": str_prop("Agent id to launch, e.g. claude. Omit for worktrees only."),
-                "branch_suffix": str_prop("Optional suffix appended to the ticket key"),
-                "base": str_prop("Branch to cut from in every repo. Each repo's default when omitted.")
-            }),
-            vec!["issue_key", "repos"],
-        ),
-        tool(
             "handoff_prompt",
             "Everything another agent needs to take over a pane's work: the \
              ticket, the diff so far, and the outgoing agent's terminal tail. \
@@ -731,6 +714,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
             Ok(json!({ "forgot": found.name, "path": found.path }))
         }
 
+        "start_work" => commands::start_work_call(app, args, caller).await,
         "create_task" => commands::task_tool_call(app, args, caller).await,
         "slack_diagnose" => Ok(commands::slack_diagnose(state).await?),
         n if details::owns(n) => details::call(app, n, args, caller).await,
@@ -771,33 +755,6 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
         "slack_cleanup" => {
             let dry = args.get("dry_run").and_then(|d| d.as_bool()).unwrap_or(false);
             Ok(commands::slack_cleanup(state, dry).await?)
-        }
-
-        "start_work" => {
-            let issue_key = required(&args, "issue_key")?.to_string();
-
-            let ids = resolve_repos(&state, &args)?;
-            let chat = caller_chat(&state.ptys, caller);
-
-            let mut started = commands::start_work_on_ticket(
-                app.clone(),
-                state,
-                issue_key,
-                ids,
-                arg(&args, "agent").map(str::to_string),
-                arg(&args, "branch_suffix").map(str::to_string),
-                arg(&args, "base").map(str::to_string),
-                None,
-                None,
-                None,
-                None,
-            )
-            .await?;
-            if let Some(room) = chat {
-                let task = started.task.clone();
-                started.task = commands::blocking(app.clone(), move |s| commands::link_chat(s, task, room)).await?;
-            }
-            Ok(serde_json::to_value(started)?)
         }
 
         "list_panes" => listed_panes(&state, &args),
