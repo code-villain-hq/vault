@@ -1059,7 +1059,6 @@ mod tests {
                 agent_id: Some(agent_id.into()),
                 rows: None,
                 cols: None,
-                initial_input: None,
                 prompted: true,
                 env: Vec::new(),
                 title_activity: title.then_some(crate::agents::gemini_title_activity as fn(&str) -> _),
@@ -1091,6 +1090,12 @@ mod tests {
         assert_eq!(activity(&claude), Activity::Asking);
         assert!(take_hook(&ptys, &claude, &json!({"hook_event_name": "Stop"})));
         assert_eq!(activity(&claude), Activity::Done);
+
+        // Codex posts in Claude Code's shape, and asks with PermissionRequest.
+        let codex = agent(&ptys, "codex", "sleep 5", false);
+        assert!(take_hook(&ptys, &codex, &json!({"hook_event_name": "PermissionRequest", "tool_name": "Bash"})));
+        assert_eq!(activity(&codex), Activity::Asking);
+        let _ = ptys.close(&codex);
 
         // The same post means nothing from a CLI that posts in another shape.
         assert!(!take_hook(&ptys, &opencode, &json!({"hook_event_name": "Stop"})));

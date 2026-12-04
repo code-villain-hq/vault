@@ -69,7 +69,6 @@ mod cases {
                         agent_id: Some("claude".into()),
                         rows: None,
                         cols: None,
-                        initial_input: None,
                         prompted: true,
                         env: vec![],
                         title_activity: None,

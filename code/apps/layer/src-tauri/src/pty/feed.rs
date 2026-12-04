@@ -107,7 +107,6 @@ mod tests {
                 agent_id: None,
                 rows: Some(24),
                 cols: Some(80),
-                initial_input: None,
                 prompted: false,
                 env: Vec::new(),
                 title_activity: None,

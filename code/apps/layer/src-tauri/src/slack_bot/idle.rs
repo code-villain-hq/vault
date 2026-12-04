@@ -129,7 +129,6 @@ mod tests {
             agent_id: Some("fake".into()),
             rows: None,
             cols: None,
-            initial_input: None,
             prompted: true,
             env: Vec::new(),
             title_activity: None,

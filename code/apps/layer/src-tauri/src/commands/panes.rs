@@ -162,7 +162,6 @@ pub(crate) fn open_shell(
             agent_id: None,
             rows,
             cols,
-            initial_input: None,
             prompted: false,
             env: Vec::new(),
             title_activity: None,
@@ -233,15 +232,16 @@ pub async fn resumable_agents(
 ///
 /// Scoped on purpose: only directories under the app's own worktree root are
 /// ever pre-trusted, so opening an agent somewhere else still asks.
-pub(crate) fn pretrust_own_dir(state: &AppState, agent_id: &str, cwd: &str) {
+pub(crate) fn pretrust_own_dir(state: &AppState, agent_id: &str, cwd: &str) -> Vec<String> {
     if !state.config.read().ui.trust_agent_dirs {
-        return;
+        return Vec::new();
     }
     let dir = Path::new(cwd);
     if !dir.starts_with(state.config.worktree_root()) {
-        return;
+        return Vec::new();
     }
     agents::pretrust(agent_id, dir);
+    agents::trust_args(agent_id, dir)
 }
 
 /// How an agent starts: on a new conversation, or picking one up.
@@ -284,12 +284,15 @@ impl Resume {
             Resume::Newest => None,
             Resume::Restart { session, .. } => session.as_deref(),
         };
+        // The CLI's own base arguments after: Codex's resume is a subcommand,
+        // which comes first.
+        let base = def.base_args.iter().map(|a| a.to_string());
         if let (Some(id), Some(flag)) = (session, def.resume_by_id) {
-            return Ok(Some(vec![flag.to_string(), id.to_string()]));
+            return Ok(Some([flag.to_string(), id.to_string()].into_iter().chain(base).collect()));
         }
         let flags =
             def.resume_args.ok_or_else(|| Error::Other(format!("{} cannot resume a previous session", def.name)))?;
-        Ok(Some(flags.iter().map(|f| f.to_string()).collect()))
+        Ok(Some(flags.iter().map(|f| f.to_string()).chain(base).collect()))
     }
 }
 
@@ -339,12 +342,10 @@ pub(crate) fn start_agent(
 
     // Resuming means handing the conversation back to the CLI, so an opening
     // prompt would only talk over it.
-    let (mut args, initial_input) = match resume.args(def)? {
-        Some(args) => (args, None),
+    let mut args = match resume.args(def)? {
+        Some(args) => args,
         None => agents::launch_args(def, prompt.as_deref()),
     };
-    let initial_input =
-        initial_input.map(|text| typeable(agent_file_dir(state, &task).as_deref(), FIRST_PROMPT, &text)).transpose()?;
 
     // The task folder keeps a `.mcp.json` of its own too, so running a CLI
     // there by hand gets the same tools the app's agents do.
@@ -355,7 +356,7 @@ pub(crate) fn start_agent(
         let _ = crate::mcp::write_config(&dir);
     }
 
-    pretrust_own_dir(state, &agent_id, &cwd);
+    args.extend(pretrust_own_dir(state, &agent_id, &cwd));
     let mut env = plug_in(app, def, &mut args, own.as_deref());
     env.extend(super::never_pushed::agent_env(&task));
     let auto = state.config.with(|c| c.ui.agents_auto_mode);
@@ -376,7 +377,6 @@ pub(crate) fn start_agent(
             agent_id: Some(agent_id),
             rows,
             cols,
-            initial_input,
             prompted: prompt.is_some() && resume == Resume::No,
             env,
             title_activity: agents::title_reader(def.integration),
@@ -436,7 +436,12 @@ fn plug_in(
     // Only for the CLIs that fill their MCP header in from a variable. Claude
     // Code and Copilot read it from the 0600 file, and a token in the
     // environment is one every command the agent runs inherits.
-    if mcp.is_some() && matches!(def.integration, agents::Integration::Opencode | agents::Integration::Gemini) {
+    if mcp.is_some()
+        && matches!(
+            def.integration,
+            agents::Integration::Opencode | agents::Integration::Gemini | agents::Integration::Codex
+        )
+    {
         env.push(("VILLAIN_MCP_TOKEN".into(), endpoint.token.clone()));
     }
     env
@@ -789,13 +794,12 @@ pub(crate) fn open_chat(
 
     // Resuming hands the conversation back to the CLI, so an opening prompt
     // would only talk over it.
-    let (mut args, initial_input) = match resume.args(def)? {
-        Some(args) => (args, None),
+    let mut args = match resume.args(def)? {
+        Some(args) => args,
         None => agents::launch_args(def, prompt.as_deref()),
     };
-    let initial_input = initial_input.map(|text| typeable(Some(&dir), FIRST_PROMPT, &text)).transpose()?;
 
-    pretrust_own_dir(state, &agent_id, &dir.to_string_lossy());
+    args.extend(pretrust_own_dir(state, &agent_id, &dir.to_string_lossy()));
     // The chat's folder is the app's own, so it can hold what a CLI needs.
     let env = plug_in(app, def, &mut args, Some(&dir));
     // The Henchman in `auto` whatever the setting (HEN-2), every chat while it is on (PANE-18).
@@ -816,7 +820,6 @@ pub(crate) fn open_chat(
             rows: None,
             cols: None,
             prompted: prompt.is_some() && resume == Resume::No,
-            initial_input,
             env,
             title_activity: agents::title_reader(def.integration),
             title_topic: agents::topic_reader(def.integration),

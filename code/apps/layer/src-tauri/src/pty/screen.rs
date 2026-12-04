@@ -9,8 +9,13 @@ pub(super) const NOTICE_TAIL: usize = 4096;
 /// Every task is a brand-new directory, so the trust question is not a rare
 /// edge case — it is the first thing an agent asks on every new task, and an
 /// unanswered one looks exactly like an agent that has silently done nothing.
-const TRUST_MARKERS: &[&str] =
-    &["do you trust the files in this folder", "trust the files in this directory", "do you trust this folder"];
+const TRUST_MARKERS: &[&str] = &[
+    "do you trust the files in this folder",
+    "trust the files in this directory",
+    "do you trust this folder",
+    // Codex, under its "Trust this folder?"
+    "codex can read, edit, and run files here",
+];
 
 /// Phrases the agent CLIs print when they will not do any more work.
 ///
@@ -104,6 +109,9 @@ mod tests {
         let hit = |s: &str| TRUST_MARKERS.iter().any(|m| s.to_lowercase().contains(m));
         assert!(hit("Do you trust the files in this folder?"));
         assert!(hit("  Do you trust this folder?  "));
+        assert!(hit(
+            "Trust this folder? Codex can read, edit, and run files here, subject to your permission settings."
+        ));
         // Not the usage-limit wording, which is handled separately.
         assert!(!hit("You've reached your usage limit"));
     }

@@ -139,7 +139,7 @@ impl<R: Runtime> acp::Pane for Sink<R> {
 impl PtyManager {
     /// Start an agent over ACP in a pane of its own (§20): `opts.program` and
     /// `args` are its ACP command. The opening prompt is `launch.prompt`,
-    /// sent whole once the conversation is open, not `initial_input`.
+    /// sent whole once the conversation is open, not on a command line.
     pub fn spawn_acp<R: Runtime>(
         &self,
         app: &AppHandle<R>,
@@ -259,7 +259,6 @@ cat > /dev/null
             agent_id: Some("fake".into()),
             rows: None,
             cols: None,
-            initial_input: None,
             prompted: true,
             env: Vec::new(),
             title_activity: None,
@@ -310,7 +309,6 @@ cat > /dev/null
             agent_id: Some("fake".into()),
             rows: None,
             cols: None,
-            initial_input: None,
             prompted: true,
             env: Vec::new(),
             title_activity: None,
@@ -370,7 +368,6 @@ cat > /dev/null
                 agent_id: None,
                 rows: None,
                 cols: None,
-                initial_input: None,
                 prompted: true,
                 env: Vec::new(),
                 title_activity: None,

@@ -416,9 +416,6 @@ pub struct SpawnOptions {
     pub rows: Option<u16>,
     #[serde(default)]
     pub cols: Option<u16>,
-    /// Typed into the pane once it is up, for agents that take no prompt flag.
-    #[serde(default)]
-    pub initial_input: Option<String>,
     /// Started with something to do, as a prompt argument.
     #[serde(default)]
     pub prompted: bool,
@@ -572,7 +569,7 @@ impl PtyManager {
                 reported: None,
                 last_work: now,
                 last_input: Instant::now(),
-                prompted: opts.prompted || opts.initial_input.is_some(),
+                prompted: opts.prompted,
                 seen_at: now,
                 title: String::new(),
                 cleared_notice: None,
@@ -600,9 +597,6 @@ impl PtyManager {
     }
 
     pub fn spawn<R: Runtime>(&self, app: &AppHandle<R>, opts: SpawnOptions) -> Result<PaneInfo> {
-        if let Some(input) = &opts.initial_input {
-            too_long_to_type(input)?;
-        }
         let slot = self.reserve(&opts.cwd, opts.kind)?;
 
         let system = portable_pty::native_pty_system();
@@ -672,7 +666,6 @@ impl PtyManager {
             }
         });
 
-        let typing = input.clone();
         let io = Io::Pty { master: Mutex::new(pair.master), input, killer: Mutex::new(killer) };
         let (info, pane) = Self::new_pane(&opts, &id, child.process_id(), io);
 
@@ -804,17 +797,6 @@ impl PtyManager {
                 pane.meta.lock().exited(code);
                 pane.printed.send_modify(|_| {});
                 let _ = app.emit("pty:exit", ExitEvent { pane_id: &id, code });
-            });
-        }
-
-        if let Some(input) = opts.initial_input {
-            let keys = typing;
-            std::thread::spawn(move || {
-                // Give the agent's TUI a moment to draw its prompt first.
-                std::thread::sleep(std::time::Duration::from_millis(1200));
-                let mut bytes = input.into_bytes();
-                bytes.push(b'\r');
-                let _ = keys.send(bytes);
             });
         }
 
@@ -1488,7 +1470,6 @@ mod tests {
                         agent_id: None,
                         rows: None,
                         cols: None,
-                        initial_input: None,
                         prompted: false,
                         env: Vec::new(),
                         title_activity: None,
@@ -1548,7 +1529,6 @@ mod tests {
                     agent_id: None,
                     rows: None,
                     cols: None,
-                    initial_input: None,
                     prompted: false,
                     env: Vec::new(),
                     title_activity: None,
@@ -1680,7 +1660,6 @@ mod tests {
             agent_id: Some("claude".into()),
             rows: None,
             cols: None,
-            initial_input: None,
             prompted: false,
             env: Vec::new(),
             title_activity: None,
@@ -1701,27 +1680,7 @@ mod tests {
     fn a_message_too_long_to_type_is_refused_rather_than_cut() {
         assert!(too_long_to_type(&"x".repeat(MAX_TYPED)).is_ok());
         assert!(too_long_to_type(&"x".repeat(MAX_TYPED + 1)).is_err());
-        let app = tauri::test::mock_app();
         let ptys = PtyManager::default();
-        let opts = SpawnOptions {
-            task_id: "t".into(),
-            checkout_id: None,
-            cwd: std::env::temp_dir().to_string_lossy().to_string(),
-            kind: PaneKind::Agent,
-            title: "t".into(),
-            program: "/bin/sh".into(),
-            args: vec!["-c".into(), "sleep 5".into()],
-            agent_id: None,
-            rows: None,
-            cols: None,
-            initial_input: Some("x".repeat(1090)),
-            prompted: false,
-            env: Vec::new(),
-            title_activity: None,
-            title_topic: None,
-        };
-        assert!(ptys.spawn(app.handle(), opts).is_err());
-        assert!(ptys.list(None).is_empty(), "nothing was started to type it into");
         assert!(ptys.submit("any", &"x".repeat(1090)).is_err());
     }
 
@@ -1742,7 +1701,6 @@ mod tests {
             agent_id: Some("claude".into()),
             rows: None,
             cols: None,
-            initial_input: None,
             prompted: false,
             env: Vec::new(),
             title_activity: None,
@@ -1795,7 +1753,6 @@ mod tests {
             agent_id: None,
             rows: None,
             cols: None,
-            initial_input: None,
             prompted: false,
             env: Vec::new(),
             title_activity: None,
@@ -1851,7 +1808,6 @@ mod tests {
             agent_id: Some("gemini".into()),
             rows: None,
             cols: None,
-            initial_input: None,
             prompted: false,
             env: Vec::new(),
             title_activity: Some(crate::agents::gemini_title_activity),
@@ -1893,7 +1849,6 @@ mod tests {
                             agent_id: None,
                             rows: None,
                             cols: None,
-                            initial_input: None,
                             prompted: false,
                             env: Vec::new(),
                             title_activity: None,
@@ -1934,7 +1889,6 @@ mod tests {
             agent_id: None,
             rows: None,
             cols: None,
-            initial_input: None,
             prompted: false,
             env: Vec::new(),
             title_activity: None,
@@ -1979,7 +1933,6 @@ mod tests {
             agent_id: None,
             rows: None,
             cols: None,
-            initial_input: None,
             prompted: false,
             env: Vec::new(),
             title_activity: None,

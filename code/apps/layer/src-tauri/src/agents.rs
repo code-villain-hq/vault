@@ -7,9 +7,12 @@ use serde::Serialize;
 
 use crate::shellenv;
 
+mod codex;
+mod opencode;
 mod sessions;
 mod usage;
 
+use opencode::OPENCODE_PLUGIN;
 pub(crate) use sessions::session_dir;
 pub use sessions::{resumable, Resumable};
 pub(crate) use usage::transcript_tokens;
@@ -20,8 +23,6 @@ pub enum PromptMode {
     Positional,
     /// `agent <flag> "prompt"`
     Flag(&'static str),
-    /// No prompt argument; type it into the TUI after it starts.
-    Typed,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -65,11 +66,11 @@ pub struct AcpCommand {
 /// output alone its state is a guess, and a wrong one — "working" on an agent
 /// two days idle — is worse than none. Taken out for that reason, and to put
 /// back once they report: Cursor's CLI reads hooks only from fixed files in the
-/// home folder and the repository, and has no event for asking. Codex (hooks,
-/// enabled per launch with `-c`), Aider (`--notifications-command`, which says
-/// only "stopped") and Amp (a plugin, no asking) were not installed to check
-/// against, and a wrong flag stops a CLI from starting at all. Their launch
-/// details are in the history of this file.
+/// home folder and the repository, and has no event for asking. Aider
+/// (`--notifications-command`, which says only "stopped") and Amp (a plugin,
+/// no asking) were not installed to check against, and a wrong flag stops a
+/// CLI from starting at all. Their launch details are in the history of this
+/// file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Integration {
     /// Hooks in a settings file given with `--settings`; the server with
@@ -81,6 +82,10 @@ pub enum Integration {
     /// A plugin forwarding its event bus, and the server, both added to
     /// `OPENCODE_CONFIG_CONTENT`.
     Opencode,
+    /// Claude Code's hooks and payloads under its own event names, and the
+    /// server, all given with `-c`, the hooks with their trust (see
+    /// [`codex::args`]).
+    Codex,
     /// Its window title says what it is doing. The server only in a folder of
     /// the app's own: Gemini CLI takes one from no flag, variable or file
     /// outside its project settings — it refuses a system settings file in a
@@ -117,6 +122,15 @@ pub fn pretrust(agent_id: &str, dir: &Path) -> bool {
         return false;
     };
     trust_in(&PathBuf::from(home).join(".claude.json"), dir)
+}
+
+/// What trusts `dir` on the command line, for a CLI that takes its trust
+/// there rather than from a file [`pretrust`] writes (PANE-10): Codex.
+pub fn trust_args(agent_id: &str, dir: &Path) -> Vec<String> {
+    match find(agent_id).map(|d| d.integration) {
+        Some(Integration::Codex) => codex::trust_args(dir),
+        _ => Vec::new(),
+    }
 }
 
 /// The part of [`pretrust`] that does not depend on where home is.
@@ -274,65 +288,6 @@ pub fn copilot_hooks() -> serde_json::Value {
     })
 }
 
-/// A plugin for OpenCode that forwards its own event bus, reduced to the one
-/// word the app wants.
-///
-/// Every export must be a function or OpenCode rejects the whole file, so
-/// nothing else is exported, and it imports nothing. The `event` handler is
-/// never awaited, so posting cannot hold the agent up. A subagent's session
-/// goes idle when its own piece is done, while the one you are talking to is
-/// still at work, so child sessions are not reported on.
-pub const OPENCODE_PLUGIN: &str = r#"// Written by Layer, which reads it to tell whether this OpenCode is
-// working, asking or done. Rewritten on every launch; edits here are lost.
-export const VillainLayer = async () => {
-  const url = process.env.VILLAIN_HOOK_URL;
-  const pane = process.env.VILLAIN_PANE;
-  if (!url || !pane) return {};
-  const token = process.env.VILLAIN_HOOK_TOKEN ?? "";
-  const say = (state) => {
-    fetch(`${url}/${pane}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ state }),
-    }).catch(() => {});
-  };
-  const children = new Set();
-  say("started");
-  return {
-    event: async ({ event }) => {
-      const p = event?.properties ?? {};
-      if ((event.type === "session.created" || event.type === "session.updated") && p.info?.parentID) {
-        children.add(p.info.id);
-      }
-      if (p.sessionID && children.has(p.sessionID)) return;
-      switch (event.type) {
-        case "session.status": {
-          const t = p.status?.type;
-          if (t === "busy" || t === "retry") say("working");
-          else if (t === "idle") say("done");
-          break;
-        }
-        case "session.idle":
-          say("done");
-          break;
-        case "permission.asked":
-        case "permission.v2.asked":
-        case "question.asked":
-        case "question.v2.asked":
-          say("asking");
-          break;
-        case "permission.replied":
-        case "permission.v2.replied":
-        case "question.replied":
-        case "question.v2.replied":
-          say("working");
-          break;
-      }
-    },
-  };
-};
-"#;
-
 /// The app's own MCP server, as a launch hands it to a CLI.
 pub struct Mcp<'a> {
     pub url: &'a str,
@@ -404,14 +359,18 @@ pub fn prepare_launch(
             }
         }
         Integration::Opencode => {
-            let path = dir.join("opencode-plugin.js");
-            replace_file(&path, OPENCODE_PLUGIN.as_bytes(), None)?;
-            let spec = format!("file://{}", path.to_string_lossy());
+            // A folder, which is all OpenCode 2 loads (see `OPENCODE_PLUGIN`).
+            let plugin = dir.join("opencode-plugin");
+            std::fs::create_dir_all(&plugin)?;
+            replace_file(&plugin.join("index.js"), OPENCODE_PLUGIN.as_bytes(), None)?;
+            // The 1.x plugin, which 2 only warns about.
+            let _ = std::fs::remove_file(dir.join("opencode-plugin.js"));
             launch.env = vec![(
                 "OPENCODE_CONFIG_CONTENT".into(),
-                opencode_config_with(opencode_config, &spec, mcp.map(|m| m.url)),
+                opencode::config_with(opencode_config, &plugin.to_string_lossy(), mcp.map(|m| m.url)),
             )];
         }
+        Integration::Codex => launch.args = codex::args(mcp.map(|m| m.url)),
         Integration::Gemini => {
             if let Some(folder) = own_folder {
                 gemini_project_settings(folder, mcp.map(|m| m.url))?;
@@ -491,47 +450,6 @@ pub(crate) fn replace_file(path: &Path, bytes: &[u8], mode: Option<u32>) -> std:
     written
 }
 
-/// The user's `OPENCODE_CONFIG_CONTENT` with the plugin, and the app's server
-/// when there is one, added. One that does not parse as a JSON object is left
-/// alone rather than guessed at: losing the plugin costs a state dot, losing
-/// their config costs their setup.
-///
-/// OpenCode fills `{env:NAME}` in from the environment, so the token is not
-/// written into the variable.
-fn opencode_config_with(existing: Option<&str>, spec: &str, mcp_url: Option<&str>) -> String {
-    let mut root = match existing.map(str::trim).filter(|s| !s.is_empty()) {
-        None => serde_json::json!({}),
-        Some(text) => match serde_json::from_str::<serde_json::Value>(text) {
-            Ok(v) if v.is_object() => v,
-            _ => return text.to_string(),
-        },
-    };
-    let plugins = root.as_object_mut().map(|o| o.entry("plugin").or_insert_with(|| serde_json::json!([])));
-    if let Some(list) = plugins.and_then(|p| p.as_array_mut()) {
-        if !list.iter().any(|p| p.as_str() == Some(spec)) {
-            list.push(serde_json::Value::String(spec.to_string()));
-        }
-    }
-    if let Some(url) = mcp_url {
-        let servers = root.as_object_mut().map(|o| o.entry("mcp").or_insert_with(|| serde_json::json!({})));
-        if let Some(servers) = servers.and_then(|s| s.as_object_mut()) {
-            servers.insert(
-                crate::mcp::SERVER_NAME.into(),
-                serde_json::json!({
-                    "type": "remote",
-                    "url": url,
-                    "headers": {
-                        "Authorization": "Bearer {env:VILLAIN_MCP_TOKEN}",
-                        "X-Villain-Pane": "{env:VILLAIN_PANE}"
-                    },
-                    "enabled": true
-                }),
-            );
-        }
-    }
-    root.to_string()
-}
-
 /// Which conversation a hook's post comes from, where it says: what a
 /// restart resumes (PANE-14). Only a UUID is taken, since it goes on the
 /// CLI's command line and the post comes from whatever runs in the pane.
@@ -559,7 +477,7 @@ pub fn hook_activity(
 ) -> Option<crate::pty::Activity> {
     use crate::pty::Activity;
     match integration {
-        Integration::Claude | Integration::Copilot => claude_hook_activity(payload, current),
+        Integration::Claude | Integration::Copilot | Integration::Codex => claude_hook_activity(payload, current),
         Integration::Opencode => match payload.get("state").and_then(|s| s.as_str())? {
             // Loaded: at its prompt, with nothing new — unless an event from
             // the session already beat this post here.
@@ -573,7 +491,8 @@ pub fn hook_activity(
     }
 }
 
-/// What a Claude Code — or Copilot — hook event says the agent is doing.
+/// What a Claude Code — or Copilot, or Codex — hook event says the agent is
+/// doing.
 ///
 /// `current` is what it said before. Hooks run side by side, and a session's
 /// start can land after its first prompt: so it only counts when nothing has
@@ -594,6 +513,8 @@ pub fn claude_hook_activity(
         "PostToolUse" | "PostToolUseFailure" if current == Some(Activity::Asking) => None,
         "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some(Activity::Working),
         "Stop" => Some(Activity::Done),
+        // Codex's question, which it has no Notification for.
+        "PermissionRequest" => Some(Activity::Asking),
         "Notification" => {
             let kind = payload.get("notification_type").and_then(|k| k.as_str());
             let message = payload.get("message").and_then(|m| m.as_str()).unwrap_or_default().to_lowercase();
@@ -709,8 +630,16 @@ pub const AGENTS: &[AgentDef] = &[
         id: "opencode",
         name: "OpenCode",
         program: "opencode",
-        base_args: &[],
-        prompt: PromptMode::Typed,
+        // A server of its own. Without it OpenCode 2 hands the pane to one
+        // background service shared by every OpenCode on the Mac, which
+        // keeps the environment of whichever started it: the plugin and the
+        // app's server never saw this pane's, so every state went to the
+        // first pane, or nowhere.
+        base_args: &["--standalone"],
+        // Typed in after start-up, it was eaten by whatever OpenCode showed
+        // first — the background service starting, a "What's new" dialog —
+        // and the agent sat at an empty prompt.
+        prompt: PromptMode::Flag("--prompt"),
         integration: Integration::Opencode,
         resume_args: None,
         resume_by_id: None,
@@ -735,6 +664,24 @@ pub const AGENTS: &[AgentDef] = &[
         session_store: None,
         // In public preview, as of 1.0.100.
         acp: Some(AcpCommand { program: "copilot", args: &["--acp"], checked: "1.0.100" }),
+    },
+    AgentDef {
+        id: "codex",
+        name: "Codex",
+        program: "codex",
+        // Its own process, as for OpenCode: a TUI started beside Codex's
+        // background server is run by that server, which has the environment
+        // of whichever started it, not this pane's.
+        base_args: &["--no-daemon"],
+        prompt: PromptMode::Positional,
+        integration: Integration::Codex,
+        // `--last` is the newest conversation in the folder it starts in.
+        resume_args: Some(&["resume", "--last"]),
+        resume_by_id: Some("resume"),
+        // Filed by date, not by folder: nothing to tell, before starting,
+        // whether there is a conversation here to pick up.
+        session_store: None,
+        acp: None,
     },
 ];
 
@@ -785,6 +732,9 @@ pub fn mode_args(def: &AgentDef, auto: bool) -> &'static [&'static str] {
     match (def.integration, auto) {
         (Integration::Claude, true) => &["--permission-mode", "auto"],
         (Integration::Claude, false) => &["--permission-mode", "manual"],
+        // Its questions go to its own reviewer, in the sandbox that lets it
+        // write only in the workspace. Without it, it asks.
+        (Integration::Codex, true) => &["--approve-for-me"],
         _ => &[],
     }
 }
@@ -803,25 +753,17 @@ pub fn task_folder_args(def: &AgentDef, folder: &Path) -> Vec<String> {
     }
 }
 
-/// Argv and any text that must be typed in after start-up.
-pub fn launch_args(def: &AgentDef, prompt: Option<&str>) -> (Vec<String>, Option<String>) {
+/// The arguments that start an agent with its opening prompt.
+pub fn launch_args(def: &AgentDef, prompt: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = def.base_args.iter().map(|s| s.to_string()).collect();
     let Some(prompt) = prompt.filter(|p| !p.trim().is_empty()) else {
-        return (args, None);
+        return args;
     };
-
-    match def.prompt {
-        PromptMode::Positional => {
-            args.push(prompt.to_string());
-            (args, None)
-        }
-        PromptMode::Flag(flag) => {
-            args.push(flag.to_string());
-            args.push(prompt.to_string());
-            (args, None)
-        }
-        PromptMode::Typed => (args, Some(prompt.to_string())),
+    if let PromptMode::Flag(flag) = def.prompt {
+        args.push(flag.to_string());
     }
+    args.push(prompt.to_string());
+    args
 }
 
 #[cfg(test)]
@@ -834,8 +776,15 @@ mod tests {
         assert!(claude.resume_args.is_some());
         assert!(claude.session_store.is_some());
 
+        // Codex's, checked against 0.174.0: `resume --last` in a worktree,
+        // and its hooks' session id. It files conversations by date, so it
+        // offers no Resume before starting, only a restart in place.
+        let codex = find("codex").unwrap();
+        assert_eq!(codex.resume_args, Some(&["resume", "--last"][..]));
+        assert_eq!(codex.resume_by_id, Some("resume"));
+
         // Nothing else claims support until it has been verified.
-        for a in AGENTS.iter().filter(|a| a.id != "claude") {
+        for a in AGENTS.iter().filter(|a| a.id != "claude" && a.id != "codex") {
             assert!(a.resume_args.is_none(), "{} should not claim resume", a.id);
         }
     }
@@ -1026,7 +975,7 @@ mod tests {
     }
 
     #[test]
-    fn opencode_says_one_word_and_the_plugin_is_added_to_the_users_config() {
+    fn opencode_says_one_word() {
         use crate::pty::Activity;
         let say = |w: &str, now| hook_activity(Integration::Opencode, &serde_json::json!({ "state": w }), now);
         assert_eq!(say("working", None), Some(Activity::Working));
@@ -1034,24 +983,6 @@ mod tests {
         assert_eq!(say("done", Some(Activity::Working)), Some(Activity::Done));
         assert_eq!(say("started", None), Some(Activity::Idle));
         assert_eq!(say("started", Some(Activity::Working)), None);
-
-        let spec = "file:///app/opencode-plugin.js";
-        assert_eq!(opencode_config_with(None, spec, None), r#"{"plugin":["file:///app/opencode-plugin.js"]}"#);
-        let theirs = r#"{"model":"x","plugin":["their-plugin"],"mcp":{"theirs":{"type":"local"}}}"#;
-        let merged: serde_json::Value =
-            serde_json::from_str(&opencode_config_with(Some(theirs), spec, Some("http://127.0.0.1:9/mcp"))).unwrap();
-        assert_eq!(merged["model"], "x");
-        assert_eq!(merged["plugin"], serde_json::json!(["their-plugin", spec]));
-        // Their servers stay; ours is added, its token left to the environment.
-        assert_eq!(merged["mcp"]["theirs"]["type"], "local");
-        assert_eq!(merged["mcp"]["villain-layer"]["url"], "http://127.0.0.1:9/mcp");
-        assert_eq!(merged["mcp"]["villain-layer"]["headers"]["Authorization"], "Bearer {env:VILLAIN_MCP_TOKEN}");
-        assert_eq!(merged["mcp"]["villain-layer"]["headers"]["X-Villain-Pane"], "{env:VILLAIN_PANE}");
-        // Twice is still once.
-        let again = opencode_config_with(Some(&merged.to_string()), spec, None);
-        assert_eq!(again.matches(spec).count(), 1);
-        // Not ours to fix.
-        assert_eq!(opencode_config_with(Some("not json"), spec, None), "not json");
     }
 
     /// Taken from Claude Code 2.1.282 in a terminal: the name it gave a first
@@ -1072,11 +1003,12 @@ mod tests {
     }
 
     #[test]
-    fn the_plugin_exports_only_the_one_function() {
-        // Anything else exported makes OpenCode refuse the whole file.
-        assert_eq!(OPENCODE_PLUGIN.matches("export ").count(), 1);
-        assert!(OPENCODE_PLUGIN.contains("export const VillainLayer = async"));
-        assert!(!OPENCODE_PLUGIN.contains("import "));
+    fn opencode_starts_on_a_server_of_its_own_with_its_prompt_on_the_command_line() {
+        let opencode = find("opencode").unwrap();
+        assert_eq!(launch_args(opencode, Some("Fix it")), ["--standalone", "--prompt", "Fix it"]);
+        assert_eq!(launch_args(opencode, Some("  ")), ["--standalone"]);
+        assert_eq!(launch_args(find("claude").unwrap(), Some("Fix it")), ["Fix it"]);
+        assert_eq!(launch_args(find("gemini").unwrap(), Some("Fix it")), ["-i", "Fix it"]);
     }
 
     #[test]
@@ -1114,7 +1046,13 @@ mod tests {
         assert!(o.args.is_empty());
         assert_eq!(o.env[0].0, "OPENCODE_CONFIG_CONTENT");
         assert!(o.env[0].1.contains("villain-layer"));
-        assert!(dir.join("opencode-plugin.js").is_file());
+        assert!(dir.join("opencode-plugin/index.js").is_file());
+
+        // Codex: everything on its command line, nothing written.
+        let x = prepare_launch(Integration::Codex, &dir, Some(&mcp), None, None).unwrap();
+        assert!(x.env.is_empty());
+        assert!(x.args.iter().any(|a| a.starts_with("hooks.Stop=")));
+        assert!(x.args.iter().any(|a| a.starts_with("mcp_servers.villain-layer=")));
 
         // Gemini: in a folder of the app's own, beside what is already there.
         let settings = own.join(".gemini/settings.json");
@@ -1138,10 +1076,13 @@ mod tests {
     }
 
     #[test]
-    fn only_claude_code_is_given_its_mode_on_its_command_line_auto_or_manual() {
+    fn claude_code_and_codex_are_given_their_mode_on_their_command_line() {
         assert_eq!(mode_args(find("claude").unwrap(), true), ["--permission-mode", "auto"]);
         assert_eq!(mode_args(find("claude").unwrap(), false), ["--permission-mode", "manual"]);
-        for a in AGENTS.iter().filter(|a| a.id != "claude") {
+        // Codex asks unless told otherwise.
+        assert_eq!(mode_args(find("codex").unwrap(), true), ["--approve-for-me"]);
+        assert!(mode_args(find("codex").unwrap(), false).is_empty());
+        for a in AGENTS.iter().filter(|a| a.id != "claude" && a.id != "codex") {
             assert!(mode_args(a, true).is_empty(), "{}", a.id);
             assert!(mode_args(a, false).is_empty(), "{}", a.id);
         }

@@ -390,8 +390,9 @@ another order chosen at its top.
 |---|---|---|---|---|
 | `claude` | Claude Code | hooks, passed with `--settings` | `--mcp-config` file (0600) | `--continue`, per folder |
 | `copilot` | GitHub Copilot CLI | hooks, from a plugin folder | `--additional-mcp-config` file | no |
-| `opencode` | OpenCode | a JS plugin posting its state | `OPENCODE_CONFIG_CONTENT` + `VILLAIN_MCP_TOKEN` | no |
+| `opencode` | OpenCode 2 | a plugin folder posting its state; on a server of its own (`--standalone`), its prompt with `--prompt` | `OPENCODE_CONFIG_CONTENT` (`mcp.servers`) + `VILLAIN_MCP_TOKEN` | no |
 | `gemini` | Gemini CLI | the mark in its window title | `.gemini/settings.json` in the app's own folders | no |
+| `codex` | Codex (ChatGPT) | hooks, passed with `-c hooks.<event>` and trusted for that launch; off its shared background server (`--no-daemon`) | `-c mcp_servers` + `VILLAIN_MCP_TOKEN` | `resume --last`, per folder |
 
 Each of them can also run as a conversation the app draws, over ACP (§20).
 
@@ -465,10 +466,11 @@ Each of them can also run as a conversation the app draws, over ACP (§20).
   folders only, and nowhere else. It never creates that file, and never
   rewrites one it cannot parse. It keeps the file's permissions and
   symlink, and does not overwrite a change Claude made meanwhile.
+  Codex is given the same trust for that launch only, on its command line
+  (`-c projects`), and its `~/.codex` is not written.
 - **PANE-11** Nothing the app types into an agent MUST be longer than 512
   bytes (`pty::MAX_TYPED`). A longer hand-off (conflicts, review
-  comments, a PR description request, an opening prompt a CLI takes
-  typed) is written whole to a file in the task folder, and only a
+  comments, a PR description request) is written whole to a file in the task folder, and only a
   pointer to it is typed. macOS throws away a typed line much over 1 KB
   while the program is not reading in raw mode: a rebase hand-off reached
   Claude Code as its last 68 bytes. Longer is refused, never cut. An agent
@@ -550,7 +552,9 @@ Each of them can also run as a conversation the app draws, over ACP (§20).
   Claude Code's own settings name another: Claude Code, and its ACP
   adapter from 0.101, start in `auto` when nothing names a mode, so an
   agent left alone would still not ask. An agent that offers no such mode
-  keeps its own; one already running keeps its mode.
+  keeps its own; one already running keeps its mode. Codex follows the
+  same setting with `--approve-for-me`; turned off, it keeps its own
+  mode.
 - **PANE-19** Images dropped on a terminal MUST be saved as ACP-20 saves
   them (up to ten PNG, JPEG, GIF or WebP, 10 MiB each, in `attachments/`
   of the task root or chat room) and their paths pasted at the cursor,
@@ -585,6 +589,20 @@ Each of them can also run as a conversation the app draws, over ACP (§20).
   link (`file://`, a custom scheme) is not opened, and the user is told to
   copy it. xterm's own handler asked "Do you want to navigate to…?" and
   then opened nothing: its `window.open` does nothing in the app's window.
+- **PANE-24** An agent's opening prompt MUST be on its command line, never
+  typed into it once it has started. Typed into OpenCode, it was eaten by
+  the start of its background service or by its "What's new" dialog, and
+  a task opened OpenCode with nothing to do. For the same reason an
+  OpenCode pane runs on a server of its own (`--standalone`): the shared
+  one kept the environment of whichever pane started it, so every other
+  pane's state and tools went to that one.
+- **PANE-25** A Codex pane MUST start without a question about the app's
+  hooks. Codex asks about every hook it has not seen ("Hooks need
+  review"), and an agent waiting there looks like one that did nothing.
+  The app gives each hook on the command line together with the hash
+  Codex trusts it by (`-c hooks.state`), for that launch only. It runs
+  off Codex's shared background server (`--no-daemon`), as PANE-24 has
+  it for OpenCode.
 
 Code: `pty.rs`, `pty/load.rs` (PANE-20..22), `agents.rs`, `commands/panes.rs` (`restart_pane`),
 `Terminals.tsx`, `Terminal.tsx` (links through `lib/terminalLink.ts`,
@@ -597,10 +615,13 @@ with an Option-based layout, and check `__mock.calls` for one `pty_write`
 with `data: "@"`, not an escape sequence.
 
 Known gaps:
-- Resume, pre-trust, and drafting PR and ticket descriptions are Claude
-  only. Drafting runs `claude` whichever agent the task uses.
+- Resume and pre-trust are Claude Code and Codex only. Drafting PR and
+  ticket descriptions runs `claude` whichever agent the task uses.
 - Gemini gets the app's tools and task context only in the app's own
   folders (a task folder, a chat room), not when started inside one repo.
+- Codex sends its first hook only when its first turn starts: a Codex pane
+  resumed, or started without a prompt, shows no state until you type.
+  Its auto mode (`--approve-for-me`) was not tried in a live session.
 
 ## 4. Agent state and "needs you"
 
@@ -1998,7 +2019,7 @@ Known gaps:
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/eu.codevillain.villain-layer/` | `config.json`: repos, tasks, settings, saved panes, the Slack threads handed to chats (BOT-4). `messages.json`: the message center (MSG-4). `notes.json`: this Mac's copy of the repo notes (MEM-7). `runs.json`: the run log (RUN-5). `limits.json`: each agent plan's limits as last read (LIMIT-4). `postgres/`: the workspace's Postgres, its data, password and binaries (PROF-11). At agent launch also `.mcp.json` (0600), `claude-hooks.json`, `copilot-plugin/`, `opencode-plugin.js` |
+| `~/Library/Application Support/eu.codevillain.villain-layer/` | `config.json`: repos, tasks, settings, saved panes, the Slack threads handed to chats (BOT-4). `messages.json`: the message center (MSG-4). `notes.json`: this Mac's copy of the repo notes (MEM-7). `runs.json`: the run log (RUN-5). `limits.json`: each agent plan's limits as last read (LIMIT-4). `postgres/`: the workspace's Postgres, its data, password and binaries (PROF-11). At agent launch also `.mcp.json` (0600), `claude-hooks.json`, `copilot-plugin/`, `opencode-plugin/` |
 | Keychain, service `eu.codevillain.villain-layer` | one item holding every token, paired phones' included (PHONE-3), the workspace's session on its server (`layer-session`, PROF-16), and the passwords of the browser's saved sign-ins (BRW-18) |
 | `~/.villain-worktrees/` (settable) | task folders, `_chat/` rooms, and `.repos/`: the app's own copy of each repo (REPO-4) |
 | a task folder | the worktrees, `AGENTS.md` and `CLAUDE.md` (task context), `TICKET.md` (PANE-13), `spec/` (the task's spec, SPEC-2: copied to `<config folder>/specs/<task>/` before the task goes, SPEC-3), `.spec-install.json`, the record of what a spec toolset's install wrote (SPEC-30): `.claude/skills/`, `.agents/skills/`, files in `spec/` and whatever its `run` steps made, of which deleting the task removes just those, `.spec-checks/`: the last check of each repository (SPEC-15), `.spec-drafts/`, read only to move an earlier spec (SPEC-17), left in place and taken with the folder, and holding an epic's `sub-tasks.json` (§26), `.mcp.json`, and `.gemini/settings.json`, `PR_DESCRIPTION.md` and `PR_IMAGES.json` (PR-4), `PR_FEEDBACK.md`, `.reviews/` (Layer's review, REVW-18), and hand-offs too long to type (`CONFLICTS.md`, `REVIEW_COMMENTS.md`, `PR_DRAFT_REQUEST.md`, `FIRST_PROMPT.md`, `CHECKS.md` (LOOP-6), PANE-11) as they come up |
@@ -3123,9 +3144,9 @@ Known gaps:
   (SPEC-32). It was taken from Claude Code's documentation and not tried in a live
   session. Claude over ACP gets no such argument: nothing documented adds a
   directory there, so it may not see the task folder's skills.
-- Codex is not launched by Layer, and run by hand in a worktree it scans
-  `.agents/skills` only up to the repository root; it has no flag that adds
-  another folder. Whether OpenCode, Gemini CLI and Copilot CLI find a task
+- Codex started in a worktree scans `.agents/skills` only up to the
+  repository root; its `--add-dir` only makes a folder writable, so it is
+  not given the task folder. Whether OpenCode, Gemini CLI and Copilot CLI find a task
   folder's skills from a worktree was not checked; only Claude Code is given the
   task folder.
 - Commit spec overwrites an uncommitted edit of a spec file inside a worktree:

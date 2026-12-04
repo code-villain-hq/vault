@@ -570,7 +570,6 @@ mod tests {
                     agent_id: Some("claude".into()),
                     rows: None,
                     cols: None,
-                    initial_input: None,
                     prompted: false,
                     env: Vec::new(),
                     title_activity: None,

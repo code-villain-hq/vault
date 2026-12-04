@@ -76,7 +76,6 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
         agent_id: Some(def.id.to_string()),
         rows: None,
         cols: None,
-        initial_input: None,
         prompted: prompt.is_some(),
         env: s.env,
         title_activity: None,
