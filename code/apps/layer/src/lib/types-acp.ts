@@ -86,3 +86,28 @@ export interface AcpView {
   usage: { used: number; size: number; cost: string | null } | null;
   exited: boolean;
 }
+
+/** Plan, then build for one agent (ACP-23): models as the agent names them. */
+export interface PlanBuildPrefs {
+  on: boolean;
+  /** The model it plans on, and builds on when the plan asks for a stronger one. */
+  plan: string;
+  /** The model it builds on, and runs on outside a plan. */
+  build: string;
+  /** The model a plan may ask for small work; "" for none. */
+  light: string;
+}
+
+/** Where an installed ACP agent stands against the version checked (ACP-17). */
+export type AcpStanding = "supported" | "older" | "newer" | "unknown" | "missing";
+
+export interface AcpVersion {
+  id: string;
+  name: string;
+  /** The ACP command, as typed: `opencode acp`. */
+  command: string;
+  path: string | null;
+  version: string | null;
+  checked: string;
+  standing: AcpStanding;
+}

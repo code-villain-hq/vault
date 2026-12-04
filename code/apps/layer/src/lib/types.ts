@@ -269,20 +269,8 @@ export interface AgentStatus {
   resumes: boolean;
   /** It can run over ACP here: it has an ACP command, on the PATH (ACP-1). */
   acp: boolean;
-}
-
-/** Where an installed ACP agent stands against the version checked (ACP-17). */
-export type AcpStanding = "supported" | "older" | "newer" | "unknown" | "missing";
-
-export interface AcpVersion {
-  id: string;
-  name: string;
-  /** The ACP command, as typed: `opencode acp`. */
-  command: string;
-  path: string | null;
-  version: string | null;
-  checked: string;
-  standing: AcpStanding;
+  /** Its conversations can plan on one model and build on another (ACP-23). */
+  plans: boolean;
 }
 
 export interface Resumable {
@@ -472,6 +460,7 @@ export * from "./types-spec";
 // The browser panel's (§18), likewise.
 export * from "./types-browser";
 export * from "./types-acp";
+import type { PlanBuildPrefs } from "./types-acp";
 export * from "./types-loop";
 // Where each integration is and how it is set.
 export * from "./types-integrations";
@@ -511,6 +500,8 @@ export interface UiPrefs {
   keep_awake: boolean;
   /** Layer's review starts by itself after a push to a branch with an open PR (REVW-12). */
   review_after_push: boolean;
+  /** Plan, then build, by agent id (ACP-23). */
+  plan_build: Record<string, PlanBuildPrefs>;
 }
 
 export interface Settings extends SpecSettings {

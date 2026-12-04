@@ -4,6 +4,7 @@
 use serde_json::json;
 
 use super::conn::{Conn, Effects, Opening, Queued, State, Waiting};
+use super::plan_build;
 use super::{Image, View};
 use crate::error::{Error, Result};
 use crate::pty::Activity;
@@ -113,6 +114,9 @@ impl Conn {
                 .position(|q| q.entry == entry && q.options.iter().any(|o| o == option))
                 .ok_or_else(|| Error::Other("that question is no longer open".into()))?;
             let q = st.questions.remove(at);
+            if plan_build::approve(st, fx, &q, option) {
+                return Ok(());
+            }
             fx.send.push(json!({ "jsonrpc": "2.0", "id": q.rpc, "result": { "outcome": { "outcome": "selected", "optionId": option } } }));
             st.convo.answered(q.entry, option);
             if st.questions.is_empty() && st.busy {
@@ -144,6 +148,9 @@ impl Conn {
     pub fn set(&self, setting: &str, value: &str) -> Result<()> {
         self.with(|st, fx| {
             let session = st.session.clone().ok_or_else(|| Error::Other("the conversation is not open yet".into()))?;
+            if plan_build::chosen(st, setting, value) {
+                return Ok(());
+            }
             let params = json!({ "sessionId": session, "configId": setting, "value": value });
             self.request(st, fx, "session/set_config_option", params, Waiting::Setting);
             Ok(())
@@ -169,7 +176,7 @@ impl Conn {
             busy: st.busy,
             queued: st.queue.len(),
             images: st.caps.image,
-            settings: st.convo.settings.clone(),
+            settings: plan_build::shown(&st),
             commands: st.convo.commands.clone(),
             usage: st.convo.usage.clone(),
             exited: st.exited,

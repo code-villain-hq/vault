@@ -39,6 +39,8 @@ const LOCAL_COMMAND_TAGS: &[&str] = &[
     "local-command-stdout",
     "local-command-stderr",
     "local-command-caveat",
+    // Not Claude Code's: what Layer adds to a prompt while the agent plans.
+    super::plan_build::TAG,
 ];
 
 /// What the user wrote, out of a message a conversation replays: without

@@ -118,6 +118,11 @@ impl Conversation {
         self.entries.get(index.checked_sub(self.base)?)
     }
 
+    /// The entries kept, newest first.
+    pub fn recent(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().rev()
+    }
+
     fn last_mut(&mut self) -> Option<&mut Body> {
         self.entries.back_mut().map(|e| &mut e.body)
     }

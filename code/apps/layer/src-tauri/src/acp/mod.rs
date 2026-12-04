@@ -18,6 +18,7 @@
 mod conn;
 mod conversation;
 mod entry;
+mod plan_build;
 mod process;
 mod read;
 mod user;
@@ -29,6 +30,7 @@ pub use conn::Conn;
 pub use entry::{said, Body, Changes, Choice, Command, Setting, Usage};
 #[cfg(test)]
 pub use entry::{Entry, SettingOption};
+pub use plan_build::PlanBuild;
 pub use process::start;
 
 use crate::pty::Activity;
@@ -81,6 +83,8 @@ pub struct Launch {
     /// it reads, and every other ignores. The Henchman's Claude Code settings
     /// (HEN-2).
     pub meta: Option<serde_json::Value>,
+    /// Plan on one model and build on another (ACP-23).
+    pub plan_build: Option<PlanBuild>,
     pub on_session: Option<OnSession>,
 }
 

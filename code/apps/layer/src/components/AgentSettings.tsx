@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import type { AcpStanding, AcpVersion, AgentStatus } from "../lib/types";
 import { useStore } from "../store";
 import { HenchmanSettings } from "./henchman/HenchmanSettings";
+import { PlanBuildSettings } from "./PlanBuildSettings";
 import { BusyLabel, ErrorMessage, Field, Switch, useFailure } from "./ui";
 import { useUiPrefs } from "./useUiPrefs";
 
@@ -81,6 +82,7 @@ export function AgentSettings() {
   return (
     <>
       <AgentList />
+      <PlanBuildSettings />
       <HenchmanSettings />
 
       <Field

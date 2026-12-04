@@ -83,13 +83,39 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
     };
     let henchman = super::henchman::is_room(std::path::Path::new(&opts.cwd));
     // A routine's run, on its routine's model and effort (ROUT-4).
-    let presets = match super::routines::run_agent(app, state, &opts.task_id, &opts.cwd) {
-        Some(chosen) => super::henchman::presets(&chosen, def.id),
-        None => launch_presets(&state.config.read(), &opts.cwd, henchman, def.id),
+    let (mut presets, plan_build) = match super::routines::run_agent(app, state, &opts.task_id, &opts.cwd) {
+        Some(chosen) => (super::henchman::presets(&chosen, def.id), None),
+        None => {
+            let config = state.config.read();
+            let presets = launch_presets(&config, &opts.cwd, henchman, def.id);
+            let mine = !henchman && !crate::slack_bot::is_thread_room(&config, &opts.cwd);
+            (presets, mine.then(|| plan_build(&config.ui, def)).flatten())
+        }
     };
+    // The first prompt goes on the model it builds on, not the agent's own
+    // default: outside a plan, that is the one it runs on.
+    if let Some(pb) = &plan_build {
+        presets.push(("model".to_string(), pb.build.clone()));
+    }
     let presets = in_agents_words(presets, def.id);
     let meta = henchman.then(super::henchman::session_meta);
-    state.ptys.spawn_acp(app, opts, acp::Launch { mcp, pick, prompt, presets, meta, on_session: Some(on_session) })
+    let launch = acp::Launch { mcp, pick, prompt, presets, meta, plan_build, on_session: Some(on_session) };
+    state.ptys.spawn_acp(app, opts, launch)
+}
+
+/// Plan, then build (ACP-23) for a conversation the user opens with `def`,
+/// where it plans and Settings → Agents has it on with both models chosen.
+fn plan_build(ui: &crate::config::UiPrefs, def: &agents::AgentDef) -> Option<acp::PlanBuild> {
+    let planning = def.acp?.planning?;
+    let p = ui.plan_build.get(def.id).filter(|p| p.ready())?;
+    Some(acp::PlanBuild {
+        plan: p.plan.clone(),
+        build: p.build.clone(),
+        light: Some(p.light.clone()).filter(|l| !l.is_empty()),
+        category: planning.category.to_string(),
+        value: planning.value.to_string(),
+        leave: planning.leave.map(str::to_string),
+    })
 }
 
 /// What an agent opening in `cwd` is set to before its first prompt, as

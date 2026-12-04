@@ -1,6 +1,8 @@
 //! The app's look, its banners, and how its terminals behave: Settings →
 //! Appearance, Notifications and Agents.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use super::yes;
@@ -75,6 +77,42 @@ pub struct UiPrefs {
     /// section and status otherwise say "out of date" until someone clicks.
     #[serde(default = "yes")]
     pub review_after_push: bool,
+    /// Plan, then build, by agent id (ACP-23). Claude's is on by default,
+    /// as Claude Code's own `opusplan` is: Opus plans, Sonnet builds.
+    pub plan_build: BTreeMap<String, PlanBuildPrefs>,
+}
+
+/// Plan, then build for one agent (ACP-23): the model it plans on, the one
+/// it builds on unless the plan asks for another, and a lighter one the plan
+/// may ask for. Each as the agent names its models; empty for none.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(default)]
+pub struct PlanBuildPrefs {
+    pub on: bool,
+    pub plan: String,
+    pub build: String,
+    pub light: String,
+}
+
+impl PlanBuildPrefs {
+    /// On, with a model to plan on and one to build on.
+    pub fn ready(&self) -> bool {
+        self.on && !self.plan.is_empty() && !self.build.is_empty()
+    }
+}
+
+impl UiPrefs {
+    /// Claude Code in a terminal plans and builds on two models only as its
+    /// own `opusplan`, which is Opus and Sonnet (ACP-23).
+    pub fn terminal_model(&self, agent: &str) -> Option<&'static str> {
+        let p = self.plan_build.get(agent).filter(|p| p.ready())?;
+        (agent == "claude" && p.plan == "opus" && p.build == "sonnet").then_some("opusplan")
+    }
+}
+
+fn plan_build_defaults() -> BTreeMap<String, PlanBuildPrefs> {
+    let claude = PlanBuildPrefs { on: true, plan: "opus".into(), build: "sonnet".into(), light: "haiku".into() };
+    BTreeMap::from([("claude".to_string(), claude)])
 }
 
 impl Default for UiPrefs {
@@ -94,6 +132,7 @@ impl Default for UiPrefs {
             agents_auto_mode: true,
             keep_awake: false,
             review_after_push: true,
+            plan_build: plan_build_defaults(),
         }
     }
 }

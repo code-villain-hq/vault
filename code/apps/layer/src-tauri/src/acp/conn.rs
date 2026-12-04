@@ -77,6 +77,8 @@ pub(super) struct State {
     pub(super) meta: Option<Value>,
     /// What its finished turns used, where it says (RUN-4).
     pub(super) tokens: Option<crate::runs::Tokens>,
+    /// Plan, then build (ACP-23), where the launch asked for it.
+    pub(super) steer: Option<super::plan_build::Steer>,
 }
 
 impl State {
@@ -154,6 +156,7 @@ impl Conn {
                 presets: launch.presets.into(),
                 meta: launch.meta,
                 tokens: None,
+                steer: launch.plan_build.map(super::plan_build::Steer::new),
             }),
             pane: OnceLock::new(),
             stderr: Mutex::new(String::new()),
@@ -184,6 +187,7 @@ impl Conn {
             let mut st = self.state.lock();
             let rev = st.convo.rev();
             let out = f(&mut st, &mut fx);
+            super::plan_build::steer(self, &mut st, &mut fx);
             fx.text = st.convo.take_text();
             fx.changed |= st.convo.rev() != rev;
             out
@@ -285,7 +289,7 @@ impl Conn {
     /// not in already, one at a time. True when the first prompt has to wait
     /// for the answer: a turn begun in the old mode would stop at its first
     /// command to ask, and one begun on the old model would run on it.
-    fn set_preset(&self, st: &mut State, fx: &mut Effects) -> bool {
+    pub(super) fn set_preset(&self, st: &mut State, fx: &mut Effects) -> bool {
         let Some(session) = st.session.clone() else { return false };
         while let Some((category, value)) = st.presets.pop_front() {
             let offered = st.convo.settings.iter().find(|s| {
@@ -305,6 +309,9 @@ impl Conn {
             q.images.iter().map(|i| json!({ "type": "image", "mimeType": i.mime_type, "data": i.data })).collect();
         if !q.text.trim().is_empty() {
             blocks.push(json!({ "type": "text", "text": q.text }));
+        }
+        if let Some(how) = super::plan_build::instruction(st) {
+            blocks.push(json!({ "type": "text", "text": how }));
         }
         let params = json!({ "sessionId": session, "prompt": blocks });
         self.request(st, fx, "session/prompt", params, Waiting::Prompt);
@@ -639,6 +646,7 @@ mod tests {
             prompt: prompt.map(str::to_string),
             presets: Vec::new(),
             meta: None,
+            plan_build: None,
             on_session: None,
         }
     }

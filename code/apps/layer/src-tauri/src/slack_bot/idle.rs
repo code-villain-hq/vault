@@ -140,6 +140,7 @@ mod tests {
             prompt: Some("ping".into()),
             presets: Vec::new(),
             meta: None,
+            plan_build: None,
             on_session: None,
         };
         let pane = ptys.spawn_acp(app.handle(), opts, launch).unwrap();

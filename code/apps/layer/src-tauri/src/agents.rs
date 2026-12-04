@@ -60,6 +60,25 @@ pub struct AcpCommand {
     /// without asking short of what is judged unsafe, and `default` for
     /// asking first (PANE-18).
     pub modes: &'static [(&'static str, &'static str)],
+    /// How it plans, for plan, then build (ACP-23); None for an agent whose
+    /// planning Layer has not tried.
+    pub planning: Option<Planning>,
+}
+
+/// An agent's plan mode, as plan, then build (ACP-23) follows it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Planning {
+    /// The category of the setting that says it is planning, and its value
+    /// then.
+    pub category: &'static str,
+    pub value: &'static str,
+    /// None: the build follows the approved plan in the same turn, on the
+    /// model switched to as the plan is put up (Claude's adapter takes a new
+    /// model mid-turn). Some: the build keeps the planning turn's model
+    /// (codex-acp 2.13.0 does), so an approval ends that turn, the plan mode
+    /// is left by setting it to this, and Layer asks for the build in a turn
+    /// of its own.
+    pub leave: Option<&'static str>,
 }
 
 /// An ACP agent's name for one of Layer's modes; Layer's own for an agent
@@ -626,7 +645,13 @@ pub const AGENTS: &[AgentDef] = &[
         session_store: Some(SessionStore::SlugUnderHome { dir: ".claude/projects", ext: "jsonl" }),
         // Not Claude Code itself: Zed's adapter around the Claude Agent SDK,
         // installed on its own, with the SDK version it bundles.
-        acp: Some(AcpCommand { program: "claude-agent-acp", args: &[], checked: "0.98.0", modes: &[] }),
+        acp: Some(AcpCommand {
+            program: "claude-agent-acp",
+            args: &[],
+            checked: "0.98.0",
+            modes: &[],
+            planning: Some(Planning { category: "mode", value: "plan", leave: None }),
+        }),
     },
     AgentDef {
         id: "gemini",
@@ -638,7 +663,7 @@ pub const AGENTS: &[AgentDef] = &[
         resume_args: None,
         resume_by_id: None,
         session_store: None,
-        acp: Some(AcpCommand { program: "gemini", args: &["--acp"], checked: "0.63.0", modes: &[] }),
+        acp: Some(AcpCommand { program: "gemini", args: &["--acp"], checked: "0.63.0", modes: &[], planning: None }),
     },
     AgentDef {
         id: "opencode",
@@ -658,7 +683,7 @@ pub const AGENTS: &[AgentDef] = &[
         resume_args: None,
         resume_by_id: None,
         session_store: None,
-        acp: Some(AcpCommand { program: "opencode", args: &["acp"], checked: "2.2.5", modes: &[] }),
+        acp: Some(AcpCommand { program: "opencode", args: &["acp"], checked: "2.2.5", modes: &[], planning: None }),
     },
     AgentDef {
         id: "copilot",
@@ -677,7 +702,7 @@ pub const AGENTS: &[AgentDef] = &[
         resume_by_id: None,
         session_store: None,
         // In public preview, as of 1.0.100.
-        acp: Some(AcpCommand { program: "copilot", args: &["--acp"], checked: "1.0.100", modes: &[] }),
+        acp: Some(AcpCommand { program: "copilot", args: &["--acp"], checked: "1.0.100", modes: &[], planning: None }),
     },
     AgentDef {
         id: "codex",
@@ -704,6 +729,7 @@ pub const AGENTS: &[AgentDef] = &[
             args: &[],
             checked: "2.13.0",
             modes: &[("auto", "agent"), ("default", "read-only")],
+            planning: Some(Planning { category: "collaboration_mode", value: "plan", leave: Some("default") }),
         }),
     },
 ];
@@ -721,6 +747,8 @@ pub struct AgentStatus {
     /// Whether it can run over ACP here: it has an ACP command, and that is
     /// on the PATH (ACP-1).
     pub acp: bool,
+    /// Whether it can plan on one model and build on another (ACP-23).
+    pub plans: bool,
 }
 
 pub fn find(id: &str) -> Option<&'static AgentDef> {
@@ -741,6 +769,7 @@ pub fn available() -> Vec<AgentStatus> {
                 path,
                 resumes: a.resume_args.is_some(),
                 acp: a.acp.is_some_and(|c| shellenv::which(c.program).is_some()),
+                plans: a.acp.is_some_and(|c| c.planning.is_some()),
             }
         })
         .collect()

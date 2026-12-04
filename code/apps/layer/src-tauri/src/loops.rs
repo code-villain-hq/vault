@@ -679,6 +679,7 @@ done
             prompt: Some("start".into()),
             presets: Vec::new(),
             meta: None,
+            plan_build: None,
             on_session: None,
         };
         let pane = host.ptys.spawn_acp(app.handle(), opts, launch).unwrap().id;
@@ -821,6 +822,7 @@ done
             prompt: None,
             presets: Vec::new(),
             meta: None,
+            plan_build: None,
             on_session: None,
         };
         let pane = host.ptys.spawn_acp(app.handle(), opts, launch).unwrap().id;

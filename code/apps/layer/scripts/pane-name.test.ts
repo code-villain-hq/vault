@@ -83,6 +83,7 @@ describe("what can be restarted on its conversation (PANE-14)", () => {
       path: "/bin/claude",
       resumes: true,
       acp: true,
+      plans: true,
     },
     {
       id: "gemini",
@@ -92,6 +93,7 @@ describe("what can be restarted on its conversation (PANE-14)", () => {
       path: "/bin/gemini",
       resumes: false,
       acp: false,
+      plans: false,
     },
   ];
   test("an agent whose CLI resumes, running or exited", () => {

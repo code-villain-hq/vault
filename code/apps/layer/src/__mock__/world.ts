@@ -89,6 +89,7 @@ const ui: UiPrefs = {
   agents_auto_mode: true,
   keep_awake: false,
   review_after_push: true,
+  plan_build: { claude: { on: true, plan: "opus", build: "sonnet", light: "haiku" } },
 };
 
 const disconnected: Settings = {
@@ -139,6 +140,7 @@ const agents: AgentStatus[] = [
     path: "/usr/local/bin/claude",
     resumes: true,
     acp: true,
+    plans: true,
   },
   {
     id: "copilot",
@@ -148,6 +150,7 @@ const agents: AgentStatus[] = [
     path: "/usr/local/bin/copilot",
     resumes: false,
     acp: true,
+    plans: false,
   },
   {
     id: "opencode",
@@ -157,6 +160,7 @@ const agents: AgentStatus[] = [
     path: null,
     resumes: false,
     acp: false,
+    plans: false,
   },
   {
     id: "gemini",
@@ -166,6 +170,7 @@ const agents: AgentStatus[] = [
     path: "/usr/local/bin/gemini",
     resumes: false,
     acp: false,
+    plans: false,
   },
 ];
 

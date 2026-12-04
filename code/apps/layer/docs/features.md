@@ -1832,6 +1832,7 @@ Known gaps:
 | Agents: Put terminals back when the app reopens | on | PANE-7 |
 | Agents: Trust the folders this app creates | on | PANE-10 |
 | Agents: Start Claude Code in auto mode | on | PANE-18 |
+| Agents: Plan, then build | Claude on (Opus, Sonnet, Haiku); Codex off | per agent that plans: the models it plans, builds and does small work on (ACP-23) |
 | Agents: Let agents read terminal output | **off** | MCP `pane_output`, `handoff_prompt` |
 | Agents: Most terminals running at once | 32 | 32, 48 or 64 (PANE-2) |
 | Agents: Henchman | on | HEN-16 |
@@ -3338,6 +3339,32 @@ count and banner treats it like any other.
   one. They are refused while a turn runs or a question is open. An agent
   that offers a command by that name gets it instead, and the message
   box's suggestions list Layer's own after the agent's.
+- **ACP-23** Plan, then build. For an agent whose conversations have a plan
+  mode (Claude's `mode` → `plan`, Codex's `collaboration_mode` → `plan`),
+  Settings → Agents MUST offer, per agent, a switch and three of the models
+  it last offered (BOT-17): the one it plans on, the one it builds on, and
+  one for small work (none: the build model). Claude starts on, planning on
+  Opus, building on Sonnet, small work on Haiku. While it is on, a
+  conversation the user opens (not a routine's, the Henchman's or a Slack
+  thread's):
+  - starts, and runs outside a plan, on the build model;
+  - moves to the plan model when it enters the plan mode;
+  - sends with each prompt given while it plans a note, in
+    `<layer-plan-build>`, asking the plan to end with
+    `Build: preferred | stronger | lighter — why`; it is not shown, and a
+    replay leaves it out;
+  - when the plan is put up for approval, reads that line and moves to its
+    model (stronger: the plan model; lighter: the small-work one), with a
+    note saying which and why, or that the plan named none. Sent back, it
+    plans on the plan model again. After the build's turn it returns to the
+    build model;
+  - for an agent that keeps the planning turn's model for the build
+    (Codex), approval stops the planning turn instead, leaves the plan mode,
+    moves to the model and sends "Build the plan." as a turn of its own.
+  The conversation's model picker MUST show "Plan, then build · now <model>"
+  as its choice while it is on; picking another model turns it off for that
+  conversation, and picking it again turns it back on. A terminal's Claude
+  Code gets `--model opusplan` when it plans on Opus and builds on Sonnet.
 
 Code: `acp/` (`conn.rs` the protocol, `user.rs`, `conversation.rs`,
 `entry.rs`, `read.rs`, `process.rs`, `version.rs` for ACP-17), `pty/acp.rs`,
@@ -3345,7 +3372,9 @@ Code: `acp/` (`conn.rs` the protocol, `user.rs`, `conversation.rs`,
 `lib/acpUpdates.ts`, `lib/types-acp.ts`, `AgentSettings.tsx`, `lib/issue-keys.ts` and
 `IssueKeyLink.tsx` (ACP-18), `lib/acpEntries.ts` (`layerSaid`, ACP-19),
 `commands/attachments.rs` and `lib/chatDrop.ts` (ACP-20), `lib/acpPool.ts`
-(ACP-21), `user.rs`, `Conversation::clear` and `lib/acpCommands.ts` (ACP-22). A real agent is checked with
+(ACP-21), `user.rs`, `Conversation::clear` and `lib/acpCommands.ts` (ACP-22),
+`acp/plan_build.rs`, `agents::Planning`, `config/ui.rs` (`PlanBuildPrefs`) and
+`PlanBuildSettings.tsx` (ACP-23). A real agent is checked with
 `VILLAIN_ACP_AGENT="opencode acp" cargo test --lib real_agent -- --ignored`.
 
 Known gaps:
@@ -3367,6 +3396,13 @@ Known gaps:
   agent" and a handoff start a terminal.
 - Drafting PR and ticket descriptions still runs `claude -p` (§3).
 - The slash commands an agent offers are only suggested as `/` is typed.
+- Plan, then build (ACP-23) asks for the `Build:` line only in the note
+  sent with a prompt: an agent may leave it out, and the build model is then
+  the preferred one. It covers Claude and Codex; Gemini, OpenCode and
+  Copilot have no plan mode Layer reads. A terminal gets it only as Claude
+  Code's own `opusplan`, which never picks a lighter model. Codex's build is
+  a turn of its own because a model switched mid-turn did not apply there
+  (codex-acp 2.13.0).
 
 ## 21. Loops
 

@@ -361,6 +361,10 @@ pub(crate) fn start_agent(
     env.extend(super::never_pushed::agent_env(&task));
     let auto = state.config.with(|c| c.ui.agents_auto_mode);
     args.extend(agents::mode_args(def, auto).iter().map(|a| a.to_string()));
+    // Plan, then build (ACP-23), as far as a terminal's Claude Code has it.
+    if let Some(model) = state.config.with(|c| c.ui.terminal_model(&agent_id)) {
+        args.extend(["--model".to_string(), model.to_string()]);
+    }
     // Last: see `agents::task_folder_args`.
     args.extend(task_folder_args(def, agent_file_dir(state, &task).as_deref(), &cwd));
 

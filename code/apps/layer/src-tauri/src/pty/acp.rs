@@ -270,6 +270,7 @@ cat > /dev/null
             prompt: Some("ping".into()),
             presets: Vec::new(),
             meta: None,
+            plan_build: None,
             on_session: None,
         };
         let pane = ptys.spawn_acp(app.handle(), opts, launch).unwrap();
@@ -320,6 +321,7 @@ cat > /dev/null
             prompt: Some("ping".into()),
             presets: Vec::new(),
             meta: None,
+            plan_build: None,
             on_session: None,
         };
         let pane = ptys.spawn_acp(app.handle(), opts, launch).unwrap();
@@ -379,6 +381,7 @@ cat > /dev/null
                 prompt: Some(prompt.into()),
                 presets: Vec::new(),
                 meta: None,
+                plan_build: None,
                 on_session: None,
             };
             ptys.spawn_acp(app.handle(), opts, launch).unwrap()

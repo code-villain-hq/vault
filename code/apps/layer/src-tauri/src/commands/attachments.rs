@@ -231,6 +231,7 @@ mod tests {
             prompt: Some("ping".into()),
             presets: vec![],
             meta: None,
+            plan_build: None,
             on_session: None,
         };
         state.ptys.spawn_acp(app.handle(), opts, launch).unwrap().id
