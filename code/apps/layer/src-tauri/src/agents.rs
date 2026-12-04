@@ -681,7 +681,9 @@ pub const AGENTS: &[AgentDef] = &[
         // Filed by date, not by folder: nothing to tell, before starting,
         // whether there is a conversation here to pick up.
         session_store: None,
-        acp: None,
+        // Not Codex itself, which speaks no ACP: the adapter around it
+        // (Homebrew `codex-acp`), signed in with Codex's own login.
+        acp: Some(AcpCommand { program: "codex-acp", args: &[], checked: "2.13.0" }),
     },
 ];
 

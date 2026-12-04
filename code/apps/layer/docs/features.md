@@ -3205,6 +3205,7 @@ count and banner treats it like any other.
 | `copilot` | `copilot --acp` | load, list | 1.0.100 |
 | `opencode` | `opencode acp` | load, resume, list | 2.2.5, on its free models, signed in to nothing |
 | `gemini` | `gemini --acp` | load | 0.63.0, `initialize` only: it would not open a conversation for a personal Google account |
+| `codex` | `codex-acp`, installed separately (Homebrew `codex-acp`); signed in with Codex's own ChatGPT login | load, resume, list | adapter 2.13.0, with Codex 0.174.0 on a ChatGPT account |
 
 - **ACP-1** ACP MUST be offered only for an agent whose catalogue entry
   has an ACP command, and only when that command is on the PATH. A
@@ -3357,7 +3358,10 @@ Known gaps:
   own (ACP-9).
 - Copilot's ACP mode is in public preview. Gemini CLI was checked only as
   far as `initialize`.
-- Codex (`codex-acp`), Cursor, Goose and the rest of the ACP registry are
+- Codex over ACP offers no `auto` or `default` mode (its modes are
+  Read-only, Workspace access, Auto review and Full access), so it opens in
+  its own Auto review whether "Start Claude Code in auto mode" is on or off.
+- Cursor, Goose and the rest of the ACP registry are
   not in the catalogue: each needs checking against a real install first,
   as PANE-1 asks.
 - Only a task's "+", its launch dialog and the Chat view offer ACP.
