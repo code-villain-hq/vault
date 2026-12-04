@@ -91,7 +91,16 @@ async fn review_again(app: &AppHandle, task_id: &str) -> Result<bool> {
         super::blocking(app.clone(), move |state| {
             let r = review::state_of(state, &task);
             let behind = r.record.is_none() || !r.stale.is_empty() || !r.unreviewed.is_empty();
-            let paths: Vec<String> = state.config.checkouts_of(&task.id).into_iter().map(|c| c.path).collect();
+            // Its PR may be on a branch of another name (PR-14).
+            let paths: Vec<(String, Vec<String>)> = state
+                .config
+                .checkouts_of(&task.id)
+                .into_iter()
+                .map(|c| {
+                    let branches = super::pr_branches::branches_of(&c, &task.branch);
+                    (c.path, branches)
+                })
+                .collect();
             Ok((behind, paths))
         })
         .await?
@@ -100,10 +109,10 @@ async fn review_again(app: &AppHandle, task_id: &str) -> Result<bool> {
         return Ok(false);
     }
     let mut open = false;
-    for path in paths {
+    for (path, branches) in paths {
         let Ok((origin, client)) = checkout_client(&state, &path).await else { continue };
         let (owner, name) = origin.slug();
-        if client.pulls_for_branch(owner, name, &task.branch).await?.iter().any(|p| p.state == "open") {
+        if super::pr_branches::open_pull(&client, owner, name, &branches).await?.is_some() {
             open = true;
             break;
         }
@@ -123,6 +132,8 @@ struct Part {
     repo: String,
     /// The commit its review covered, if the last review covered it.
     reviewed: Option<String>,
+    /// Where its pull request may be (PR-14).
+    branches: Vec<String>,
 }
 
 /// `interrupted`: a review stopped with the app, so even a repository it
@@ -145,6 +156,7 @@ async fn publish(app: &AppHandle, task_id: &str, interrupted: bool) -> Result<()
                         .as_ref()
                         .and_then(|r| r.repos.iter().find(|x| x.checkout_id == c.id))
                         .map(|x| x.to.clone()),
+                    branches: super::pr_branches::branches_of(&c, &task.branch),
                 })
                 .collect::<Vec<_>>();
             Ok((record, review::progress_of(&task.id).map(|p| p.stage), parts))
@@ -160,8 +172,7 @@ async fn publish(app: &AppHandle, task_id: &str, interrupted: bool) -> Result<()
         };
         let Ok((origin, client)) = checkout_client(&state, &part.path.to_string_lossy()).await else { continue };
         let (owner, name) = origin.slug();
-        let prs = client.pulls_for_branch(owner, name, &task.branch).await?;
-        let Some(pr) = prs.into_iter().find(|p| p.state == "open") else { continue };
+        let Some(pr) = super::pr_branches::open_pull(&client, owner, name, &part.branches).await? else { continue };
         let since = if reviewed.is_empty() || pr.head_sha == reviewed {
             0
         } else {

@@ -113,11 +113,26 @@ pub async fn github_open_prs(
         // another was still in review had its finished work opened again.
         let mut open = None;
         let mut merged = None;
+        let mut to = task.branch.clone();
         let route = if changed > 0 && committed {
             match checkout_client(&state, &checkout.path).await {
                 Ok((origin, client)) => {
                     let (owner, name) = origin.slug();
-                    let prs = match client.pulls_for_branch(owner, name, &task.branch).await {
+                    // The branch it already pushes to under another name, when
+                    // that has its open PR, is where it goes and whose PR it is
+                    // (PR-1, PR-14).
+                    let prs = match super::pr_branches::push_target(&state, &checkout, &task.branch).await {
+                        Ok(target) => {
+                            to = target;
+                            let mut branches = vec![task.branch.clone()];
+                            if to != task.branch {
+                                branches.push(to.clone());
+                            }
+                            super::pr_branches::pulls(&client, owner, name, &branches).await
+                        }
+                        Err(e) => Err(e),
+                    };
+                    let prs = match prs {
                         Ok(prs) => prs,
                         Err(e) => {
                             results.push(RepoResult {
@@ -181,11 +196,11 @@ pub async fn github_open_prs(
             // A push is a network round trip with no timeout of its own; on
             // the async workers it held up the MCP server until git gave up.
             {
-                let (dir, branch, lease, expected) =
-                    (dir.clone(), task.branch.clone(), checkout.push_lease.clone(), origin.clone());
+                let (dir, branch, to, lease, expected) =
+                    (dir.clone(), task.branch.clone(), to.clone(), checkout.push_lease.clone(), origin.clone());
                 off_runtime(move || {
                     git::verify_github_push_origin(&dir, &expected)?;
-                    git::push(&dir, &branch, lease.as_deref())
+                    git::push(&dir, &branch, &to, lease.as_deref())
                 })
                 .await??;
                 // Spent by the push itself, whatever comes after it. Kept
@@ -197,10 +212,7 @@ pub async fn github_open_prs(
 
             let (pr, new) = match open {
                 Some(existing) => (existing, false),
-                None => (
-                    client.create_pull(owner, name, &title, &pr_body, &task.branch, &checkout.base, draft).await?,
-                    true,
-                ),
+                None => (client.create_pull(owner, name, &title, &pr_body, &to, &checkout.base, draft).await?, true),
             };
             Ok((
                 github::Sibling {

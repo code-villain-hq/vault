@@ -4,6 +4,7 @@
 //! Asked for the task's branch alone, a PR an agent opened from a branch of
 //! its own was on GitHub while the task said "no PR".
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crate::config::Checkout;
@@ -11,7 +12,7 @@ use crate::error::Result;
 use crate::git;
 use crate::integrations::github::{GitHub, PullRequest};
 
-use super::off_runtime;
+use super::{off_runtime, AppState};
 
 /// The branches to ask GitHub about for `checkout`, the task's first.
 /// Runs git, so not on the async workers.
@@ -25,6 +26,48 @@ pub(crate) fn branches_of(checkout: &Checkout, task_branch: &str) -> Vec<String>
 pub(crate) async fn branches(checkout: &Checkout, task_branch: &str) -> Result<Vec<String>> {
     let (checkout, task_branch) = (checkout.clone(), task_branch.to_string());
     off_runtime(move || branches_of(&checkout, &task_branch)).await
+}
+
+/// The branch on origin a push of the task's branch goes to (PR-3): the one
+/// it already pushes to under another name, when that branch has the
+/// repository's open pull request into the folder's base; else its own name.
+/// Pushed under its own name, the branch of `git push -u origin
+/// DT-1:fix-memory` started a second branch beside its pull request, and
+/// `-u` then pointed it there, so the PR was lost to the task again.
+///
+/// GitHub decides rather than the branch's settings alone: a branch cut from
+/// a base it was later moved off still tracks that old base.
+pub(crate) async fn push_target(state: &AppState, checkout: &Checkout, task_branch: &str) -> Result<String> {
+    let renamed = {
+        let (dir, branch, base) = (PathBuf::from(&checkout.path), task_branch.to_string(), checkout.base.clone());
+        off_runtime(move || git::pushes_to(&dir, &branch, &base)).await?
+    };
+    let Some(up) = renamed else {
+        return Ok(task_branch.to_string());
+    };
+    let (origin, client) = super::github_sources::checkout_client(state, &checkout.path).await?;
+    let (owner, name) = origin.slug();
+    let open = client.pull_for_branch(owner, name, &up).await?;
+    Ok(if open.is_some_and(|pr| pr.base == checkout.base) { up } else { task_branch.to_string() })
+}
+
+/// [`push_target`] for every checkout of a task, by checkout id. A
+/// repository GitHub could not be asked about has the reason instead, and is
+/// not pushed: under its own name it might start a second branch.
+pub(crate) async fn push_targets(
+    state: &AppState,
+    checkouts: &[Checkout],
+    task_branch: &str,
+) -> HashMap<String, std::result::Result<String, String>> {
+    let found = futures_util::future::join_all(checkouts.iter().map(|c| push_target(state, c, task_branch))).await;
+    checkouts
+        .iter()
+        .zip(found)
+        .map(|(c, to)| {
+            let to = to.map_err(|e| format!("could not ask GitHub which branch has its pull request: {e}"));
+            (c.id.clone(), to)
+        })
+        .collect()
 }
 
 /// Every pull request from `branches`, newest first.

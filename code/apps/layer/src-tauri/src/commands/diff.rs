@@ -1,9 +1,10 @@
 //! Diff, review notes, commit and push across a task.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::error::{Error, Result};
 use crate::git;
@@ -252,14 +253,23 @@ fn commit_task_inner(state: &AppState, task_id: String, message: String) -> Resu
 #[tauri::command]
 pub async fn push_task(app: AppHandle, task_id: String) -> Result<Vec<RepoResult>> {
     let id = task_id.clone();
-    let results = super::blocking(app.clone(), move |state| push_task_inner(state, task_id)).await?;
+    let targets = {
+        let state = app.state::<AppState>();
+        let task = state.config.task(&task_id)?;
+        super::pr_branches::push_targets(&state, &state.config.checkouts_of(&task_id), &task.branch).await
+    };
+    let results = super::blocking(app.clone(), move |state| push_task_inner(state, task_id, targets)).await?;
     if results.iter().any(|r| r.ok) {
         super::review_pr::after_push_later(&app, &id);
     }
     Ok(results)
 }
 
-fn push_task_inner(state: &AppState, task_id: String) -> Result<Vec<RepoResult>> {
+fn push_task_inner(
+    state: &AppState,
+    task_id: String,
+    targets: HashMap<String, std::result::Result<String, String>>,
+) -> Result<Vec<RepoResult>> {
     let task = state.config.task(&task_id)?;
     super::never_pushed::refuse(&task, "pushed")?;
     // Every repository at once: each is a round trip to the remote, and
@@ -271,6 +281,7 @@ fn push_task_inner(state: &AppState, task_id: String) -> Result<Vec<RepoResult>>
             .into_iter()
             .map(|checkout| {
                 let branch = &task.branch;
+                let to = targets.get(&checkout.id).cloned().unwrap_or_else(|| Ok(branch.clone()));
                 scope.spawn(move || {
                     let repo = state
                         .config
@@ -278,14 +289,18 @@ fn push_task_inner(state: &AppState, task_id: String) -> Result<Vec<RepoResult>>
                         .map(|p| p.name)
                         .unwrap_or_else(|_| "(unknown)".into());
                     let lease = checkout.push_lease.as_deref();
-                    let pushing = git::push(&PathBuf::from(&checkout.path), branch, lease);
+                    let to = match to {
+                        Ok(to) => to,
+                        Err(detail) => return RepoResult { checkout_id: checkout.id, repo, ok: false, detail },
+                    };
+                    let pushing = git::push(&PathBuf::from(&checkout.path), branch, &to, lease);
                     // Ahead and behind are about to be wrong (TASK-10).
                     state.status_cache.lock().remove(&checkout.id);
                     let (ok, detail) = match pushing {
                         Ok(replaced) => {
                             pushed(state, &checkout.id);
                             let how = if replaced { "pushed, replacing the pre-rebase branch" } else { "pushed" };
-                            (true, how.to_string())
+                            (true, if to == *branch { how.to_string() } else { format!("{how} to {to}") })
                         }
                         Err(e) => (false, e.to_string()),
                     };
@@ -668,9 +683,38 @@ mod tests {
         assert!(!cached(&state), "the old counts are not shown for minutes after the commit");
 
         cache(&state);
-        let done = push_task_inner(&state, "t1".into()).unwrap();
+        let done = push_task_inner(&state, "t1".into(), HashMap::new()).unwrap();
         assert!(done[0].ok, "{}", done[0].detail);
         assert!(!cached(&state), "nor the old ahead count after the push");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_task_whose_pull_request_is_on_another_branch_is_pushed_there_and_one_unplaced_is_not_pushed() {
+        use crate::commands::repos::tests::{add_task, git, setup, state};
+        let (root, mut cfg) = setup();
+        add_task(&mut cfg, &root, "t1");
+        let wt = PathBuf::from(&cfg.checkouts[0].path);
+        let remote = root.join("remote.git");
+        git(&root, &["clone", "-q", remote.to_str().unwrap(), wt.to_str().unwrap()]);
+        git(&wt, &["config", "user.email", "t@villain.local"]);
+        git(&wt, &["config", "user.name", "Test"]);
+        git(&wt, &["switch", "-q", "-c", "t1"]);
+        let state = state(&root, cfg);
+        let on_remote = |name: &str| crate::git::run_for_tests(&remote, &["rev-parse", "--verify", "-q", name]).ok();
+
+        std::fs::write(wt.join("b.txt"), "b\n").unwrap();
+        commit_task_inner(&state, "t1".into(), "Add b".into()).unwrap();
+        let unplaced = HashMap::from([("t1-api".to_string(), Err("GitHub said no".to_string()))]);
+        let done = push_task_inner(&state, "t1".into(), unplaced).unwrap();
+        assert!(!done[0].ok && done[0].detail == "GitHub said no", "{}", done[0].detail);
+        assert_eq!(on_remote("refs/heads/t1"), None, "not pushed under its own name either");
+
+        let to = HashMap::from([("t1-api".to_string(), Ok("fix-memory".to_string()))]);
+        let done = push_task_inner(&state, "t1".into(), to).unwrap();
+        assert_eq!(done[0].detail, "pushed to fix-memory");
+        assert_eq!(on_remote("refs/heads/fix-memory"), Some(git(&wt, &["rev-parse", "HEAD"])));
+        assert_eq!(on_remote("refs/heads/t1"), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

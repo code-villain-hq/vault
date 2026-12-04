@@ -913,7 +913,17 @@ send feedback to an agent, and finish a merged task.
   the description is left as written. A failed link is reported, not
   swallowed.
 - **PR-3** Push MUST go through `git::push`, with the lease when there is
-  one (UPD-4). Never `--force`. Pushes run in every repo at once.
+  one (UPD-4). Never `--force`. Pushes run in every repo at once. The
+  task's branch goes to its own name on origin, unless it already pushes to
+  a branch of another name (`git push -u origin DT-1:fix-memory`) that has
+  the repository's open pull request into the folder's base: then it goes
+  there, and stays pushing there. That branch is never the base or the
+  repository's default branch, which a branch cut from `origin/<base>`
+  tracks from the start. A repository where GitHub can't be asked is not
+  pushed, and says why. Push and Open pull requests (PR-1) both follow
+  this, and the new PR, when one is opened, is from where it went. Before,
+  such a branch was pushed under its own name beside its pull request,
+  which then got none of it.
 - **PR-4** The description can be drafted. A one-shot model run gets the
   commits, the stat and the diff (lockfiles left out, 60k characters at
   most), the spec's requirements with their check (SPEC-16), and each
@@ -1072,12 +1082,13 @@ send feedback to an agent, and finish a merged task.
   when the folder's branch pushes to a branch of another name on origin
   (`git push -u origin DT-1:fix-memory`), from that one as well, read from
   the branch's settings so that a merged PR whose branch was deleted is
-  still found. The PR tab, the sweep (PR-8), feedback (PR-6), retargeting
-  and `pr_images` (PR-13) all look in each. The folder's own base and the
-  repository's default branch don't count as another branch, and a branch
-  that pushes to another remote adds nothing. Open pull requests (PR-1)
-  still pushes and opens from the task's branch, and agents are told to
-  commit, push and open pull requests there. Before, an agent that
+  still found. The PR tab, the sweep (PR-8), feedback (PR-6), retargeting,
+  `pr_images` (PR-13) and the review after a push (REVW-12) all look in
+  each. The folder's own base and the repository's default branch don't
+  count as another branch, and a branch that pushes to another remote adds
+  nothing. Open pull requests (PR-1) still pushes the task's branch, to
+  the branch PR-3 names, and agents are told to commit, push and open pull
+  requests there. Before, an agent that
   put a repository on a branch of its own and opened its PR from there,
   or pushed the task's branch under another name, left the task saying
   "no PR" while the PR waited on GitHub. A PR from a branch the folder has

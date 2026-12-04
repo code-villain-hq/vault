@@ -163,23 +163,36 @@ pub fn other_branches(dir: &Path, task_branch: &str, base: &str) -> Vec<String> 
     if on.is_empty() {
         return Vec::new();
     }
-    // Read from the branch's config, not its remote-tracking ref: that goes
-    // when a merged PR's branch is deleted and pruned, and the merged PR is
-    // what the task still has to find. Nor through `%(upstream)`, which is
-    // empty unless the remote has a fetch refspec to map it with.
-    let setting = |key: &str| run(dir, &["config", "--get", &format!("branch.{on}.{key}")]).ok();
-    let pushes_to = setting("remote")
-        .filter(|remote| remote.trim() == "origin")
-        .and_then(|_| setting("merge"))
-        .and_then(|merge| merge.trim().strip_prefix("refs/heads/").map(str::to_string));
     let default = default_branch(dir);
     let mut out: Vec<String> = Vec::new();
-    for b in std::iter::once(on).chain(pushes_to) {
+    for b in std::iter::once(on.clone()).chain(upstream_on_origin(dir, &on)) {
         if !b.is_empty() && b != task_branch && b != base && b != default && !out.contains(&b) {
             out.push(b);
         }
     }
     out
+}
+
+/// The branch on origin that `branch` pushes to when it has another name
+/// (PR-1): not `base` or the repo's default branch. A branch cut from
+/// `origin/<base>` tracks it from birth, and pushing there would put the
+/// task's work straight onto its base.
+pub fn pushes_to(dir: &Path, branch: &str, base: &str) -> Option<String> {
+    upstream_on_origin(dir, branch).filter(|up| up != branch && up != base && *up != default_branch(dir))
+}
+
+/// The branch on origin that `branch`'s settings say it pushes to. Read from
+/// its config, not its remote-tracking ref: that goes when a merged PR's
+/// branch is deleted and pruned, and the merged PR is what the task still has
+/// to find. Nor through `%(upstream)`, which is empty unless the remote has a
+/// fetch refspec to map it with.
+fn upstream_on_origin(dir: &Path, branch: &str) -> Option<String> {
+    let setting = |key: &str| run(dir, &["config", "--get", &format!("branch.{branch}.{key}")]).ok();
+    setting("remote")
+        .filter(|remote| remote.trim() == "origin")
+        .and_then(|_| setting("merge"))
+        .and_then(|merge| merge.trim().strip_prefix("refs/heads/").map(str::to_string))
+        .filter(|up| !up.is_empty() && !up.starts_with('-'))
 }
 
 /// The repo's default branch, best-effort: origin/HEAD, then main, then master.
@@ -859,8 +872,12 @@ pub fn commit_all(dir: &Path, message: &str) -> Result<String> {
 /// the rebase. With a lease git refuses unless the remote branch is still
 /// exactly what the rebase was measured against.
 ///
+/// `to` is the branch on origin it goes to: its own name, or the one it
+/// already pushes to under another name (PR-1, `pushes_to`).
+///
 /// Returns whether the remote branch was replaced rather than added to.
-pub fn push(dir: &Path, branch: &str, lease: Option<&str>) -> Result<bool> {
+pub fn push(dir: &Path, branch: &str, to: &str, lease: Option<&str>) -> Result<bool> {
+    check_names(to, "HEAD")?;
     // Mid-rebase the branch still points at its old tip, so the push went
     // through as a no-op and spent the lease the finished rebase needed.
     if let Some(busy) = in_progress(dir) {
@@ -873,16 +890,22 @@ pub fn push(dir: &Path, branch: &str, lease: Option<&str>) -> Result<bool> {
     // remote has something this branch does not.
     let lease = lease.filter(|sha| !is_ancestor(dir, sha, &format!("refs/heads/{branch}")));
     let replaced = lease.is_some();
+    // Spelled out on both sides, so a push under another name keeps that
+    // name, and `-u` leaves the branch pushing there.
+    let refspec = format!("refs/heads/{branch}:refs/heads/{to}");
     match lease {
-        Some(sha) => run(dir, &["push", &format!("--force-with-lease={branch}:{sha}"), "-u", "origin", branch])
-            .map_err(|e| match e {
-                Error::Git(msg) if msg.contains("stale info") => Error::Git(format!(
-                    "{msg}\nThe remote branch has moved since it was rebased here — someone else \
+        Some(sha) => {
+            run(dir, &["push", &format!("--force-with-lease=refs/heads/{to}:{sha}"), "-u", "origin", &refspec]).map_err(
+                |e| match e {
+                    Error::Git(msg) if msg.contains("stale info") => Error::Git(format!(
+                        "{msg}\nThe remote branch has moved since it was rebased here — someone else \
                  pushed to it. Fetch and look at what they pushed before replacing it."
-                )),
-                other => other,
-            }),
-        None => run(dir, &["push", "-u", "origin", branch]),
+                    )),
+                    other => other,
+                },
+            )
+        }
+        None => run(dir, &["push", "-u", "origin", &refspec]),
     }
     .map(|_| replaced)
 }
@@ -1654,7 +1677,7 @@ mod tests {
         let (root, seed, wt, _) = remote_and_worktree();
         std::fs::write(wt.join("feat.txt"), "f\n").unwrap();
         commit_all(&wt, "mine").unwrap();
-        push(&wt, "feature", None).unwrap();
+        push(&wt, "feature", "feature", None).unwrap();
 
         // A colleague adds to the branch; this worktree has not taken it in.
         run(&seed, &["fetch", "-q", "origin"]).unwrap();
@@ -1674,22 +1697,58 @@ mod tests {
     }
 
     #[test]
+    fn a_task_branch_tracking_its_base_or_the_default_branch_is_never_pushed_onto_it() {
+        let (root, _seed, wt, _) = remote_and_worktree();
+        // What `worktree add -b` from `origin/main` leaves, unless the user's
+        // git config says otherwise.
+        run(&wt, &["branch", "-q", "--set-upstream-to=origin/main", "feature"]).unwrap();
+        assert_eq!(upstream_on_origin(&wt, "feature").as_deref(), Some("main"));
+        assert_eq!(pushes_to(&wt, "feature", "main"), None);
+        assert_eq!(pushes_to(&wt, "feature", "development"), None, "main is the default branch");
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn a_branch_pushed_under_another_name_is_pushed_there_again() {
+        let (root, _seed, wt, _) = remote_and_worktree();
+        std::fs::write(wt.join("feat.txt"), "f\n").unwrap();
+        commit_all(&wt, "mine").unwrap();
+        run(&wt, &["push", "-q", "-u", "origin", "feature:fix-memory"]).unwrap();
+        assert_eq!(pushes_to(&wt, "feature", "main").as_deref(), Some("fix-memory"));
+
+        std::fs::write(wt.join("more.txt"), "m\n").unwrap();
+        commit_all(&wt, "more").unwrap();
+        push(&wt, "feature", "fix-memory", None).unwrap();
+        let bare = root.join("remote.git");
+        assert_eq!(
+            run(&bare, &["rev-parse", "refs/heads/fix-memory"]).unwrap(),
+            run(&wt, &["rev-parse", "HEAD"]).unwrap()
+        );
+        assert!(
+            run(&bare, &["rev-parse", "--verify", "-q", "refs/heads/feature"]).is_err(),
+            "no second branch beside it"
+        );
+        assert_eq!(pushes_to(&wt, "feature", "main").as_deref(), Some("fix-memory"), "and it still pushes there");
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
     fn a_rebased_branch_pushes_only_over_what_it_was_rebased_against() {
         let (root, seed, wt, _) = remote_and_worktree();
         std::fs::write(wt.join("feat.txt"), "f\n").unwrap();
         commit_all(&wt, "mine").unwrap();
-        push(&wt, "feature", None).unwrap();
+        push(&wt, "feature", "feature", None).unwrap();
         push_to_main(&seed, "main.txt", "m\n");
         fetch_bases(&[(wt.clone(), "main".into())]);
 
         let lease = remote_tip(&wt, "feature").unwrap();
         update_from_base(&wt, "feature", "main", UpdateBy::Rebase, None).unwrap();
         // A plain push is refused: the history no longer follows on.
-        assert!(push(&wt, "feature", None).is_err());
+        assert!(push(&wt, "feature", "feature", None).is_err());
         // Leased on the wrong commit: refused, and says why.
-        let stale = push(&wt, "feature", Some(&"0".repeat(40))).unwrap_err().to_string();
+        let stale = push(&wt, "feature", "feature", Some(&"0".repeat(40))).unwrap_err().to_string();
         assert!(stale.contains("someone else pushed"), "{stale}");
-        push(&wt, "feature", Some(&lease)).unwrap();
+        push(&wt, "feature", "feature", Some(&lease)).unwrap();
         assert_eq!(remote_tip(&wt, "feature").unwrap(), run(&wt, &["rev-parse", "HEAD"]).unwrap().trim());
         std::fs::remove_dir_all(root).ok();
     }
@@ -1712,7 +1771,7 @@ mod tests {
         let (root, seed, wt, _) = remote_and_worktree();
         std::fs::write(wt.join("a.txt"), "one\nTWO (feature)\nthree\n").unwrap();
         commit_all(&wt, "feature edit").unwrap();
-        push(&wt, "feature", None).unwrap();
+        push(&wt, "feature", "feature", None).unwrap();
         push_to_main(&seed, "a.txt", "one\nTWO (main)\nthree\n");
         fetch_bases(&[(wt.clone(), "main".into())]);
         let lease = remote_tip(&wt, "feature");
@@ -1720,7 +1779,7 @@ mod tests {
         let (outcome, _) = update_from_base(&wt, "feature", "main", UpdateBy::Rebase, None).unwrap();
         assert!(matches!(outcome, Updated::Conflicts(_)));
         assert!(commit_all(&wt, "resolve").unwrap_err().to_string().contains("in progress"));
-        assert!(push(&wt, "feature", lease.as_deref()).unwrap_err().to_string().contains("in progress"));
+        assert!(push(&wt, "feature", "feature", lease.as_deref()).unwrap_err().to_string().contains("in progress"));
         std::fs::remove_dir_all(root).ok();
     }
 
@@ -1729,7 +1788,7 @@ mod tests {
         let (root, seed, wt, _) = remote_and_worktree();
         std::fs::write(wt.join("feat.txt"), "f\n").unwrap();
         commit_all(&wt, "mine").unwrap();
-        push(&wt, "feature", None).unwrap();
+        push(&wt, "feature", "feature", None).unwrap();
         let lease = remote_tip(&wt, "feature").unwrap();
 
         // The rebase was abandoned; since then someone pushed, and that was
@@ -1745,7 +1804,7 @@ mod tests {
         std::fs::write(wt.join("more.txt"), "m\n").unwrap();
         commit_all(&wt, "more").unwrap();
 
-        assert!(!push(&wt, "feature", Some(&lease)).unwrap(), "pushed plainly, replacing nothing");
+        assert!(!push(&wt, "feature", "feature", Some(&lease)).unwrap(), "pushed plainly, replacing nothing");
         std::fs::remove_dir_all(root).ok();
     }
 
@@ -1754,7 +1813,7 @@ mod tests {
         let (root, seed, wt, _) = remote_and_worktree();
         std::fs::write(wt.join("feat.txt"), "f\n").unwrap();
         commit_all(&wt, "mine").unwrap();
-        push(&wt, "feature", None).unwrap();
+        push(&wt, "feature", "feature", None).unwrap();
         let lease = remote_tip(&wt, "feature").unwrap();
 
         push_to_main(&seed, "main.txt", "m\n");
@@ -1767,7 +1826,7 @@ mod tests {
         assert!(update_from_base(&wt, "feature", "main", UpdateBy::Rebase, None).is_err());
         let (outcome, _) = update_from_base(&wt, "feature", "main", UpdateBy::Rebase, Some(&lease)).unwrap();
         assert_eq!(outcome, Updated::Applied { commits: 1 });
-        assert!(push(&wt, "feature", Some(&lease)).unwrap());
+        assert!(push(&wt, "feature", "feature", Some(&lease)).unwrap());
         std::fs::remove_dir_all(root).ok();
     }
 
@@ -1788,7 +1847,7 @@ mod tests {
     #[test]
     fn a_branch_deleted_on_the_remote_is_forgotten_here() {
         let (root, _seed, wt, _) = remote_and_worktree();
-        push(&wt, "feature", None).unwrap();
+        push(&wt, "feature", "feature", None).unwrap();
         assert!(remote_tip(&wt, "feature").is_some());
         // Merged with "delete branch": the push below is from elsewhere.
         run(&wt, &["push", "-q", "origin", "--delete", "feature"]).unwrap();
