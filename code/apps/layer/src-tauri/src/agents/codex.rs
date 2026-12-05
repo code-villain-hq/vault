@@ -1,6 +1,8 @@
 //! Codex: its hooks, their trust, and the app's server, all given on its
 //! command line for one launch, so nothing of the user's is rewritten.
 
+use std::path::{Path, PathBuf};
+
 use sha2::{Digest, Sha256};
 
 /// The hooks that say what Codex is doing, by the name its config gives an
@@ -73,6 +75,47 @@ pub(super) fn trust_args(dir: &std::path::Path) -> Vec<String> {
     vec!["-c".into(), format!("projects={{{}={{trust_level=\"trusted\"}}}}", toml_string(&dir))]
 }
 
+/// What the app's Codex shares with the user's own: their settings,
+/// instructions, prompts and skills. Never their conversations, which the
+/// ChatGPT app lists, nor their login (PANE-26).
+const SHARED: &[&str] = &["config.toml", "AGENTS.md", "hooks.json", "prompts", "skills", "rules", "plugins"];
+
+/// The folder the app's Codex keeps its conversations in: `codex` in the
+/// app's `folder` (PANE-26), the Default profile's, which every profile
+/// shares as they all share the user's own Codex: one sign-in, not one each. The ChatGPT app lists every conversation in
+/// the user's own Codex folder, so the app's chats and tasks filled its
+/// Recents. What [`SHARED`] names is linked in from `theirs`. Codex replaces
+/// a file it saves rather than writing through it, so a link it saved over
+/// stays its own copy from then on.
+///
+/// Its login cannot be linked: Codex saves a refreshed login by renaming over
+/// the file, and each refresh retires the one before, so two folders sharing
+/// one would sign each other out. It signs in once, on its own.
+pub fn home(folder: &Path, theirs: &Path) -> std::io::Result<PathBuf> {
+    let home = folder.join("codex");
+    std::fs::create_dir_all(&home)?;
+    for name in SHARED {
+        let (from, to) = (theirs.join(name), home.join(name));
+        if from.exists() && std::fs::symlink_metadata(&to).is_err() {
+            std::os::unix::fs::symlink(&from, &to)?;
+        }
+    }
+    Ok(home)
+}
+
+/// The user's own Codex folder: `CODEX_HOME` from their shell, or `~/.codex`.
+pub fn users_home(env: &std::collections::HashMap<String, String>) -> Option<PathBuf> {
+    env.get("CODEX_HOME").map(PathBuf::from).or_else(|| std::env::home_dir().map(|h| h.join(".codex")))
+}
+
+/// Whether the Codex in `home` has a login: a saved one, or one its settings
+/// keep in the keychain, which nothing here can see.
+pub fn signed_in(home: &Path) -> bool {
+    home.join("auth.json").exists()
+        || std::fs::read_to_string(home.join("config.toml"))
+            .is_ok_and(|c| c.lines().any(|l| l.trim_start().starts_with("cli_auth_credentials_store")))
+}
+
 /// What Codex 0.174 trusts a hook by: the SHA-256 of its event and handler as
 /// compact JSON, keys sorted, with the defaults it fills in.
 fn trust_hash(key: &str, command: &str) -> String {
@@ -133,5 +176,57 @@ mod tests {
             trust_args(std::path::Path::new("/w/a \"b\"")),
             ["-c", "projects={\"/w/a \\\"b\\\"\"={trust_level=\"trusted\"}}"]
         );
+    }
+
+    /// A folder of its own, gone after the test.
+    struct Scratch(PathBuf);
+    impl Scratch {
+        fn new() -> Self {
+            let dir = std::env::temp_dir().join(format!("vl-codex-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&dir).unwrap();
+            Scratch(dir)
+        }
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn the_apps_codex_shares_the_users_settings_but_not_their_conversations_or_login() {
+        let tmp = Scratch::new();
+        let theirs = tmp.path().join("theirs");
+        std::fs::create_dir_all(theirs.join("sessions")).unwrap();
+        std::fs::create_dir_all(theirs.join("skills")).unwrap();
+        std::fs::write(theirs.join("config.toml"), "model = \"x\"\n").unwrap();
+        std::fs::write(theirs.join("auth.json"), "{}").unwrap();
+
+        let home = home(&tmp.path().join("profile"), &theirs).unwrap();
+        assert_eq!(home, tmp.path().join("profile/codex"));
+        assert_eq!(std::fs::read_link(home.join("config.toml")).unwrap(), theirs.join("config.toml"));
+        assert_eq!(std::fs::read_link(home.join("skills")).unwrap(), theirs.join("skills"));
+        assert!(!home.join("sessions").exists() && !home.join("auth.json").exists());
+        assert!(!home.join("AGENTS.md").exists(), "nothing to link");
+        assert!(!signed_in(&home));
+
+        // A link Codex saved over stays its own copy.
+        std::fs::remove_file(home.join("config.toml")).unwrap();
+        std::fs::write(home.join("config.toml"), "model = \"y\"\n").unwrap();
+        super::home(&tmp.path().join("profile"), &theirs).unwrap();
+        assert_eq!(std::fs::read_to_string(home.join("config.toml")).unwrap(), "model = \"y\"\n");
+
+        std::fs::write(home.join("auth.json"), "{}").unwrap();
+        assert!(signed_in(&home));
+    }
+
+    #[test]
+    fn a_login_kept_in_the_keychain_counts_as_signed_in() {
+        let tmp = Scratch::new();
+        std::fs::write(tmp.path().join("config.toml"), "cli_auth_credentials_store = \"keyring\"\n").unwrap();
+        assert!(signed_in(tmp.path()));
     }
 }

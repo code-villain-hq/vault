@@ -33,6 +33,17 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
     let cmd = def.acp.ok_or_else(|| Error::Other(format!("{} cannot run as a conversation (ACP)", def.name)))?;
     let program =
         shellenv::which(cmd.program).ok_or_else(|| Error::NotFound(format!("{} is not on your PATH", cmd.program)))?;
+    // Its conversations in a folder of the app's own (PANE-26). That Codex
+    // signs in apart from the user's, and codex-acp only says "Authentication
+    // required": a Codex terminal pane shows Codex's own sign-in.
+    let mut env = agents::own_env(def, &crate::profiles::current().base);
+    if !agents::codex_signed_in(&env) {
+        return Err(Error::Other(format!(
+            "{} in Layer isn't signed in yet. Layer keeps its conversations apart from the ChatGPT app, so it signs in once on its own: open {} in a terminal pane and sign in there.",
+            def.name, def.name
+        )));
+    }
+    env.extend(s.env);
     let pick = match &s.resume {
         Resume::No => acp::Pick::New,
         Resume::Newest => acp::Pick::Newest,
@@ -77,7 +88,7 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
         rows: None,
         cols: None,
         prompted: prompt.is_some(),
-        env: s.env,
+        env,
         title_activity: None,
         title_topic: None,
     };

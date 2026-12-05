@@ -358,6 +358,7 @@ pub(crate) fn start_agent(
 
     args.extend(pretrust_own_dir(state, &agent_id, &cwd));
     let mut env = plug_in(app, def, &mut args, own.as_deref());
+    env.extend(agents::own_env(def, &crate::profiles::current().base));
     env.extend(super::never_pushed::agent_env(&task));
     let auto = state.config.with(|c| c.ui.agents_auto_mode);
     args.extend(agents::mode_args(def, auto).iter().map(|a| a.to_string()));
@@ -805,7 +806,8 @@ pub(crate) fn open_chat(
 
     args.extend(pretrust_own_dir(state, &agent_id, &dir.to_string_lossy()));
     // The chat's folder is the app's own, so it can hold what a CLI needs.
-    let env = plug_in(app, def, &mut args, Some(&dir));
+    let mut env = plug_in(app, def, &mut args, Some(&dir));
+    env.extend(agents::own_env(def, &crate::profiles::current().base));
     // The Henchman in `auto` whatever the setting (HEN-2), every chat while it is on (PANE-18).
     let auto = henchman || state.config.with(|c| c.ui.agents_auto_mode);
     args.extend(agents::mode_args(def, auto).iter().map(|a| a.to_string()));

@@ -805,6 +805,26 @@ pub fn task_folder_args(def: &AgentDef, folder: &Path) -> Vec<String> {
     }
 }
 
+/// The environment that keeps an agent's conversations the app's own
+/// (PANE-26): Codex's folder in the app's `folder`, so they stay out of the
+/// ChatGPT app. Nothing for any other agent.
+pub fn own_env(def: &AgentDef, folder: &Path) -> Vec<(String, String)> {
+    if !matches!(def.integration, Integration::Codex) {
+        return Vec::new();
+    }
+    let Some(theirs) = codex::users_home(shellenv::user_env()) else { return Vec::new() };
+    match codex::home(folder, &theirs) {
+        Ok(home) => vec![("CODEX_HOME".into(), home.to_string_lossy().into())],
+        Err(_) => Vec::new(),
+    }
+}
+
+/// Whether the Codex `env` sets up (`own_env`) has signed in; true for one it
+/// does not set up, which uses the user's own login.
+pub fn codex_signed_in(env: &[(String, String)]) -> bool {
+    env.iter().find(|(k, _)| k == "CODEX_HOME").is_none_or(|(_, home)| codex::signed_in(Path::new(home)))
+}
+
 /// The arguments that start an agent with its opening prompt.
 pub fn launch_args(def: &AgentDef, prompt: Option<&str>) -> Vec<String> {
     let mut args: Vec<String> = def.base_args.iter().map(|s| s.to_string()).collect();

@@ -604,6 +604,16 @@ Each of them can also run as a conversation the app draws, over ACP (§20).
   Codex trusts it by (`-c hooks.state`), for that launch only. It runs
   off Codex's shared background server (`--no-daemon`), as PANE-24 has
   it for OpenCode.
+- **PANE-26** Codex started by the app, in a terminal or as a
+  conversation, MUST keep its conversations in a Codex folder of the
+  app's own (`codex` in the Default profile's folder, as `CODEX_HOME`,
+  for every profile), so they never show in the ChatGPT app, which lists
+  every conversation in the user's own Codex folder. That folder links in the user's Codex
+  settings, instructions, prompts and skills, never their conversations
+  or their login: Codex saves a refreshed login by replacing the file,
+  and each refresh retires the last, so a shared one would sign the
+  other out. It signs in once on its own: a terminal pane shows Codex's
+  sign-in, and a conversation opened before then says to sign in there.
 
 Code: `pty.rs`, `pty/load.rs` (PANE-20..22), `agents.rs`, `commands/panes.rs` (`restart_pane`),
 `Terminals.tsx`, `Terminal.tsx` (links through `lib/terminalLink.ts`,
@@ -3207,7 +3217,7 @@ count and banner treats it like any other.
 | `copilot` | `copilot --acp` | load, list | 1.0.100 |
 | `opencode` | `opencode acp` | load, resume, list | 2.2.5, on its free models, signed in to nothing |
 | `gemini` | `gemini --acp` | load | 0.63.0, `initialize` only: it would not open a conversation for a personal Google account |
-| `codex` | `codex-acp`, installed separately (Homebrew `codex-acp`); signed in with Codex's own ChatGPT login | load, resume, list | adapter 2.13.0, with Codex 0.174.0 on a ChatGPT account |
+| `codex` | `codex-acp`, installed separately (Homebrew `codex-acp`); signed in with a ChatGPT login of the app's own (PANE-26) | load, resume, list | adapter 2.13.0, with Codex 0.174.0 on a ChatGPT account |
 
 - **ACP-1** ACP MUST be offered only for an agent whose catalogue entry
   has an ACP command, and only when that command is on the PATH. A
