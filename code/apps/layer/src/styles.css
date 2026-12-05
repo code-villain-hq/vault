@@ -23,8 +23,8 @@ body,
   background: var(--bg);
 }
 .splash img {
-  width: 32px;
-  height: 32px;
+  width: 96px;
+  height: 96px;
   animation: breathe 1.6s ease-in-out infinite;
 }
 @keyframes breathe {

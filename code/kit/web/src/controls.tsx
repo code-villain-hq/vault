@@ -54,7 +54,7 @@ export function AuthScreen({ title, children }: { title: string; children: React
 export function Splash() {
   return (
     <div className="flex h-full items-center justify-center">
-      <Logo className="size-8 animate-breathe" />
+      <Logo className="size-24 animate-breathe" />
     </div>
   );
 }
