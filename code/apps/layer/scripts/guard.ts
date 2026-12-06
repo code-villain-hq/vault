@@ -500,13 +500,15 @@ for (const [name, at] of listened) {
 // Responsiveness
 
 /**
- * Things that wait: on git, on a child, on the disk, on the network. A plain
+ * Things that wait: on git, on a child, on the disk, on the network, on the
+ * config file (`config.update` serializes and fsyncs all of it) and on the
+ * keychain (`secrets::` calls, which may stop at a prompt). A plain
  * `#[tauri::command] fn` runs on the main thread, where waiting freezes the
  * window; an async one runs on the runtime's workers, which the MCP server
  * and the HTTP clients share.
  */
 const WAITS =
-  /\bgit::\w+|Command::new|thread::sleep|\bblock_on\b|\bread_dir\b|\.wait\(\)|\.wait_with_output\(\)|\bstd::process::/g;
+  /\bgit::\w+|Command::new|thread::sleep|\bblock_on\b|\bread_dir\b|\.wait\(\)|\.wait_with_output\(\)|\bstd::process::|\bconfig\.update\(|\bsecrets::[a-z_]+\(/g;
 /** Calls that move a closure onto a thread of its own. */
 const OFFLOADS =
   /\b(blocking|off_runtime|spawn_blocking|thread::spawn|thread::scope|std::thread::Builder)\b/g;
