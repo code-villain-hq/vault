@@ -208,7 +208,11 @@ impl PtyManager {
 
     /// Reads a conversation's entries in place (`Conn::with_bodies`), for
     /// callers that want a summary of it and not a copy.
-    pub fn acp_with_bodies<R>(&self, id: &str, read: impl FnOnce(&mut dyn Iterator<Item = &acp::Body>) -> R) -> Result<R> {
+    pub fn acp_with_bodies<R>(
+        &self,
+        id: &str,
+        read: impl FnOnce(&mut dyn Iterator<Item = &acp::Body>) -> R,
+    ) -> Result<R> {
         Ok(self.conn(id)?.with_bodies(read))
     }
 

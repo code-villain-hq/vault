@@ -605,10 +605,7 @@ fn etag_key(origin: &str, token: &str, url: &str, accept: &str) -> String {
 
 fn etags() -> std::sync::MutexGuard<'static, EtagCache> {
     static CACHE: std::sync::OnceLock<std::sync::Mutex<EtagCache>> = std::sync::OnceLock::new();
-    CACHE
-        .get_or_init(|| std::sync::Mutex::new(EtagCache::new(ETAG_ENTRIES)))
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+    CACHE.get_or_init(|| std::sync::Mutex::new(EtagCache::new(ETAG_ENTRIES))).lock().unwrap_or_else(|e| e.into_inner())
 }
 
 const ETAG_ENTRIES: usize = 400;

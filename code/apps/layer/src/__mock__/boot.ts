@@ -431,7 +431,7 @@ const phone: PhoneStatus = {
 };
 
 function phoneAddresses(): PhoneStatus["addresses"] {
-  return [...(phone.tailscale ? [{ ip: "100.101.102.103", interface: "utun4" }] : [])];
+  return phone.tailscale ? [{ ip: "100.101.102.103", interface: "utun4" }] : [];
 }
 
 const approvals = approvalAnswers();

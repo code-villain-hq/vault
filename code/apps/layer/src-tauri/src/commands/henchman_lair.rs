@@ -261,9 +261,9 @@ fn what(name: &str, args: &Value, result: &Value, chat: Option<&str>) -> Option<
             false => "drives it again".into(),
         },
         "start_work" => "started work on it, as you asked".into(),
-        other if args.get("confirm").and_then(Value::as_bool) == Some(true) => {
-            format!("{}, as you asked", other.replace('_', " "))
-        }
+        // `confirm` is the agent's own word, not the user's (MCP-10): the lair
+        // says what was done, not that anyone asked for it.
+        other if args.get("confirm").and_then(Value::as_bool) == Some(true) => other.replace('_', " "),
         _ => return None,
     })
 }
@@ -345,7 +345,7 @@ mod tests {
             Some("started its agent, as you asked: Fix the failing lint.")
         );
         let merge = json!({ "task": "ACME-12", "confirm": true });
-        assert_eq!(what("pr_merge", &merge, &json!({}), None).as_deref(), Some("pr merge, as you asked"));
+        assert_eq!(what("pr_merge", &merge, &json!({}), None).as_deref(), Some("pr merge"));
         assert_eq!(what("pane_read", &json!({}), &json!({}), None), None);
         assert!(!henchman_logs("work_overview", &json!({})));
         assert!(henchman_logs("task_work", &json!({})));

@@ -4,7 +4,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
-use super::{Jira, segment, str_at};
+use super::{segment, str_at, Jira};
 use crate::error::Result;
 
 #[derive(Debug, Clone, Serialize)]
