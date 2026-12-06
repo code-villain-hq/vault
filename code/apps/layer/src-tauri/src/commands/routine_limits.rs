@@ -40,6 +40,9 @@ pub enum Standing {
     /// A live run of a routine, which nobody waits at. Within the routine's
     /// limits it needs no question; past them it is refused, never asked.
     Routine { within_limits: bool },
+    /// The Henchman, carrying out a standing order the user gave (HEN-7):
+    /// the order is the user's yes, so nobody is asked.
+    Order,
 }
 
 /// A call from a live run of a routine, within its limit, is counted and

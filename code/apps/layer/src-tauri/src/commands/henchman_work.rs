@@ -71,7 +71,7 @@ fn started_lately(list: &[Instant], now: Instant) -> usize {
 }
 
 /// The task by its id or its ticket key.
-fn find(state: &AppState, task: &str) -> Result<Task> {
+pub(crate) fn find(state: &AppState, task: &str) -> Result<Task> {
     state
         .config
         .with(|c| {

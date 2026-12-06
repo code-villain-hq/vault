@@ -1857,6 +1857,15 @@ never hold credentials themselves.
   call of a kind its task was not allowed is refused at once, saying to use
   `routine_needs_you`. The Slack bot's chats and the Henchman's are chats:
   they ask in the window like any other agent, and wait the same ten minutes.
+  A standing order (HEN-7) is the user's yes, so its work is not asked about,
+  whether the user is there or not: the Henchman names the order's id in
+  `order` on a call of its own, which then passes; or in `order` with the
+  kinds it allows in `allow` (`pull_requests`, `tickets`, `slack`, `finish`)
+  on `pane_tell` or `task_work`, which allows those kinds for the task (or
+  chat) it tells, as Allow for this task does, before the message reaches
+  it, and answers a question of those kinds already waiting there. An id
+  that is no kept order is refused, as is `allow` without an order; an
+  `order` from any pane but the Henchman's is not looked at.
   `start_work` and `create_task` are not asked: they start local work, and
   the user asked for them (MCP-7, MCP-8).
 
@@ -4719,7 +4728,8 @@ Slack come later.
   Orders are kept in the config, at most 40 of at most 500 characters
   each; one said twice is kept once. An order lets the Henchman agree to
   something outward (a PR marked ready, a post in Slack, a comment in
-  Jira) only where it says exactly that; the two of HEN-11 need none. A
+  Jira) only where it says exactly that, and names it when it does, so
+  Layer doesn't ask the user (MCP-10); the two of HEN-11 need none. A
   permission question is never answered by an order: only the user
   answers those. Told something is normal and not to be raised, it keeps
   that as an order too.

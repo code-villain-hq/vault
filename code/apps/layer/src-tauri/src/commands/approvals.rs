@@ -42,13 +42,19 @@ impl Kind {
         }
     }
 
-    fn id(self) -> &'static str {
+    pub(crate) fn id(self) -> &'static str {
         match self {
             Kind::PullRequests => "pull_requests",
             Kind::Tickets => "tickets",
             Kind::Slack => "slack",
             Kind::Finish => "finish",
         }
+    }
+
+    pub(crate) const ALL: [Kind; 4] = [Kind::PullRequests, Kind::Tickets, Kind::Slack, Kind::Finish];
+
+    pub(crate) fn from_id(id: &str) -> Option<Kind> {
+        Self::ALL.into_iter().find(|k| k.id() == id)
     }
 }
 
@@ -134,7 +140,7 @@ impl Approvals {
     /// `scope` is the task (or chat) the verified calling pane belongs to;
     /// None is a caller no pane owns, which is asked every time.
     pub fn decide(&self, scope: Option<&str>, kind: Kind, tool: &str, standing: &Standing) -> Verdict {
-        if matches!(standing, Standing::Routine { within_limits: true }) {
+        if matches!(standing, Standing::Routine { within_limits: true } | Standing::Order) {
             return Verdict::Pass;
         }
         if scope.is_some_and(|s| self.inner.lock().granted.get(s).is_some_and(|k| k.contains(&kind))) {
@@ -148,7 +154,7 @@ impl Approvals {
                  you wanted to do and why.",
                 short(kind)
             )),
-            Standing::Person => Verdict::Ask,
+            Standing::Person | Standing::Order => Verdict::Ask,
         }
     }
 
@@ -198,6 +204,22 @@ impl Approvals {
         true
     }
 
+    /// Allow `kinds` for the rest of the task, as the person's Allow does:
+    /// the Henchman passing on a standing order (HEN-7). A question already
+    /// waiting for one of them is answered with it.
+    pub fn grant(&self, scope: &str, kinds: &[Kind]) {
+        let mut inner = self.inner.lock();
+        inner.granted.entry(scope.to_string()).or_default().extend(kinds.iter().copied());
+        let (answered, kept) = std::mem::take(&mut inner.pending)
+            .into_iter()
+            .partition::<Vec<_>, _>(|p| p.scope.as_deref() == Some(scope) && kinds.contains(&p.kind));
+        inner.pending = kept;
+        drop(inner);
+        for p in answered {
+            let _ = p.answer.send(Some(true));
+        }
+    }
+
     /// A question nobody answered in time, taken back.
     fn withdraw(&self, id: u64) {
         self.inner.lock().pending.retain(|p| p.ask.id != id);
@@ -219,7 +241,7 @@ fn short(kind: Kind) -> &'static str {
 
 /// Where a pane's calls are remembered: its task, or for a chat its room,
 /// which outlives the chat's panes.
-fn scope_of(info: &PaneInfo) -> String {
+pub(crate) fn scope_of(info: &PaneInfo) -> String {
     if info.task_id == super::CHAT_TASK_ID {
         format!("chat:{}", info.cwd)
     } else {
@@ -459,6 +481,19 @@ mod tests {
         book.answer(id, true);
         assert_eq!(out(false), Verdict::Pass, "what the person allowed in the task still holds");
         assert!(book.pending().is_empty());
+    }
+
+    #[test]
+    fn a_standing_order_passes_and_what_it_carries_is_allowed_for_the_task() {
+        let book = Approvals::default();
+        assert_eq!(book.decide(Some("chat:/room"), Kind::Slack, "slack_post", &Standing::Order), Verdict::Pass);
+        let (_, rx) = asked(&book, Some("t1"), Kind::PullRequests);
+        book.grant("t1", &[Kind::PullRequests, Kind::Tickets]);
+        assert_eq!(*rx.borrow(), Some(true), "the agent waiting on it goes on");
+        assert!(book.pending().is_empty());
+        assert_eq!(book.decide(Some("t1"), Kind::Tickets, "jira_comment", &person()), Verdict::Pass);
+        assert_eq!(book.decide(Some("t1"), Kind::Slack, "slack_post", &person()), Verdict::Ask);
+        assert_eq!(book.decide(Some("t2"), Kind::Tickets, "jira_comment", &person()), Verdict::Ask);
     }
 
     #[test]

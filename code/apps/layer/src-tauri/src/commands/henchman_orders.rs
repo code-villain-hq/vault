@@ -4,12 +4,15 @@
 //! `henchman:orders`.
 
 use serde::Serialize;
+use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::config::{AppConfig, StandingOrder};
 use crate::error::{Error, Result};
 use crate::pty::PaneInfo;
 
+use super::approvals::Kind;
+use super::henchman::is_caller;
 use super::panes::CHAT_TASK_ID;
 use super::AppState;
 
@@ -133,6 +136,90 @@ pub(crate) fn leave_pane_alone(app: &AppHandle, state: &AppState, pane: &PaneInf
     Ok(())
 }
 
+/// Whether a gated call (MCP-10) is the Henchman's own, carrying out the
+/// standing order it names in `order`: then the order is the user's yes.
+/// An order the user didn't keep is refused, not asked about.
+pub(crate) fn on_order(state: &AppState, caller: Option<&str>, args: &Value) -> Result<bool> {
+    let Some(id) = args.get("order").and_then(Value::as_str).filter(|id| !id.is_empty()) else {
+        return Ok(false);
+    };
+    if !is_caller(state, caller) {
+        return Ok(false);
+    }
+    state.config.with(|c| kept(c, id))?;
+    Ok(true)
+}
+
+/// The kinds of change a message from the Henchman lets the agent it tells
+/// make without the user being asked (MCP-10): those `allow` names, on the
+/// standing order `order` names (HEN-7). None when it carries no order.
+fn carried(state: &AppState, args: &Value) -> Result<Option<Vec<Kind>>> {
+    let order = args.get("order").and_then(Value::as_str).filter(|id| !id.is_empty());
+    let allow: Vec<&str> = args
+        .get("allow")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    state.config.with(|c| allowed(c, order, &allow))
+}
+
+/// Allow for `scope` what a message carries, if it carries an order.
+pub(crate) fn pass_on(state: &AppState, args: &Value, scope: impl FnOnce() -> Result<String>) -> Result<()> {
+    if let Some(kinds) = carried(state, args)? {
+        super::approvals::approvals().grant(&scope()?, &kinds);
+    }
+    Ok(())
+}
+
+/// The `order` and `allow` a message from the Henchman takes.
+pub(crate) fn order_prop() -> Value {
+    crate::mcp::str_prop("The id of the standing order this carries out, when it lets the agent make an outward change")
+}
+
+pub(crate) fn allow_prop() -> Value {
+    serde_json::json!({
+        "type": "array",
+        "items": { "type": "string", "enum": Kind::ALL.map(Kind::id) },
+        "description": "What that order lets the agent do without being asked, and nothing more: \
+                        push and open or merge pull requests, change tickets, write in Slack, finish the task",
+    })
+}
+
+fn allowed(c: &AppConfig, order: Option<&str>, allow: &[&str]) -> Result<Option<Vec<Kind>>> {
+    let Some(order) = order else {
+        if allow.is_empty() {
+            return Ok(None);
+        }
+        return Err(Error::Other(
+            "allow needs the standing order that says so, as order: without one, the agent asks the user".into(),
+        ));
+    };
+    kept(c, order)?;
+    if allow.is_empty() {
+        return Err(Error::Other(format!(
+            "say in allow what order {order} lets the agent do: {}",
+            Kind::ALL.map(Kind::id).join(", ")
+        )));
+    }
+    allow
+        .iter()
+        .map(|id| {
+            Kind::from_id(id)
+                .ok_or_else(|| Error::Other(format!("no kind {id} to allow: {}", Kind::ALL.map(Kind::id).join(", "))))
+        })
+        .collect::<Result<Vec<_>>>()
+        .map(Some)
+}
+
+fn kept(c: &AppConfig, id: &str) -> Result<()> {
+    if c.henchman.orders.iter().any(|o| o.id == id) {
+        return Ok(());
+    }
+    Err(Error::Other(format!(
+        "no standing order {id}: only an order the user gave lets this through unasked. Ask them with need_you"
+    )))
+}
+
 fn push(c: &mut AppConfig, order: StandingOrder) -> Result<()> {
     if c.henchman.orders.len() >= MAX_ORDERS {
         return Err(Error::Other(format!(
@@ -191,6 +278,19 @@ mod tests {
         }
         let err = push(&mut c, order("one more")).unwrap_err().to_string();
         assert!(err.contains("remove one first"), "{err}");
+    }
+
+    #[test]
+    fn a_message_lets_through_only_what_a_kept_order_allows() {
+        let mut c = AppConfig::default();
+        push(&mut c, order("merge green PRs")).unwrap();
+        assert!(allowed(&c, None, &[]).unwrap().is_none(), "a plain message carries nothing");
+        assert_eq!(allowed(&c, Some("merge green PRs"), &["pull_requests"]).unwrap(), Some(vec![Kind::PullRequests]));
+        let err = allowed(&c, Some("an order nobody gave"), &["slack"]).unwrap_err().to_string();
+        assert!(err.contains("need_you"), "{err}");
+        assert!(allowed(&c, None, &["slack"]).is_err(), "no order, no yes");
+        assert!(allowed(&c, Some("merge green PRs"), &[]).is_err(), "an order says what it allows");
+        assert!(allowed(&c, Some("merge green PRs"), &["everything"]).is_err());
     }
 
     #[test]

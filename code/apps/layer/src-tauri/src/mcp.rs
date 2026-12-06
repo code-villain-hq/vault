@@ -647,6 +647,11 @@ pub(crate) fn resolve_repos(state: &tauri::State<'_, AppState>, args: &Value) ->
 async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) -> Result<Value> {
     let (args, standing) = commands::routine_hold(app, name, args, caller)?; // a routine's run, within its limits (ROUT-18)
     let state = app.state::<AppState>();
+    // The Henchman carrying out a standing order the user gave (HEN-7).
+    let standing = match standing {
+        commands::Standing::Person if commands::on_order(&state, caller, &args)? => commands::Standing::Order,
+        other => other,
+    };
 
     if tool_needs_confirm(name, &args) {
         require_confirm(&args, name)?;

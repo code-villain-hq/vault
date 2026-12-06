@@ -54,6 +54,7 @@ pub(crate) fn names() -> Vec<String> {
 
 fn listed() -> Vec<Value> {
     let pane = || str_prop("The pane's id, from work_overview");
+    let (order, allow) = (super::henchman_orders::order_prop, super::henchman_orders::allow_prop);
     vec![
         tool(
             "work_overview",
@@ -83,8 +84,10 @@ fn listed() -> Vec<Value> {
             "pane_tell",
             "Send one message to a running agent or chat: typed into its terminal and \
              submitted, or sent as a prompt over ACP. It is marked as from you. Pass on the \
-             user's words as they gave them.",
-            json!({ "pane_id": pane(), "text": str_prop("The message") }),
+             user's words as they gave them. Carrying out a standing order that lets it make an \
+             outward change, name the order and what it allows: the agent is then not asked for \
+             that, in its task, as when the user allows it.",
+            json!({ "pane_id": pane(), "text": str_prop("The message"), "order": order(), "allow": allow() }),
             vec!["pane_id", "text"],
         ),
         tool(
@@ -116,8 +119,10 @@ fn listed() -> Vec<Value> {
              you to start it (asked: true). Outward steps only as your context allows: its own pull request \
              marked ready once its work is done and only failures with an outside cause are \
              left, its own progress comment on its ticket; merging and Slack never without a \
-             standing order that says so.",
+             standing order that says so, named in order with what it allows.",
             json!({
+                "order": order(),
+                "allow": allow(),
                 "task": str_prop("The task's id or ticket key, from work_overview"),
                 "text": str_prop("What to do, plainly: the comments, the failed check, the fix asked for"),
                 "agent_id": str_prop("The agent CLI for a new agent; by default the task's last, else yours"),
@@ -195,7 +200,11 @@ pub async fn henchman_call(app: &AppHandle, name: &str, args: Value, caller: Opt
             let lines = args.get("lines").and_then(Value::as_u64).unwrap_or(80) as usize;
             read(&state, required(&args, "pane_id")?, lines)
         }
-        "pane_tell" => tell(&state, required(&args, "pane_id")?, required(&args, "text")?),
+        "pane_tell" => {
+            let pane = required(&args, "pane_id")?;
+            super::henchman_orders::pass_on(&state, &args, || Ok(super::approvals::scope_of(&state.ptys.info(pane)?)))?;
+            tell(&state, pane, required(&args, "text")?)
+        }
         "chat_start" => {
             let text = required(&args, "text")?.to_string();
             let own = caller.and_then(|c| state.ptys.info(c).ok()).and_then(|p| p.agent_id);
@@ -218,6 +227,8 @@ pub async fn henchman_call(app: &AppHandle, name: &str, args: Value, caller: Opt
             let agent = arg(&args, "agent_id").map(str::to_string);
             let own = caller.and_then(|c| state.ptys.info(c).ok()).and_then(|p| p.agent_id);
             let asked = args.get("asked").and_then(Value::as_bool).unwrap_or(false);
+            // Allowed before it is told, so its first call doesn't ask.
+            super::henchman_orders::pass_on(&state, &args, || Ok(super::henchman_work::find(&state, &task)?.id))?;
             let handle = app.clone();
             super::blocking(app.clone(), move |s| {
                 super::henchman_work::task_work(&handle, s, &task, &text, agent, own, asked)
