@@ -10,7 +10,7 @@
     "idb": "8.0.4"
   },
   "devDependencies": {
-    "@types/bun": "1.4.4",
-    "fake-indexeddb": "6.2.6"
+    "@types/bun": "1.4.5",
+    "fake-indexeddb": "6.2.9"
   }
 }

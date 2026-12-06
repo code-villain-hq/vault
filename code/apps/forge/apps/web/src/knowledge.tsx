@@ -1522,7 +1522,6 @@ function useSpecHistory(spec: Spec | undefined): SpecVersion[] | null | undefine
   useEffect(() => {
     // Re-run when the server's copy changes, so the new version is in the log,
     // and when the connection comes back.
-    void updatedAt;
     if (!id || !online) return;
     let current = true;
     api<SpecVersion[]>("GET", `/api/w/${workspace.id}/specs/${id}/history`)

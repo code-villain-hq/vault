@@ -21,7 +21,6 @@ export function Markdown({ text, empty }: { text: string; empty?: string }) {
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Again whenever the HTML, and so the DOM, is replaced.
-    void html;
     if (container.current) {
       prepareMarkdown(container.current);
       return showAttachments(container.current);

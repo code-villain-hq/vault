@@ -301,7 +301,6 @@ function useDetails(run: AiRun | undefined): DriftCheckDetails | null | undefine
   const online = useSyncStatus().connection === "online";
   useEffect(() => {
     // Again whenever the check changes, so new verdicts show.
-    void updatedAt;
     if (!id || !online) return;
     let current = true;
     api<DriftCheckDetails>("GET", `/api/w/${workspace.id}/drift-checks/${id}`)

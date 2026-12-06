@@ -16,7 +16,6 @@ export function useIssueHistory(issue: Issue, enabled = true): IssueEvent[] | un
   const [events, setEvents] = useState<IssueEvent[]>();
   useEffect(() => {
     // Re-run when the server's copy changes, so the new change is in the log.
-    void issue.updated_at;
     if (!enabled) return;
     let current = true;
     api<IssueEvent[]>("GET", `/api/w/${workspace.id}/issues/${issue.id}/history`)
