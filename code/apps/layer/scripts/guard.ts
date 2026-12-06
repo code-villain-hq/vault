@@ -623,7 +623,7 @@ for (const [file, { code }] of rust) {
   }
 }
 
-for (const [file, { masked, code }] of rust) {
+for (const [file, { masked }] of rust) {
   const at = masked.search(/^#\[cfg\(test\)\]\s*\n\s*mod\s+\w+/m);
   if (at === -1) continue;
   const open = masked.indexOf("{", at);
@@ -636,7 +636,6 @@ for (const [file, { masked, code }] of rust) {
       "The test module is not the last thing in the file. Keep it last: the size ceiling and the panic rule count everything above it as shipped code.",
     );
   }
-  void code;
 }
 
 for (const f of tsFiles) {
