@@ -484,9 +484,8 @@ async fn overview(app: &AppHandle) -> Result<Value> {
         .map(|p| {
             let said = p
                 .acp
-                .then(|| state.ptys.acp_read(&p.id, None).ok())
-                .flatten()
-                .map(|v| cut(&last_turn(v.changes.entries.iter().map(|e| &e.body)).0, SAID));
+                .then(|| state.ptys.acp_with_bodies(&p.id, |bodies| cut(&last_turn(bodies).0, SAID)).ok())
+                .flatten();
             json!({ "pane_id": p.id, "name": pane_name(p), "state": pane_state(p), "said": said })
         })
         .collect();
@@ -517,9 +516,9 @@ fn read(state: &AppState, pane_id: &str, lines: usize) -> Result<Value> {
     let info = state.ptys.info(pane_id)?;
     let head = json!({ "pane_id": info.id, "name": pane_name(&info), "state": pane_state(&info) });
     if info.acp {
-        let view = state.ptys.acp_read(pane_id, None)?;
-        let (said, asks) = last_turn(view.changes.entries.iter().map(|e| &e.body));
-        return Ok(json!({ "pane": head, "busy": view.busy, "said": cut(&said, TURN), "asks": asks }));
+        let busy = state.ptys.acp_busy(pane_id)?;
+        let (said, asks) = state.ptys.acp_with_bodies(pane_id, |bodies| last_turn(bodies))?;
+        return Ok(json!({ "pane": head, "busy": busy, "said": cut(&said, TURN), "asks": asks }));
     }
     let output = super::pane_output(state, pane_id, lines)?;
     Ok(json!({ "pane": head, "output": output }))

@@ -304,7 +304,7 @@ fn finished(p: &PaneInfo) -> bool {
 
 fn busy(state: &AppState, henchman: &PaneInfo) -> bool {
     matches!(henchman.activity, Activity::Working | Activity::Asking)
-        || state.ptys.acp_read(&henchman.id, None).is_ok_and(|v| v.busy)
+        || state.ptys.acp_busy(&henchman.id).unwrap_or(false)
 }
 
 fn stopped(state: &AppState, p: &PaneInfo, why: Why) -> Stopped {
@@ -315,14 +315,13 @@ fn stopped(state: &AppState, p: &PaneInfo, why: Why) -> Stopped {
         let task = task.map(|t| t.issue_key.unwrap_or(t.name)).unwrap_or_else(|| "a task".into());
         format!("{task} · {}", pane_name(p))
     };
-    let (said, asks, error) = match p.acp.then(|| state.ptys.acp_read(&p.id, None).ok()).flatten() {
-        Some(view) => {
-            let bodies = || view.changes.entries.iter().map(|e| &e.body);
-            let (said, asks) = last_turn(bodies());
-            (Some(cut(&said, SAID)), asks.map(|a| a.to_string()), failed_on(bodies()))
-        }
-        None => (None, None, None),
+    let read = |bodies: &mut dyn Iterator<Item = &Body>| {
+        // Both questions are answered in one go, while the entries stay locked.
+        let all: Vec<&Body> = bodies.collect();
+        let (said, asks) = last_turn(all.iter().copied());
+        (Some(cut(&said, SAID)), asks.map(|a| a.to_string()), failed_on(all.iter().copied()))
     };
+    let (said, asks, error) = p.acp.then(|| state.ptys.acp_with_bodies(&p.id, read).ok()).flatten().unwrap_or_default();
     // A loop that handed its agent back says how it ended (LOOP-8).
     let said = p.loop_said.clone().map(|l| format!("(its loop: {l})")).or(said);
     Stopped { pane_id: p.id.clone(), name, why, said, asks, error }

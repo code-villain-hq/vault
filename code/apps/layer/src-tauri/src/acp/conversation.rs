@@ -118,6 +118,11 @@ impl Conversation {
         self.entries.get(index.checked_sub(self.base)?)
     }
 
+    /// What each entry says, oldest first.
+    pub fn bodies(&self) -> impl Iterator<Item = &Body> {
+        self.entries.iter().map(|e| &e.body)
+    }
+
     /// The entries kept, newest first.
     pub fn recent(&self) -> impl Iterator<Item = &Entry> {
         self.entries.iter().rev()

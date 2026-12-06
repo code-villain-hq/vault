@@ -179,9 +179,8 @@ impl RoutineWatch {
             .map(|p| {
                 let ended = matches!(p.activity, Activity::Done | Activity::Idle);
                 let said = ended
-                    .then(|| state.ptys.acp_read(&p.id, None).ok())
-                    .flatten()
-                    .map(|v| first_line(&last_turn(v.changes.entries.iter().map(|e| &e.body)).0));
+                    .then(|| state.ptys.acp_with_bodies(&p.id, |bodies| first_line(&last_turn(bodies).0)).ok())
+                    .flatten();
                 let seen = Seen {
                     running: p.running,
                     activity: p.activity,

@@ -167,6 +167,20 @@ impl Conn {
         self.state.lock().convo.calls
     }
 
+    /// Whether a turn is running, without copying the conversation: the
+    /// attention loop asks every few seconds, and `view` clones every entry.
+    pub fn busy(&self) -> bool {
+        self.state.lock().busy
+    }
+
+    /// Reads the entries, oldest first, under the lock and without copying
+    /// them. Keep `read` short: it holds up the agent's updates.
+    pub fn with_bodies<R>(&self, read: impl FnOnce(&mut dyn Iterator<Item = &super::Body>) -> R) -> R {
+        let st = self.state.lock();
+        let mut bodies = st.convo.bodies();
+        read(&mut bodies)
+    }
+
     pub fn view(&self, since: Option<u64>) -> View {
         let st = self.state.lock();
         View {

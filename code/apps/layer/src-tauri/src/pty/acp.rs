@@ -200,6 +200,18 @@ impl PtyManager {
         Ok(self.conn(id)?.view(since))
     }
 
+    /// Whether the conversation in `id` is in a turn. Copies nothing, which
+    /// `acp_read` does: the whole conversation, up to 2000 entries.
+    pub fn acp_busy(&self, id: &str) -> Result<bool> {
+        Ok(self.conn(id)?.busy())
+    }
+
+    /// Reads a conversation's entries in place (`Conn::with_bodies`), for
+    /// callers that want a summary of it and not a copy.
+    pub fn acp_with_bodies<R>(&self, id: &str, read: impl FnOnce(&mut dyn Iterator<Item = &acp::Body>) -> R) -> Result<R> {
+        Ok(self.conn(id)?.with_bodies(read))
+    }
+
     /// How long the conversation in `id` has been left alone (BOT-14).
     pub fn acp_quiet(&self, id: &str) -> Result<Quiet> {
         let pane = self.conn(id).and_then(|_| self.get(id))?;
