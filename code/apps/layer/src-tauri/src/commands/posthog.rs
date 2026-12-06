@@ -4,7 +4,7 @@
 
 use chrono::{TimeZone, Utc};
 use serde_json::{json, Value};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::config::{PosthogConfig, SignalKind};
 use crate::error::{Error, Result};
@@ -25,18 +25,27 @@ pub(crate) fn posthog_client(state: &AppState) -> Result<Posthog> {
 /// before anything is saved (SIG-2), so a key that reads nothing never
 /// looks like a working setup.
 #[tauri::command]
-pub async fn posthog_connect(state: State<'_, AppState>, host: String, key: String) -> Result<usize> {
+pub async fn posthog_connect(app: AppHandle, state: State<'_, AppState>, host: String, key: String) -> Result<usize> {
     let host = posthog::host(&host)?;
     let was = state.config.read().posthog.map(|p| p.host);
-    let key = super::stored_or(secrets::POSTHOG, &key, "PostHog", was.as_deref(), &host)?;
+    let key = {
+        let (typed, url) = (key, host.clone());
+        super::blocking(app.clone(), move |_| {
+            super::stored_or(secrets::POSTHOG, &typed, "PostHog", was.as_deref(), &url)
+        })
+        .await?
+    };
     let projects = Posthog::new(&host, &key)?.projects().await?;
     if projects.is_empty() {
         return Err(Error::Other(
             "The key can read no project. Give it access to the project your services send errors to.".into(),
         ));
     }
-    secrets::set(secrets::POSTHOG, &key)?;
-    state.config.update(|c| c.posthog = Some(PosthogConfig { host }))?;
+    super::blocking(app, move |state| {
+        secrets::set(secrets::POSTHOG, &key)?;
+        state.config.update(|c| c.posthog = Some(PosthogConfig { host }))
+    })
+    .await?;
     Ok(projects.len())
 }
 

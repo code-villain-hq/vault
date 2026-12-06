@@ -61,12 +61,14 @@ pub(crate) fn jira_client(state: &AppState) -> Result<(Jira, JiraConfig)> {
         return Err(Error::NotConfigured("Jira"));
     }
     let cfg = state.config.with(|c| c.jira.clone()).ok_or(Error::NotConfigured("Jira"))?;
+    secrets::check_origin(secrets::JIRA, "Jira", &cfg.base_url)?;
     let token = secrets::get(secrets::JIRA)?.ok_or(Error::NotConfigured("Jira"))?;
     Ok((Jira::new(&cfg, &token)?, cfg))
 }
 
 #[tauri::command]
 pub async fn jira_connect(
+    app: AppHandle,
     state: State<'_, AppState>,
     base_url: String,
     email: String,
@@ -88,21 +90,29 @@ pub async fn jira_connect(
         epic_field: None,
     };
     // Changing the project key or JQL should not need the token typed again.
-    let was = before.as_ref().map(|j| j.base_url.clone());
-    let token = stored_or(secrets::JIRA, &token, "Jira", was.as_deref(), &cfg.base_url)?;
+    // The site the saved token is for, not the one the workspace has set.
+    let was = secrets::saved_for(secrets::JIRA).or_else(|| before.as_ref().map(|j| j.base_url.clone()));
+    // The keychain is asked off the async workers: it can prompt and wait.
+    let token = {
+        let (typed, url) = (token, cfg.base_url.clone());
+        super::blocking(app.clone(), move |_| stored_or(secrets::JIRA, &typed, "Jira", was.as_deref(), &url)).await?
+    };
     // Verify before persisting, so a typo never looks like a working setup.
     // A token with scopes is taken only at Atlassian's address for the site,
     // which this finds and keeps in `cfg.api_url` (SET-17).
     let (client, who) = jira::gateway::connect(&mut cfg, &token, jira::gateway::ATLASSIAN).await?;
     // Asked once, here, because the id differs on every site.
     cfg.epic_field = client.epic_link_field().await.ok().flatten();
-    secrets::set(secrets::JIRA, &token)?;
-    // Another site, or the same one reconnected: either way what was cached
-    // about the last connection is not to be trusted. The types were kept
-    // until restart, and the epic search was built from the old site's names.
-    *state.ticket_types.lock() = None;
-    *state.epic_field_missing.lock() = None;
-    state.config.update(|c| c.jira = Some(cfg))?;
+    super::blocking(app, move |state| {
+        secrets::set_for(secrets::JIRA, &token, &cfg.base_url)?;
+        // Another site, or the same one reconnected: either way what was cached
+        // about the last connection is not to be trusted. The types were kept
+        // until restart, and the epic search was built from the old site's names.
+        *state.ticket_types.lock() = None;
+        *state.epic_field_missing.lock() = None;
+        state.config.update(|c| c.jira = Some(cfg))
+    })
+    .await?;
     Ok(who.display_name)
 }
 
@@ -123,10 +133,14 @@ pub(crate) async fn learn_epic_field(state: &AppState) {
     }
     match client.epic_link_field().await {
         Ok(Some(field)) => {
-            let _ = state.config.update(|c| {
-                if let Some(j) = c.jira.as_mut() {
-                    j.epic_field = Some(field.clone());
-                }
+            // Once per connection, but an fsync all the same: not on a worker
+            // the MCP server shares.
+            tokio::task::block_in_place(|| {
+                let _ = state.config.update(|c| {
+                    if let Some(j) = c.jira.as_mut() {
+                        j.epic_field = Some(field.clone());
+                    }
+                });
             });
         }
         Ok(None) => *state.epic_field_missing.lock() = Some(cfg.base_url.clone()),

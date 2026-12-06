@@ -4,7 +4,7 @@
 
 use chrono::Utc;
 use serde_json::{json, Value};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::config::GrafanaConfig;
 use crate::error::{Error, Result};
@@ -16,6 +16,7 @@ use super::AppState;
 
 pub(crate) fn grafana_client(state: &AppState) -> Result<(Grafana, GrafanaConfig)> {
     let cfg = state.config.read().grafana.ok_or(Error::NotConfigured("Grafana"))?;
+    secrets::check_origin(secrets::GRAFANA, "Grafana", &cfg.base_url)?;
     let token = secrets::get(secrets::GRAFANA)?.ok_or(Error::NotConfigured("Grafana"))?;
     Ok((Grafana::new(&cfg.base_url, &token)?, cfg))
 }
@@ -24,14 +25,28 @@ pub(crate) fn grafana_client(state: &AppState) -> Result<(Grafana, GrafanaConfig
 /// can see. Verified before anything is saved (OBS-1), so a token that
 /// cannot read the site never looks like a working setup.
 #[tauri::command]
-pub async fn grafana_connect(state: State<'_, AppState>, base_url: String, token: String) -> Result<usize> {
+pub async fn grafana_connect(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    base_url: String,
+    token: String,
+) -> Result<usize> {
     let base_url = base_url.trim().trim_end_matches('/').to_string();
-    let was = state.config.read().grafana.map(|g| g.base_url);
-    let token = super::stored_or(secrets::GRAFANA, &token, "Grafana", was.as_deref(), &base_url)?;
+    let was = secrets::saved_for(secrets::GRAFANA).or_else(|| state.config.read().grafana.map(|g| g.base_url));
+    let token = {
+        let (typed, url) = (token, base_url.clone());
+        super::blocking(app.clone(), move |_| {
+            super::stored_or(secrets::GRAFANA, &typed, "Grafana", was.as_deref(), &url)
+        })
+        .await?
+    };
     let loki = loki(Grafana::new(&base_url, &token)?.datasources().await?);
-    secrets::set(secrets::GRAFANA, &token)?;
     let datasource = kept_choice(state.config.read().grafana, &base_url, &loki);
-    state.config.update(|c| c.grafana = Some(GrafanaConfig { base_url, datasource }))?;
+    super::blocking(app, move |state| {
+        secrets::set_for(secrets::GRAFANA, &token, &base_url)?;
+        state.config.update(|c| c.grafana = Some(GrafanaConfig { base_url, datasource }))
+    })
+    .await?;
     Ok(loki.len())
 }
 

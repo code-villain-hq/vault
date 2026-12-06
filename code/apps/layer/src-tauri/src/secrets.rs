@@ -90,19 +90,29 @@ fn delete_item(account: &str) -> Result<()> {
 
 /// Read the bundle, falling back to a one-time migration of the v1 per-service
 /// items. Cached for the life of the process.
+///
+/// The keychain is read outside the cache's lock. On an ad hoc build macOS
+/// shows a prompt there and waits for an answer; with the lock held, every
+/// worker that needed any token waited behind it, the MCP server's too.
 fn load() -> Result<Bundle> {
-    let mut guard = cache().lock();
-    if let Some(bundle) = guard.as_ref() {
+    if let Some(bundle) = cache().lock().as_ref() {
         return Ok(bundle.clone());
     }
     // Tests keep the bundle in memory: a test run must not read, prompt
     // for or write the keychain the user's own tokens are in.
     if cfg!(test) {
-        *guard = Some(Bundle::new());
+        *cache().lock() = Some(Bundle::new());
         return Ok(Bundle::new());
     }
 
-    let bundle = match read_item(BUNDLE)? {
+    let bundle = read_bundle()?;
+    // Two first readers may both have asked the keychain; the first answer
+    // stays, so a `set` that landed in between is not overwritten.
+    Ok(cache().lock().get_or_insert(bundle).clone())
+}
+
+fn read_bundle() -> Result<Bundle> {
+    Ok(match read_item(BUNDLE)? {
         Some(raw) => serde_json::from_str(&raw).unwrap_or_default(),
         None => {
             // Fold any v1 items into the bundle, then retire them. This is the
@@ -121,10 +131,20 @@ fn load() -> Result<Bundle> {
             }
             migrated
         }
-    };
+    })
+}
 
-    *guard = Some(bundle.clone());
-    Ok(bundle)
+/// Read the keychain now, on a thread of its own, so the prompt (if any)
+/// is answered once at startup and no tokio worker waits for it later.
+// Called from the startup hook in lib.rs, which is another change's file.
+#[allow(dead_code)]
+pub fn warm() {
+    if cfg!(test) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let _ = load();
+    });
 }
 
 fn store(bundle: Bundle) -> Result<()> {
@@ -139,6 +159,82 @@ fn store(bundle: Bundle) -> Result<()> {
     }
     *cache().lock() = Some(bundle);
     Ok(())
+}
+
+/// Where a token's origin is kept in the bundle: not in the config, which a
+/// workspace can change.
+fn origin_key(key: &str) -> String {
+    format!("{key}-origin")
+}
+
+/// The site the token under `key` was saved for, if it was recorded.
+pub(crate) fn saved_for(key: &str) -> Option<String> {
+    get(&origin_key(key)).ok().flatten()
+}
+
+/// Save a token together with the site it is for.
+pub(crate) fn set_for(key: &str, secret: &str, url: &str) -> Result<()> {
+    let _writing = WRITING.lock();
+    let mut bundle = load()?;
+    bundle.insert(key.to_string(), secret.to_string());
+    match origin_of(url) {
+        Some(origin) => bundle.insert(origin_key(key), origin),
+        None => bundle.remove(&origin_key(key)),
+    };
+    store(bundle)
+}
+
+/// Fail unless the token under `key` may be sent to `url`. A token saved
+/// before origins were kept is bound to `url` as it is now, once.
+pub(crate) fn check_origin(key: &str, what: &str, url: &str) -> Result<()> {
+    let recorded = saved_for(key);
+    match binding(recorded.as_deref(), url) {
+        Binding::Matches => Ok(()),
+        Binding::Moved => Err(moved(what)),
+        Binding::Record(origin) => {
+            if get(key)?.is_some() {
+                let _writing = WRITING.lock();
+                let mut bundle = load()?;
+                bundle.entry(origin_key(key)).or_insert(origin);
+                store(bundle)?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// The origin (scheme, host, port) of `url`, as a token is bound to it.
+pub(crate) fn origin_of(url: &str) -> Option<String> {
+    let url = reqwest::Url::parse(url).ok()?;
+    url.host_str()?;
+    Some(url.origin().ascii_serialization())
+}
+
+/// Whether a saved token may be sent to `current`, given the origin it was
+/// saved for.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Binding {
+    Matches,
+    /// Saved before origins were recorded: `current` is taken as the one.
+    Record(String),
+    Moved,
+}
+
+pub(crate) fn binding(recorded: Option<&str>, current: &str) -> Binding {
+    let Some(now) = origin_of(current) else { return Binding::Moved };
+    match recorded {
+        None => Binding::Record(now),
+        Some(old) if origin_of(old).as_deref() == Some(now.as_str()) => Binding::Matches,
+        Some(_) => Binding::Moved,
+    }
+}
+
+/// The error for a token whose site changed under it (a workspace sets the
+/// site's address): the token is not sent, the person enters it again.
+pub(crate) fn moved(what: &str) -> crate::error::Error {
+    crate::error::Error::Other(format!(
+        "The {what} address changed. Connect {what} again in Settings and enter its token for the new site."
+    ))
 }
 
 pub fn get(key: &str) -> Result<Option<String>> {
@@ -173,6 +269,7 @@ pub fn delete(key: &str) -> Result<()> {
     let _writing = WRITING.lock();
     let mut bundle = load()?;
     bundle.remove(key);
+    bundle.remove(&origin_key(key));
     store(bundle)
 }
 
@@ -252,4 +349,43 @@ pub fn adopt(from: &str) -> Result<()> {
     write_item(BUNDLE, &saved)?;
     *cache().lock() = None;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_token_is_sent_only_to_the_origin_it_was_saved_for() {
+        let saved = Some("https://acme.atlassian.net");
+        assert_eq!(binding(saved, "https://acme.atlassian.net"), Binding::Matches);
+        assert_eq!(binding(saved, "https://ACME.atlassian.net/"), Binding::Matches);
+        assert_eq!(binding(saved, "https://evil.example"), Binding::Moved);
+        assert_eq!(binding(saved, "http://acme.atlassian.net"), Binding::Moved);
+        assert_eq!(binding(saved, "https://acme.atlassian.net:8443"), Binding::Moved);
+    }
+
+    #[test]
+    fn a_token_saved_before_origins_were_kept_binds_to_the_address_it_has_now() {
+        assert_eq!(binding(None, "https://acme.atlassian.net/"), Binding::Record("https://acme.atlassian.net".into()));
+        assert_eq!(binding(None, "not a url"), Binding::Moved);
+    }
+
+    #[test]
+    fn a_synced_site_change_does_not_get_the_saved_token() {
+        set_for("test-origin-token", "secret", "https://acme.atlassian.net").unwrap();
+        assert!(check_origin("test-origin-token", "Jira", "https://acme.atlassian.net").is_ok());
+        assert!(check_origin("test-origin-token", "Jira", "https://evil.example").is_err());
+        delete("test-origin-token").unwrap();
+        assert_eq!(saved_for("test-origin-token"), None);
+    }
+
+    #[test]
+    fn a_token_saved_before_origins_were_kept_is_bound_on_first_use() {
+        set("test-old-token", "secret").unwrap();
+        assert!(check_origin("test-old-token", "Grafana", "https://acme.grafana.net").is_ok());
+        assert_eq!(saved_for("test-old-token").as_deref(), Some("https://acme.grafana.net"));
+        assert!(check_origin("test-old-token", "Grafana", "https://evil.example").is_err());
+        delete("test-old-token").unwrap();
+    }
 }
