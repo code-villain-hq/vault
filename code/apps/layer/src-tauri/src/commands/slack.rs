@@ -2,7 +2,7 @@
 //! for them, and cleanup of its posts.
 
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::config::{AppConfig, SlackConfig};
 use crate::error::{Error, Result};
@@ -165,20 +165,21 @@ pub async fn slack_cleanup(state: State<'_, AppState>, dry_run: bool) -> Result<
 /// Where notifications go. A test message is posted first, as the bot,
 /// which only posts where it has been invited.
 #[tauri::command]
-pub async fn set_slack_channel(state: State<'_, AppState>, channel: String) -> Result<()> {
+pub async fn set_slack_channel(app: AppHandle, state: State<'_, AppState>, channel: String) -> Result<()> {
     let channel = channel.trim().to_string();
     if channel.is_empty() {
         return Err(Error::Other("name the channel notifications go to".into()));
     }
-    if state.config.read().slack_bot.is_none() {
+    if state.config.with(|c| c.slack_bot.is_none()) {
         return Err(Error::NotConfigured("Slack"));
     }
     // Changing the channel keeps the switches under it as they were.
-    let cfg = SlackConfig { channel: channel.clone(), ..state.config.read().slack.unwrap_or_default() };
+    let cfg = SlackConfig { channel: channel.clone(), ..state.config.with(|c| c.slack.clone()).unwrap_or_default() };
     let token = super::off_runtime(|| secrets::get(secrets::SLACK_BOT)).await??.ok_or(Error::NotConfigured("Slack"))?;
     let posted =
         Slack::new(&token).post(&channel, "Layer notifications will be posted here. :white_check_mark:", None).await?;
-    state.config.update(|c| c.slack = Some(cfg))?;
+    // The config write syncs a file: not on a runtime worker.
+    super::blocking(app, move |state| state.config.update(|c| c.slack = Some(cfg))).await?;
     record_post(&state, posted);
     Ok(())
 }
@@ -200,14 +201,18 @@ pub async fn slack_notify(
 }
 
 #[tauri::command]
-pub fn set_slack_prefs(state: State<AppState>, prefs: SlackConfig) -> Result<()> {
-    state.config.update(|c| {
-        if let Some(existing) = c.slack.as_mut() {
-            // The channel is changed through the connect form, not here.
-            existing.enabled = prefs.enabled;
-            existing.notify_on_done = prefs.notify_on_done;
-            existing.notify_on_prs = prefs.notify_on_prs;
-            existing.allow_agent_posts = prefs.allow_agent_posts;
-        }
+pub async fn set_slack_prefs(app: AppHandle, prefs: SlackConfig) -> Result<()> {
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            if let Some(existing) = c.slack.as_mut() {
+                // The channel is changed through the connect form, not here.
+                existing.enabled = prefs.enabled;
+                existing.notify_on_done = prefs.notify_on_done;
+                existing.notify_on_prs = prefs.notify_on_prs;
+                existing.allow_agent_posts = prefs.allow_agent_posts;
+            }
+        })
     })
+    .await
 }

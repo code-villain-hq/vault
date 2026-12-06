@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
 
 use crate::config::Project;
 use crate::error::{Error, Result};
@@ -137,12 +137,16 @@ fn health(project: &Project, registered: &HashSet<PathBuf>, home: Option<&Path>)
 /// Set how Update from base updates branches in a repository (UPD-7), or
 /// with None, go back to guessing from its history.
 #[tauri::command]
-pub fn set_project_update_by(state: State<AppState>, project_id: String, by: Option<git::UpdateBy>) -> Result<()> {
-    state.config.update(|c| {
-        if let Some(p) = c.projects.iter_mut().find(|p| p.id == project_id) {
-            p.update_by = by;
-        }
+pub async fn set_project_update_by(app: AppHandle, project_id: String, by: Option<git::UpdateBy>) -> Result<()> {
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            if let Some(p) = c.projects.iter_mut().find(|p| p.id == project_id) {
+                p.update_by = by;
+            }
+        })
     })
+    .await
 }
 
 /// A repo with too little history of its own goes the way its group does,

@@ -10,7 +10,7 @@
 //! merged long before.
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::config::{FlowStatus, StartTo, Task, TicketFlow};
 use crate::error::{Error, Result};
@@ -232,36 +232,44 @@ pub async fn jira_project_statuses(state: State<'_, AppState>, project_key: Stri
 /// Choose where a project's tickets go at `stage` ("review" or "merged"),
 /// or with None, stop moving them then.
 #[tauri::command]
-pub fn set_ticket_flow(
-    state: State<AppState>,
+pub async fn set_ticket_flow(
+    app: AppHandle,
     project_key: String,
     stage: String,
     status: Option<FlowStatus>,
 ) -> Result<()> {
     let stage = Stage::parse(&stage).ok_or_else(|| Error::Other(format!("no such stage: {stage}")))?;
-    state.config.update(|c| {
-        let Some(jira) = c.jira.as_mut() else {
-            return Err(Error::NotConfigured("Jira"));
-        };
-        let flow = jira.flow.entry(project_key.clone()).or_default();
-        match stage {
-            Stage::Review => flow.review = status.clone(),
-            Stage::Merged => flow.merged = status.clone(),
-        }
-        Ok(())
-    })?
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            let Some(jira) = c.jira.as_mut() else {
+                return Err(Error::NotConfigured("Jira"));
+            };
+            let flow = jira.flow.entry(project_key.clone()).or_default();
+            match stage {
+                Stage::Review => flow.review = status.clone(),
+                Stage::Merged => flow.merged = status.clone(),
+            }
+            Ok(())
+        })?
+    })
+    .await
 }
 
 /// Choose where a project's tickets go when work on them starts (TKT-1).
 #[tauri::command]
-pub fn set_ticket_start(state: State<AppState>, project_key: String, to: StartTo) -> Result<()> {
-    state.config.update(|c| {
-        let Some(jira) = c.jira.as_mut() else {
-            return Err(Error::NotConfigured("Jira"));
-        };
-        jira.flow.entry(project_key.clone()).or_default().started = Some(to.clone());
-        Ok(())
-    })?
+pub async fn set_ticket_start(app: AppHandle, project_key: String, to: StartTo) -> Result<()> {
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            let Some(jira) = c.jira.as_mut() else {
+                return Err(Error::NotConfigured("Jira"));
+            };
+            jira.flow.entry(project_key.clone()).or_default().started = Some(to.clone());
+            Ok(())
+        })?
+    })
+    .await
 }
 
 #[cfg(test)]

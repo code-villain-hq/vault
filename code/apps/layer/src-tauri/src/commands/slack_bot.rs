@@ -2,7 +2,7 @@
 //! and how it is.
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::agents;
 use crate::config::SlackBotConfig;
@@ -38,6 +38,7 @@ pub struct ThreadView {
 /// saved (BOT-10); one left blank keeps the one saved.
 #[tauri::command]
 pub async fn slack_bot_connect(
+    app: AppHandle,
     state: State<'_, AppState>,
     bot_token: String,
     app_token: String,
@@ -77,24 +78,28 @@ pub async fn slack_bot_connect(
         secrets::forget_old_slack()
     })
     .await??;
-    state.config.update(|c| {
-        // Connecting again changes who and how, not how it behaves.
-        let auto = c.slack_bot.as_ref().is_none_or(|b| b.auto);
-        let personality = c.slack_bot.as_ref().map(|b| b.personality.clone()).unwrap_or_default();
-        // A model is one agent's name for it: another agent starts on its own.
-        let model =
-            c.slack_bot.as_ref().filter(|b| b.agent_id == agent_id).map(|b| b.model.clone()).unwrap_or_default();
-        c.slack_bot = Some(SlackBotConfig {
-            owner,
-            agent_id,
-            bot_user: me.user,
-            bot_name: me.name,
-            enabled: true,
-            auto,
-            personality,
-            model,
-        });
-    })?;
+    // The config write syncs a file: not on a runtime worker.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            // Connecting again changes who and how, not how it behaves.
+            let auto = c.slack_bot.as_ref().is_none_or(|b| b.auto);
+            let personality = c.slack_bot.as_ref().map(|b| b.personality.clone()).unwrap_or_default();
+            // A model is one agent's name for it: another agent starts on its own.
+            let model =
+                c.slack_bot.as_ref().filter(|b| b.agent_id == agent_id).map(|b| b.model.clone()).unwrap_or_default();
+            c.slack_bot = Some(SlackBotConfig {
+                owner,
+                agent_id,
+                bot_user: me.user,
+                bot_name: me.name,
+                enabled: true,
+                auto,
+                personality,
+                model,
+            });
+        })
+    })
+    .await?;
     state.slack_bot.restart();
     Ok(())
 }
@@ -102,14 +107,18 @@ pub async fn slack_bot_connect(
 /// The agent a thread is handed to and the model its chats run on
 /// (BOT-17), empty for the agent's own. Chats already open keep theirs.
 #[tauri::command]
-pub fn set_slack_bot_agent(state: State<AppState>, agent_id: String, model: String) -> Result<()> {
+pub async fn set_slack_bot_agent(app: AppHandle, agent_id: String, model: String) -> Result<()> {
     conversational(&agent_id)?;
-    state.config.update(|c| {
-        if let Some(b) = c.slack_bot.as_mut() {
-            b.agent_id = agent_id;
-            b.model = model.trim().to_string();
-        }
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            if let Some(b) = c.slack_bot.as_mut() {
+                b.agent_id = agent_id;
+                b.model = model.trim().to_string();
+            }
+        })
     })
+    .await
 }
 
 /// The bot needs an agent that runs as a conversation (ACP).
@@ -123,40 +132,52 @@ fn conversational(agent_id: &str) -> Result<()> {
 
 /// The bot on or off, keeping its tokens and threads.
 #[tauri::command]
-pub fn set_slack_bot_on(state: State<AppState>, on: bool) -> Result<()> {
-    state.config.update(|c| {
-        if let Some(b) = c.slack_bot.as_mut() {
-            b.enabled = on;
-        }
-    })?;
-    state.slack_bot.restart();
-    Ok(())
+pub async fn set_slack_bot_on(app: AppHandle, on: bool) -> Result<()> {
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            if let Some(b) = c.slack_bot.as_mut() {
+                b.enabled = on;
+            }
+        })?;
+        state.slack_bot.restart();
+        Ok(())
+    })
+    .await
 }
 
 /// Whether chats opened from Slack start in the agent's `auto` mode
 /// (BOT-12). Chats already open keep the mode they have.
 #[tauri::command]
-pub fn set_slack_bot_auto(state: State<AppState>, on: bool) -> Result<()> {
-    state.config.update(|c| {
-        if let Some(b) = c.slack_bot.as_mut() {
-            b.auto = on;
-        }
+pub async fn set_slack_bot_auto(app: AppHandle, on: bool) -> Result<()> {
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            if let Some(b) = c.slack_bot.as_mut() {
+                b.auto = on;
+            }
+        })
     })
+    .await
 }
 
 /// The bot's personality (BOT-13): the voice chats opened from now on
 /// answer in.
 #[tauri::command]
-pub fn set_slack_bot_personality(state: State<AppState>, text: String) -> Result<()> {
-    let text = text.trim();
+pub async fn set_slack_bot_personality(app: AppHandle, text: String) -> Result<()> {
+    let text = text.trim().to_string();
     if text.chars().count() > PERSONALITY_MAX {
         return Err(Error::Other(format!("a personality is at most {PERSONALITY_MAX} characters")));
     }
-    state.config.update(|c| {
-        if let Some(b) = c.slack_bot.as_mut() {
-            b.personality = text.to_string();
-        }
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            if let Some(b) = c.slack_bot.as_mut() {
+                b.personality = text;
+            }
+        })
     })
+    .await
 }
 
 #[tauri::command]

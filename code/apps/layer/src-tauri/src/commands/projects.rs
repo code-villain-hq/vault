@@ -107,13 +107,17 @@ fn describe_all(paths: &[String], group: Option<&str>) -> (Vec<Project>, Vec<Ski
 }
 
 #[tauri::command]
-pub fn set_project_group(state: State<AppState>, project_ids: Vec<String>, group: Option<String>) -> Result<()> {
+pub async fn set_project_group(app: AppHandle, project_ids: Vec<String>, group: Option<String>) -> Result<()> {
     let group = group.map(|g| g.trim().to_string()).filter(|g| !g.is_empty());
-    state.config.update(|c| {
-        for p in c.projects.iter_mut().filter(|p| project_ids.contains(&p.id)) {
-            p.group = group.clone();
-        }
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            for p in c.projects.iter_mut().filter(|p| project_ids.contains(&p.id)) {
+                p.group = group.clone();
+            }
+        })
     })
+    .await
 }
 
 #[derive(Debug, Serialize)]

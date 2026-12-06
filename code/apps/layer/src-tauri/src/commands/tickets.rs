@@ -32,33 +32,37 @@ pub(crate) fn linked_tracker(state: &AppState, task: &Task) -> Result<Tracker> {
 /// it is the workspace's, the same for everyone in it. Tasks keep the
 /// tickets they have (TKT-16); the cached types were the old tracker's.
 #[tauri::command]
-pub fn set_tracker(state: State<AppState>, uses: TrackerKind, github_source: Option<String>) -> Result<()> {
-    state.config.update(|c| {
-        if c.shared.workspace.as_ref().is_some_and(|w| !w.is_admin()) {
-            return Err(Error::Other("only the workspace's admins choose its tracker".into()));
-        }
-        let selected = if uses == TrackerKind::Github {
-            if let Some(key) = github_source {
-                if !c.github_source(&key).is_some_and(|g| g.shared) {
-                    return Err(Error::Other("Choose a GitHub source shared by this workspace.".into()));
-                }
-                Some(key)
-            } else if let Some(host) = c.github_issue_host() {
-                Some(host.to_string())
-            } else {
-                let shared: Vec<_> = c.github_source_list().into_iter().filter(|g| g.shared).collect();
-                (shared.len() == 1).then(|| shared[0].key.clone())
+pub async fn set_tracker(app: AppHandle, uses: TrackerKind, github_source: Option<String>) -> Result<()> {
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            if c.shared.workspace.as_ref().is_some_and(|w| !w.is_admin()) {
+                return Err(Error::Other("only the workspace's admins choose its tracker".into()));
             }
-        } else {
-            None
-        };
-        c.tracker = Some(uses);
-        c.github_issue_source = selected;
+            let selected = if uses == TrackerKind::Github {
+                if let Some(key) = github_source {
+                    if !c.github_source(&key).is_some_and(|g| g.shared) {
+                        return Err(Error::Other("Choose a GitHub source shared by this workspace.".into()));
+                    }
+                    Some(key)
+                } else if let Some(host) = c.github_issue_host() {
+                    Some(host.to_string())
+                } else {
+                    let shared: Vec<_> = c.github_source_list().into_iter().filter(|g| g.shared).collect();
+                    (shared.len() == 1).then(|| shared[0].key.clone())
+                }
+            } else {
+                None
+            };
+            c.tracker = Some(uses);
+            c.github_issue_source = selected;
+            Ok(())
+        })??;
+        *state.ticket_types.lock() = None;
+        state.news.forget_tickets();
         Ok(())
-    })??;
-    *state.ticket_types.lock() = None;
-    state.news.forget_tickets();
-    Ok(())
+    })
+    .await
 }
 
 /// Every type of ticket the tracker defines, with its own icon. Nothing about

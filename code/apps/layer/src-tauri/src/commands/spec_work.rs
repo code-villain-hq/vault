@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use serde_json::{json, Value};
-use tauri::State;
+use tauri::AppHandle;
 
 use crate::config::{SpecCommit, Task};
 use crate::error::{Error, Result};
@@ -499,8 +499,8 @@ pub(crate) fn work_prompt(state: &AppState, task_id: &str, checkout_id: Option<&
 /// offers for it, what Commit spec puts in it (`none`: the app keeps the
 /// spec), and the folder it goes to.
 #[tauri::command]
-pub fn set_project_specs(
-    state: State<AppState>,
+pub async fn set_project_specs(
+    app: AppHandle,
     project_id: String,
     toolset: Option<String>,
     commit: SpecCommit,
@@ -513,13 +513,17 @@ pub fn set_project_specs(
     if let Some(id) = toolset.as_deref().filter(|id| !spec::toolset::valid_id(id)) {
         return Err(Error::Other(format!("{id:?} can't be a toolset's id: lowercase letters, digits, - or _")));
     }
-    state.config.update(|c| {
-        if let Some(p) = c.projects.iter_mut().find(|p| p.id == project_id) {
-            p.spec_toolset = toolset;
-            p.spec_commit = commit;
-            p.spec_folder = folder;
-        }
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            if let Some(p) = c.projects.iter_mut().find(|p| p.id == project_id) {
+                p.spec_toolset = toolset;
+                p.spec_commit = commit;
+                p.spec_folder = folder;
+            }
+        })
     })
+    .await
 }
 
 #[cfg(test)]

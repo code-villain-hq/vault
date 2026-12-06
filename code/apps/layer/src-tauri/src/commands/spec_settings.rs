@@ -2,7 +2,7 @@
 //! there are to pick from, the default one, and the custom ones the user adds.
 
 use serde::Serialize;
-use tauri::State;
+use tauri::AppHandle;
 
 use crate::error::{Error, Result};
 use crate::spec::toolset::{self, Toolset};
@@ -61,8 +61,9 @@ pub(crate) fn parse_toolsets(json: &str) -> Result<Vec<Toolset>> {
 
 /// The toolset a task gets when nothing else says. None: Kiro.
 #[tauri::command]
-pub fn set_default_toolset(state: State<AppState>, id: Option<String>) -> Result<()> {
-    set_default(&state, id)
+pub async fn set_default_toolset(app: AppHandle, id: Option<String>) -> Result<()> {
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| set_default(state, id)).await
 }
 
 fn set_default(state: &AppState, id: Option<String>) -> Result<()> {
@@ -78,8 +79,8 @@ fn set_default(state: &AppState, id: Option<String>) -> Result<()> {
 /// when one is not a manifest: a half-saved list would leave some out
 /// without a word. Their install steps run on this Mac, as written.
 #[tauri::command]
-pub fn set_custom_toolsets(state: State<AppState>, json: String) -> Result<()> {
-    set_custom(&state, &json)
+pub async fn set_custom_toolsets(app: AppHandle, json: String) -> Result<()> {
+    super::blocking(app, move |state| set_custom(state, &json)).await
 }
 
 fn set_custom(state: &AppState, json: &str) -> Result<()> {

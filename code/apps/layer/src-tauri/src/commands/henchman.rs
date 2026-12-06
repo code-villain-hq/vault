@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use parking_lot::{ReentrantMutex, ReentrantMutexGuard};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter};
 
 use crate::config::{AppConfig, HenchmanAgent, SavedPane};
 use crate::error::{Error, Result};
@@ -168,13 +168,14 @@ pub(crate) fn refuse_while_off(state: &AppState) -> Result<()> {
 /// for the agent's own (HEN-15). For the conversation opened from now on;
 /// the one running keeps what it has.
 #[tauri::command]
-pub fn set_henchman_agent(state: State<AppState>, agent_id: String, model: String, effort: String) -> Result<()> {
+pub async fn set_henchman_agent(app: AppHandle, agent_id: String, model: String, effort: String) -> Result<()> {
     let def = crate::agents::find(&agent_id).ok_or_else(|| Error::NotFound(format!("agent {agent_id}")))?;
     if def.acp.is_none() {
         return Err(Error::Other(format!("{} cannot run as a conversation (ACP), which the Henchman is", def.name)));
     }
     let agent = HenchmanAgent { agent_id, model: model.trim().to_string(), effort: effort.trim().to_string() };
-    state.config.update(|c| c.henchman.agent = agent)
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| state.config.update(|c| c.henchman.agent = agent)).await
 }
 
 /// The most the user's own instructions hold (HEN-17): it reads them with
@@ -185,9 +186,9 @@ const INSTRUCTIONS_MAX: usize = 4000;
 /// Read each time it is woken: the one running reads them when it is next
 /// woken. Empty, there are none.
 #[tauri::command]
-pub fn set_henchman_instructions(state: State<AppState>, instructions: String) -> Result<()> {
+pub async fn set_henchman_instructions(app: AppHandle, instructions: String) -> Result<()> {
     let instructions = cleaned(instructions)?;
-    state.config.update(|c| c.henchman.instructions = instructions)
+    super::blocking(app, move |state| state.config.update(|c| c.henchman.instructions = instructions)).await
 }
 
 /// Instructions as kept: without the blank lines around them, and refused

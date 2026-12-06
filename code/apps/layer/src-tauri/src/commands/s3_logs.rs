@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, State};
+use tauri::AppHandle;
 
 use crate::config::{AthenaTable, LogSource};
 use crate::error::{Error, Result};
@@ -138,8 +138,9 @@ fn checked_source<'a>(s: &'a mut LogSource, others: &[LogSource], profiles: &[Pr
 }
 
 #[tauri::command]
-pub fn s3_log_source_remove(state: State<AppState>, id: String) -> Result<()> {
-    state.config.update(|c| c.log_sources.retain(|s| s.id != id))
+pub async fn s3_log_source_remove(app: AppHandle, id: String) -> Result<()> {
+    // Off the command thread: saving writes and syncs the whole config file.
+    super::blocking(app, move |state| state.config.update(|c| c.log_sources.retain(|s| s.id != id))).await
 }
 
 /// A prefix as kept: no leading slash, and a folder, so `logs` does not
