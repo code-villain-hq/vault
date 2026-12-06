@@ -854,18 +854,22 @@ pub fn pty_resize(state: State<AppState>, pane_id: String, rows: u16, cols: u16)
 /// feed from then on over `output`, raw. `since` is null for a terminal that
 /// has drawn nothing.
 #[tauri::command]
-pub fn pty_attach(
-    state: State<AppState>,
+pub async fn pty_attach(
     pane_id: String,
     since: Option<u64>,
     output: Channel<InvokeResponseBody>,
     app: AppHandle,
 ) -> Result<crate::pty::Catchup> {
-    let catchup = state.ptys.attach(&pane_id, since, output)?;
-    if catchup.seen {
-        let _ = app.emit("pty:activity", &pane_id);
-    }
-    Ok(catchup)
+    // Off the command thread: the catch-up is up to ~320 KB, base64-encoded.
+    let emitter = app.clone();
+    super::blocking(app, move |state| {
+        let catchup = state.ptys.attach(&pane_id, since, output)?;
+        if catchup.seen {
+            let _ = emitter.emit("pty:activity", &pane_id);
+        }
+        Ok(catchup)
+    })
+    .await
 }
 
 /// A terminal has gone off screen, or the window into the background. The
