@@ -120,9 +120,10 @@ class PaneTerminal {
       ...terminalTheme(currentTheme()),
       cursorBlink: true,
       allowProposedApi: true,
-      // Backend scrollback is the source of truth (~256KB). Keeping a huge
-      // local buffer just burns memory across every terminal kept.
-      scrollback: 5000,
+      // Backend scrollback is the source of truth (~256KB) and catch-up
+      // replays it. Every pooled pane keeps its xterm, 32 to 64 of them, so
+      // 5000 lines each came to hundreds of MB of buffer nobody scrolled.
+      scrollback: 1500,
       macOptionIsMeta: true,
       // Once an agent turns on mouse reporting (Claude Code's fullscreen
       // mode, OpenCode, Copilot) a drag is the agent's, and on a Mac xterm
