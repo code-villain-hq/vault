@@ -3438,12 +3438,21 @@ count and banner treats it like any other.
   as its choice while it is on; picking another model turns it off for that
   conversation, and picking it again turns it back on. A terminal's Claude
   Code gets `--model opusplan` when it plans on Opus and builds on Sonnet.
+- **ACP-24** Tool calls and thoughts that follow one another MUST be
+  folded into one row that counts them ("Ran 5 commands, read 2 files,
+  thought 4 times") and opens on a click, once the run holds at least two
+  entries and one tool call. Left out of the fold, and shown as they are:
+  a tool call that failed, an edit waiting on a permission question
+  (ACP-5), and the tool calls still running at the run's end, so the step
+  the agent is on stays in sight. A tool call's kind is not shown beside
+  a title that only repeats it (OpenCode's "execute"). Agents run dozens
+  of commands a turn, and each was a row with a "Thinking" line between.
 
 Code: `acp/` (`conn.rs` the protocol, `user.rs`, `conversation.rs`,
 `entry.rs`, `read.rs`, `process.rs`, `version.rs` for ACP-17), `pty/acp.rs`,
 `commands/acp_panes.rs`, `agents.rs` (`AcpCommand`), `AcpPane.tsx`,
 `lib/acpUpdates.ts`, `lib/types-acp.ts`, `AgentSettings.tsx`, `lib/issue-keys.ts` and
-`IssueKeyLink.tsx` (ACP-18), `lib/acpEntries.ts` (`layerSaid`, ACP-19),
+`IssueKeyLink.tsx` (ACP-18), `lib/acpEntries.ts` (`layerSaid`, ACP-19; `foldRuns`, ACP-24, drawn by `AcpTool.tsx`),
 `commands/attachments.rs` and `lib/chatDrop.ts` (ACP-20), `lib/acpPool.ts`
 (ACP-21), `user.rs`, `Conversation::clear` and `lib/acpCommands.ts` (ACP-22),
 `acp/plan_build.rs`, `agents::Planning`, `config/ui.rs` (`PlanBuildPrefs`) and

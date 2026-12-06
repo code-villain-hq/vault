@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { layerSaid, mergeEntries } from "../src/lib/acpEntries";
-import type { AcpEntry } from "../src/lib/types";
+import { foldRuns, layerSaid, mergeEntries } from "../src/lib/acpEntries";
+import type { AcpEntry, AcpToolContent } from "../src/lib/types";
 
 const say = (index: number, text: string, rev = index): AcpEntry => ({
   index,
@@ -70,5 +70,81 @@ describe("layerSaid", () => {
 
   test("the user's own words, even quoting Layer, stay as they are", () => {
     expect(layerSaid("why did [villain-layer · finished] say that?")).toBeNull();
+  });
+});
+
+const tool = (
+  index: number,
+  tool: string,
+  status = "completed",
+  content: AcpToolContent[] = [],
+): AcpEntry => ({
+  index,
+  rev: index,
+  kind: "tool",
+  id: `t${index}`,
+  title: tool,
+  tool,
+  status,
+  content,
+  locations: [],
+});
+const thought = (index: number): AcpEntry => ({ index, rev: index, kind: "thought", text: "…" });
+const shape = (entries: AcpEntry[]) =>
+  foldRuns(entries).map((i) =>
+    i.kind === "run"
+      ? `run ${i.entries.map((e) => e.index).join(",")}: ${i.summary}`
+      : i.entry.index,
+  );
+
+describe("tool calls and thoughts folded into one row (ACP-24)", () => {
+  test("a run of commands and thoughts between replies is one row that counts them", () => {
+    const entries = [
+      say(0, "Looking"),
+      tool(1, "execute"),
+      thought(2),
+      tool(3, "execute"),
+      tool(4, "read"),
+      thought(5),
+      say(6, "Done"),
+    ];
+    expect(shape(entries)).toEqual([
+      0,
+      "run 1,2,3,4,5: Ran 2 commands, read 1 file, thought 2 times",
+      6,
+    ]);
+  });
+
+  test("the calls still running at the end stay out, so the step it is on shows", () => {
+    const entries = [
+      tool(0, "execute"),
+      thought(1),
+      tool(2, "execute"),
+      tool(3, "execute", "in_progress"),
+    ];
+    expect(shape(entries)).toEqual(["run 0,1,2: Ran 2 commands, thought once", 3]);
+  });
+
+  test("a call stuck pending in the middle does not keep the rest out of the fold", () => {
+    const entries = [tool(0, "execute", "pending"), tool(1, "execute"), tool(2, "search")];
+    expect(shape(entries)).toEqual(["run 0,1,2: Ran 2 commands, searched once"]);
+  });
+
+  test("a failed call stands alone and splits the run", () => {
+    const entries = [tool(0, "execute"), tool(1, "execute", "failed"), tool(2, "read"), thought(3)];
+    expect(shape(entries)).toEqual([0, 1, "run 2,3: Read 1 file, thought once"]);
+  });
+
+  test("an edit waiting on a question stands alone", () => {
+    const edit = tool(1, "edit", "pending", [{ type: "diff", path: "a.ts", old: null, new: "x" }]);
+    expect(shape([tool(0, "read"), edit, thought(2)])).toEqual([0, 1, 2]);
+  });
+
+  test("one call, or thoughts alone, are not folded", () => {
+    expect(shape([tool(0, "execute"), say(1, "ok"), thought(2), thought(3)])).toEqual([0, 1, 2, 3]);
+  });
+
+  test("kinds it has no word for are counted as tools", () => {
+    expect(shape([tool(0, "other"), tool(1, "switch_mode")])).toEqual(["run 0,1: Used 2 tools"]);
   });
 });

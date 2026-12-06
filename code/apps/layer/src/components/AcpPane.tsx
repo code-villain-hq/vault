@@ -3,13 +3,14 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
   type ReactNode,
 } from "react";
 import { suggestedCommands } from "../lib/acpCommands";
-import { layerSaid } from "../lib/acpEntries";
+import { foldRuns, layerSaid } from "../lib/acpEntries";
 import {
   heldConversation,
   heldDraft,
@@ -23,9 +24,10 @@ import { api } from "../lib/api";
 import { appendAttachmentPaths, useChatDrop } from "../lib/chatDrop";
 import type { IssueKeys } from "../lib/issue-keys";
 import { pastedImages, Reading, type PastedImage } from "../lib/pastedImage";
-import type { AcpEntry, AcpToolContent, AcpView, PaneInfo } from "../lib/types";
+import type { AcpEntry, AcpView, PaneInfo } from "../lib/types";
 import { useStore } from "../store";
 import { SentImages } from "./AcpSentImages";
+import { Thought, Tool, ToolRun } from "./AcpTool";
 import { useIssueKeys } from "./IssueKeyLink";
 import { Markdown } from "./Markdown";
 import { TerminalPane } from "./Terminal";
@@ -34,7 +36,7 @@ import { ErrorMessage, useFailure } from "./ui";
 /** How many entries a conversation draws until asked for more. */
 const DRAWN_AT_FIRST = 200;
 
-/* oxlint-disable react/no-array-index-key -- what an agent sent, in order: its plan's steps, tool output and pasted images have no ids */
+/* oxlint-disable react/no-array-index-key -- what an agent sent, in order: its plan's steps and pasted images have no ids */
 
 /**
  * Where a pane is shown: a conversation for an agent over ACP (§20), its
@@ -95,6 +97,7 @@ function AcpPane({
   // A pane keeps up to 2000 entries, and drawing them all made every update
   // slow: only the latest are drawn, and the button shows more.
   const [drawn, setDrawn] = useState(DRAWN_AT_FIRST);
+  const items = useMemo(() => foldRuns(entries.slice(-drawn)), [entries, drawn]);
   const pulling = useRef(false);
   const again = useRef(false);
 
@@ -243,9 +246,13 @@ function AcpPane({
               Show earlier ({entries.length - drawn})
             </button>
           )}
-          {entries.slice(-drawn).map((e) => (
-            <Entry key={e.index} entry={e} keys={keys} onAnswer={answer} />
-          ))}
+          {items.map((item) =>
+            item.kind === "run" ? (
+              <ToolRun key={item.key} run={item} />
+            ) : (
+              <Entry key={item.entry.index} entry={item.entry} keys={keys} onAnswer={answer} />
+            ),
+          )}
           {busy && (
             <div className="acp-working">
               <span className="dot live" /> Working · Esc to stop
@@ -433,12 +440,7 @@ const Entry = memo(
           </div>
         );
       case "thought":
-        return (
-          <details className="acp-thought">
-            <summary>Thinking</summary>
-            <div>{entry.text}</div>
-          </details>
-        );
+        return <Thought text={entry.text} />;
       case "tool":
         return <Tool entry={entry} />;
       case "plan":
@@ -486,104 +488,3 @@ const Entry = memo(
   },
   (a, b) => a.entry === b.entry && a.keys === b.keys,
 );
-
-const STATUS_MARK: Record<string, string> = {
-  pending: "○",
-  in_progress: "◐",
-  completed: "✓",
-  failed: "✗",
-};
-
-function Tool({ entry }: { entry: Extract<AcpEntry, { kind: "tool" }> }) {
-  // Its output is drawn once it is first opened, not before. A long
-  // conversation holds hundreds of closed tool calls, each with up to 64KB
-  // of output, and every one of them was in the page, diffs worked out,
-  // whether or not anyone ever looked.
-  const [opened, setOpened] = useState(false);
-  const detail = entry.content.length > 0 || entry.locations.length > 0;
-  const head = (
-    <>
-      <span className={`mark ${entry.status}`}>{STATUS_MARK[entry.status] ?? "○"}</span>
-      <span className="acp-tool-title">{entry.title}</span>
-      {entry.tool !== "other" && <span className="acp-tag">{entry.tool}</span>}
-    </>
-  );
-  if (!detail)
-    return (
-      <div className="acp-tool">
-        <div className="acp-tool-head">{head}</div>
-      </div>
-    );
-  // Open while an edit waits, so a question about it is answered seeing what
-  // it would write; and when it failed, to show why.
-  const waiting = entry.status === "pending" && entry.content.some((c) => c.type === "diff");
-  const open = waiting || entry.status === "failed";
-  return (
-    <details
-      className="acp-tool"
-      open={open || undefined}
-      onToggle={(e) => {
-        if (e.currentTarget.open) setOpened(true);
-      }}
-    >
-      <summary className="acp-tool-head">{head}</summary>
-      {(open || opened) && (
-        <>
-          {entry.locations.length > 0 && (
-            <div className="acp-locations mono">{entry.locations.join("\n")}</div>
-          )}
-          {entry.content.map((c, i) => (
-            <ToolOutput key={i} content={c} />
-          ))}
-        </>
-      )}
-    </details>
-  );
-}
-
-function ToolOutput({ content }: { content: AcpToolContent }) {
-  if (content.type === "text") return <pre className="acp-output">{content.text}</pre>;
-  return (
-    <div className="acp-diff">
-      <div className="acp-diff-path mono">
-        {content.path}
-        {content.old === null ? " (new)" : ""}
-      </div>
-      <pre>
-        {changedLines(content.old ?? "", content.new).map((l, i) => (
-          <div key={i} className={l.mark === "+" ? "add" : l.mark === "-" ? "del" : "ctx"}>
-            {l.mark} {l.text}
-          </div>
-        ))}
-      </pre>
-    </div>
-  );
-}
-
-/**
- * The lines that changed, with up to three either side: the shared start and
- * end are cut down, and the middle shown as removed then added. Enough to
- * judge an edit by, which is what a permission question needs; the Diff tab
- * has the real thing.
- */
-function changedLines(old: string, now: string): { mark: string; text: string }[] {
-  const a = old === "" ? [] : old.split("\n");
-  const b = now.split("\n");
-  let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) start++;
-  let end = 0;
-  while (
-    end < a.length - start &&
-    end < b.length - start &&
-    a[a.length - 1 - end] === b[b.length - 1 - end]
-  )
-    end++;
-  const context = 3;
-  const out: { mark: string; text: string }[] = [];
-  for (const l of a.slice(Math.max(0, start - context), start)) out.push({ mark: " ", text: l });
-  for (const l of a.slice(start, a.length - end)) out.push({ mark: "-", text: l });
-  for (const l of b.slice(start, b.length - end)) out.push({ mark: "+", text: l });
-  for (const l of b.slice(b.length - end, Math.min(b.length, b.length - end + context)))
-    out.push({ mark: " ", text: l });
-  return out;
-}

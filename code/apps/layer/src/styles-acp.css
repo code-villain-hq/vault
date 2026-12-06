@@ -138,6 +138,40 @@ details.acp-tool > summary {
 details.acp-tool > summary::-webkit-details-marker {
   display: none;
 }
+/* Tool calls and thoughts folded into one row (ACP-24): the row is a tool
+   call's, and what it holds opens under it, indented. */
+.acp-run {
+  font-size: var(--read-small);
+}
+.acp-run > summary {
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  cursor: pointer;
+  list-style: none;
+}
+.acp-run > summary::-webkit-details-marker {
+  display: none;
+}
+.acp-run > summary::after {
+  content: "▸";
+  margin-left: auto;
+  color: var(--muted);
+}
+.acp-run[open] > summary::after {
+  content: "▾";
+}
+.acp-run-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.acp-run-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0 0 14px;
+}
 .acp-tool-title {
   font-family: var(--font-mono);
   overflow: hidden;

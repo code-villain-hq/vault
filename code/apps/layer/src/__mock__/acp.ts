@@ -213,6 +213,24 @@ export function seedAcp(pane: string) {
     ],
     locations: [],
   });
+  // OpenCode's way: bare "execute" titles, a thought between each (ACP-24).
+  const sh = (id: string, title: string) =>
+    push(c, {
+      kind: "tool",
+      id,
+      title,
+      tool: "execute",
+      status: "completed",
+      content: [],
+      locations: [],
+    });
+  push(c, { kind: "thought", text: "Is there a limiter elsewhere already?" });
+  sh("t2a", "execute");
+  push(c, { kind: "thought", text: "Check the middleware." });
+  sh("t2b", 'rg -n "rateLimit" api/src');
+  sh("t2c", "execute");
+  push(c, { kind: "thought", text: "None. Look at the tests." });
+  sh("t2d", "ls api/test/auth");
   push(c, {
     kind: "agent",
     text: "The handler has no limiter yet. I'll add one in **`api/src/auth/limit.ts`** and use it from `login.ts`.",

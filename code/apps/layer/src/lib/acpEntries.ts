@@ -68,3 +68,93 @@ export function layerSaid(text: string): LayerSaid | null {
     rest: nl < 0 ? "" : body.slice(nl + 1).trim(),
   };
 }
+
+/** What a conversation draws: an entry as it is, or a run of them folded (ACP-24). */
+export type AcpItem =
+  | { kind: "entry"; entry: AcpEntry }
+  | { kind: "run"; key: number; entries: AcpEntry[]; summary: string; working: boolean };
+
+type ToolEntry = Extract<AcpEntry, { kind: "tool" }>;
+
+/**
+ * Tool calls and thoughts that follow one another, folded into one row
+ * (ACP-24). An agent runs dozens of commands a turn, and each was a row with
+ * a "Thinking" line between. What needs the user stays out of the fold: a
+ * failed call, an edit waiting on a question; and so do the calls still
+ * running at a run's end, to show the step the agent is on.
+ */
+export function foldRuns(entries: readonly AcpEntry[]): AcpItem[] {
+  const out: AcpItem[] = [];
+  let run: AcpEntry[] = [];
+  const flush = () => {
+    if (run.length === 0) return;
+    // The calls still running at the end, with the thoughts among them.
+    let live = run.length;
+    for (let i = run.length - 1; i >= 0; i--) {
+      const e = run[i];
+      if (e.kind === "tool" && e.status === "completed") break;
+      if (e.kind === "tool") live = i;
+    }
+    const folded = run.slice(0, live);
+    if (folded.length >= 2 && folded.some((e) => e.kind === "tool")) {
+      out.push({
+        kind: "run",
+        key: folded[0].index,
+        entries: folded,
+        summary: summarise(folded),
+        working: folded.some((e) => e.kind === "tool" && e.status === "in_progress"),
+      });
+    } else for (const entry of folded) out.push({ kind: "entry", entry });
+    for (const entry of run.slice(live)) out.push({ kind: "entry", entry });
+    run = [];
+  };
+  for (const entry of entries) {
+    if (entry.kind === "thought" || (entry.kind === "tool" && !standsAlone(entry))) {
+      run.push(entry);
+      continue;
+    }
+    flush();
+    out.push({ kind: "entry", entry });
+  }
+  flush();
+  return out;
+}
+
+/** A failed call shows why; an edit waiting on a question shows what it would write. */
+export function standsAlone(tool: ToolEntry): boolean {
+  return (
+    tool.status === "failed" ||
+    (tool.status === "pending" && tool.content.some((c) => c.type === "diff"))
+  );
+}
+
+/** By kind, the protocol's `ToolKind`: what a folded run did, as a sentence. */
+const DID: Record<string, [string, string, string]> = {
+  execute: ["Ran", "command", "commands"],
+  read: ["Read", "file", "files"],
+  edit: ["Edited", "file", "files"],
+  delete: ["Deleted", "file", "files"],
+  move: ["Moved", "file", "files"],
+  search: ["Searched", "time", "times"],
+  fetch: ["Fetched", "page", "pages"],
+};
+
+function summarise(entries: readonly AcpEntry[]): string {
+  const counts = new Map<string, number>();
+  let thoughts = 0;
+  for (const e of entries) {
+    if (e.kind === "thought" || (e.kind === "tool" && e.tool === "think")) thoughts++;
+    else if (e.kind === "tool") {
+      const kind = DID[e.tool] ? e.tool : "other";
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+  }
+  const parts = [...counts].map(([kind, n]) => {
+    const [verb, one, many] = DID[kind] ?? ["Used", "tool", "tools"];
+    if (n === 1 && one === "time") return `${verb.toLowerCase()} once`;
+    return `${verb.toLowerCase()} ${n} ${n === 1 ? one : many}`;
+  });
+  if (thoughts > 0) parts.push(thoughts === 1 ? "thought once" : `thought ${thoughts} times`);
+  const text = parts.join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
