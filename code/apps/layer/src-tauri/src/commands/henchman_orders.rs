@@ -41,24 +41,37 @@ pub fn henchman_orders(state: State<AppState>) -> Orders {
 
 /// One the user writes in the lair, rather than tells the Henchman.
 #[tauri::command]
-pub fn henchman_order_add(app: AppHandle, state: State<AppState>, text: String) -> Result<Orders> {
-    add(&app, &state, &text)?;
-    Ok(orders(&state))
+pub async fn henchman_order_add(app: AppHandle, text: String) -> Result<Orders> {
+    // Off the command thread: saving writes and syncs the whole config file.
+    let handle = app.clone();
+    super::blocking(app, move |state| {
+        add(&handle, state, &text)?;
+        Ok(orders(state))
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn henchman_order_remove(app: AppHandle, state: State<AppState>, id: String) -> Result<Orders> {
-    remove(&app, &state, &id)?;
-    Ok(orders(&state))
+pub async fn henchman_order_remove(app: AppHandle, id: String) -> Result<Orders> {
+    let handle = app.clone();
+    super::blocking(app, move |state| {
+        remove(&handle, state, &id)?;
+        Ok(orders(state))
+    })
+    .await
 }
 
 /// Leave a task or chat alone, or hand it back (HEN-8). By the key the
 /// lair lists, so a chat that is closed can be handed back too.
 #[tauri::command]
-pub fn henchman_leave_alone(app: AppHandle, state: State<AppState>, key: String, alone: bool) -> Result<Orders> {
-    state.config.update(|c| set_alone(c, &key, alone))?;
-    changed(&app);
-    Ok(orders(&state))
+pub async fn henchman_leave_alone(app: AppHandle, key: String, alone: bool) -> Result<Orders> {
+    let handle = app.clone();
+    super::blocking(app, move |state| {
+        state.config.update(|c| set_alone(c, &key, alone))?;
+        changed(&handle);
+        Ok(orders(state))
+    })
+    .await
 }
 
 pub(crate) fn orders(state: &AppState) -> Orders {

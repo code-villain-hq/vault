@@ -76,7 +76,7 @@ pub async fn jira_connect(
     project_key: Option<String>,
     jql: Option<String>,
 ) -> Result<String> {
-    let before = state.config.read().jira;
+    let before = state.config.with(|c| c.jira.clone());
     let base_url = base_url.trim_end_matches('/').to_string();
     let mut cfg = JiraConfig {
         // Where tickets go (TKT-8) is kept for the same site: changing the
@@ -91,11 +91,15 @@ pub async fn jira_connect(
     };
     // Changing the project key or JQL should not need the token typed again.
     // The site the saved token is for, not the one the workspace has set.
-    let was = secrets::saved_for(secrets::JIRA).or_else(|| before.as_ref().map(|j| j.base_url.clone()));
+    let site = before.as_ref().map(|j| j.base_url.clone());
     // The keychain is asked off the async workers: it can prompt and wait.
     let token = {
         let (typed, url) = (token, cfg.base_url.clone());
-        super::blocking(app.clone(), move |_| stored_or(secrets::JIRA, &typed, "Jira", was.as_deref(), &url)).await?
+        super::blocking(app.clone(), move |_| {
+            let was = secrets::saved_for(secrets::JIRA).or(site);
+            stored_or(secrets::JIRA, &typed, "Jira", was.as_deref(), &url)
+        })
+        .await?
     };
     // Verify before persisting, so a typo never looks like a working setup.
     // A token with scopes is taken only at Atlassian's address for the site,

@@ -32,16 +32,18 @@ pub async fn grafana_connect(
     token: String,
 ) -> Result<usize> {
     let base_url = base_url.trim().trim_end_matches('/').to_string();
-    let was = secrets::saved_for(secrets::GRAFANA).or_else(|| state.config.read().grafana.map(|g| g.base_url));
     let token = {
         let (typed, url) = (token, base_url.clone());
-        super::blocking(app.clone(), move |_| {
+        // The keychain is asked off the async workers: it can prompt and wait.
+        super::blocking(app.clone(), move |state| {
+            let was = secrets::saved_for(secrets::GRAFANA)
+                .or_else(|| state.config.with(|c| c.grafana.as_ref().map(|g| g.base_url.clone())));
             super::stored_or(secrets::GRAFANA, &typed, "Grafana", was.as_deref(), &url)
         })
         .await?
     };
     let loki = loki(Grafana::new(&base_url, &token)?.datasources().await?);
-    let datasource = kept_choice(state.config.read().grafana, &base_url, &loki);
+    let datasource = kept_choice(state.config.with(|c| c.grafana.clone()), &base_url, &loki);
     super::blocking(app, move |state| {
         secrets::set_for(secrets::GRAFANA, &token, &base_url)?;
         state.config.update(|c| c.grafana = Some(GrafanaConfig { base_url, datasource }))
@@ -62,18 +64,26 @@ pub async fn grafana_list_datasources(state: State<'_, AppState>) -> Result<Vec<
 /// None go back to asking them to name one (OBS-5). Checked against the
 /// site, so a uid that is not one of its Loki datasources is never saved.
 #[tauri::command]
-pub async fn grafana_set_datasource(state: State<'_, AppState>, uid: Option<String>) -> Result<()> {
+pub async fn grafana_set_datasource(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    uid: Option<String>,
+) -> Result<()> {
     let (client, _) = grafana_client(&state)?;
     if let Some(uid) = &uid {
         if !loki(client.datasources().await?).iter().any(|d| &d.uid == uid) {
             return Err(Error::Other(format!("{uid} is not a Loki datasource of this Grafana")));
         }
     }
-    state.config.update(|c| {
-        if let Some(g) = c.grafana.as_mut() {
-            g.datasource = uid;
-        }
+    // The config write syncs a file: not on a runtime worker.
+    super::blocking(app, move |state| {
+        state.config.update(|c| {
+            if let Some(g) = c.grafana.as_mut() {
+                g.datasource = uid;
+            }
+        })
     })
+    .await
 }
 
 fn loki(all: Vec<Datasource>) -> Vec<Datasource> {
