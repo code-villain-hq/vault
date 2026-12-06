@@ -47,7 +47,10 @@ pub(super) const TITLE_TAIL: usize = 2048;
 ///
 /// Read from the tail rather than the chunk just read: a title can straddle
 /// two reads, and then neither chunk holds all of it.
-pub(super) fn last_title(tail: &[u8]) -> Option<String> {
+///
+/// Borrowed from `tail` when it is valid UTF-8, so a reader that sees the same
+/// title in every read allocates nothing to find that out.
+pub(super) fn last_title(tail: &[u8]) -> Option<std::borrow::Cow<'_, str>> {
     let mut found = None;
     let mut at = 0;
     while let Some(off) = tail[at..].windows(2).position(|w| w == b"\x1b]") {
@@ -61,7 +64,7 @@ pub(super) fn last_title(tail: &[u8]) -> Option<String> {
         let Some(end) = rest.iter().position(|&b| b == 0x07 || b == 0x1b) else {
             break;
         };
-        found = Some(String::from_utf8_lossy(&rest[..end]).to_string());
+        found = Some(String::from_utf8_lossy(&rest[..end]));
         at = start + 2 + end;
     }
     found
@@ -93,7 +96,7 @@ mod tests {
 
     #[test]
     fn the_last_whole_title_is_the_one_read() {
-        let t = |b: &[u8]| last_title(b);
+        let t = |b: &[u8]| last_title(b).map(|t| t.into_owned());
         assert_eq!(t(b"\x1b]0;\xe2\x97\x87  Ready (api)\x07drawn"), Some("◇  Ready (api)".into()));
         // Two in one read: the later wins. ST ends one as well as BEL does.
         assert_eq!(t(b"\x1b]2;one\x07text\x1b]0;two\x1b\\more"), Some("two".into()));

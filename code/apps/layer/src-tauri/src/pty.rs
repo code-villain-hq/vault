@@ -688,6 +688,8 @@ impl PtyManager {
             std::thread::spawn(move || {
                 let mut buf = [0u8; 8192];
                 let mut scratch = Vec::with_capacity(NOTICE_TAIL);
+                // The last title copied out of the output, to compare the next read with.
+                let mut last_read = String::new();
                 loop {
                     match reader.read(&mut buf) {
                         Ok(0) | Err(_) => break,
@@ -706,11 +708,19 @@ impl PtyManager {
                                 out.push(&buf[..n]);
                                 let tail = &out.scrollback[out.scrollback.len().saturating_sub(NOTICE_TAIL)..];
                                 let found = if scan { notice_in(tail, &mut scratch) } else { None };
+                                // A CLI that repaints the same title with every read
+                                // is compared before it is copied.
                                 let title = reads_title
                                     .then(|| {
                                         last_title(&out.scrollback[out.scrollback.len().saturating_sub(TITLE_TAIL)..])
                                     })
-                                    .flatten();
+                                    .flatten()
+                                    .filter(|t| t.as_ref() != last_read)
+                                    .map(|t| {
+                                        let t = t.into_owned();
+                                        last_read.clone_from(&t);
+                                        t
+                                    });
                                 (found, title)
                             };
                             pane.printed.send_modify(|_| {});
