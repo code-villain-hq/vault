@@ -33,7 +33,12 @@ fn local_origin(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next()?;
     // `host_of` reads past a userinfo part; an origin has none.
-    if authority.contains('@') || !sites::host_of(url).is_some_and(|h| sites::is_local(&h)) {
+    // A backslash or a control character is where Chrome and a plain split
+    // part ways over where the host ends.
+    if authority.contains(['@', '\\'])
+        || authority.chars().any(char::is_control)
+        || !sites::host_of(url).is_some_and(|h| sites::is_local(&h))
+    {
         return None;
     }
     Some(format!("{}://{}", scheme.to_ascii_lowercase(), authority.to_ascii_lowercase()))

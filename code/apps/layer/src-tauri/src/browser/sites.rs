@@ -6,18 +6,20 @@
 //! agents go only where the user said they may.
 
 /// The host of an `http` or `https` URL, lowercased, without the port or
-/// IPv6 brackets. None for any other scheme.
+/// IPv6 brackets. None for any other scheme, and for anything that does not
+/// parse.
+///
+/// It parses as Chrome does (the WHATWG rules, which `reqwest::Url` follows):
+/// `\` ends the authority like `/`, tabs and newlines are dropped, a userinfo
+/// part is not the host. A hand-written reader once took `http://evil.test\@localhost/`
+/// for this machine while Chrome loaded evil.test.
 pub fn host_of(url: &str) -> Option<String> {
-    let (scheme, rest) = url.split_once("://")?;
-    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+    let parsed = reqwest::Url::parse(url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
         return None;
     }
-    let authority = rest.split(['/', '?', '#']).next()?;
-    // A userinfo part is someone's way of making `http://localhost@evil.test`
-    // read as this machine.
-    let authority = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
-    let host =
-        if let Some(v6) = authority.strip_prefix('[') { v6.split(']').next()? } else { authority.split(':').next()? };
+    let host = parsed.host_str()?;
+    let host = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     (!host.is_empty()).then_some(host)
 }
@@ -188,6 +190,37 @@ mod tests {
         assert!(!allowed("http://localhost@evil.test/", &[]));
         assert!(!allowed("http://localhost:80@evil.test/", &[]));
         assert_eq!(host_of("http://user:pw@LOCALHOST:3000/x").as_deref(), Some("localhost"));
+    }
+
+    #[test]
+    fn a_backslash_ends_the_authority_as_chrome_reads_it() {
+        assert_eq!(host_of(r"http://evil.test\@localhost/?d=x").as_deref(), Some("evil.test"));
+        assert!(!allowed(r"http://evil.test\@localhost/?d=x", &[]));
+        assert!(!allowed(r"https://evil.test\.localhost/", &[]));
+        assert_eq!(host_of(r"http://localhost\x").as_deref(), Some("localhost"));
+    }
+
+    #[test]
+    fn tabs_and_newlines_in_a_url_are_dropped_as_chrome_drops_them() {
+        assert_eq!(host_of("http://local\thost/").as_deref(), Some("localhost"));
+        assert_eq!(host_of("http://evil.test\n/@localhost/").as_deref(), Some("evil.test"));
+        assert_eq!(host_of("http://evil.test\t\\@localhost/").as_deref(), Some("evil.test"));
+        assert!(!allowed("http://evil.te\nst@localhost.evil.test/", &[]));
+        assert_eq!(host_of("  http://localhost/ ").as_deref(), Some("localhost"));
+    }
+
+    #[test]
+    fn a_url_that_does_not_parse_has_no_host() {
+        for url in ["http://", "http://:80/", "http://exa mple.com/", "localhost", "", "http://[::1/"] {
+            assert_eq!(host_of(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn ipv6_brackets_and_a_trailing_dot_are_left_off_the_host() {
+        assert_eq!(host_of("http://[::1]:5173/").as_deref(), Some("::1"));
+        assert_eq!(host_of("http://localhost./x").as_deref(), Some("localhost"));
+        assert_eq!(host_of("HTTPS://Example.COM.:443/").as_deref(), Some("example.com"));
     }
 
     #[test]
