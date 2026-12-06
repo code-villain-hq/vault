@@ -49,6 +49,8 @@ reqwest = { version = "0.13.5", default-features = false, features = [
   "charset",
   "system-proxy",
 ] }
+# Requests to addresses a site names (Jira's icons) reach public ones only.
+code-villain-net = { path = "../../../kit/net" }
 # The Slack bot's Socket Mode connection (BOT-1): reqwest has no
 # websocket client. rustls with the system's roots.
 tokio-tungstenite = { version = "0.30", default-features = false, features = [

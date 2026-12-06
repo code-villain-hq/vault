@@ -51,6 +51,37 @@ pub struct Myself {
     pub account_id: String,
 }
 
+const ICON_MAX: usize = 256 * 1024;
+
+fn public_icon_client() -> Option<reqwest::Client> {
+    static CLIENT: std::sync::OnceLock<Option<reqwest::Client>> = std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| {
+            code_villain_net::client(code_villain_net::Reach::Public)
+                .timeout(std::time::Duration::from_secs(30))
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .user_agent("villain-layer")
+                .build()
+                .ok()
+        })
+        .clone()
+}
+
+/// The body, or None once it passes `max` bytes (the rest is not read).
+async fn read_capped(res: &mut reqwest::Response, max: usize) -> Option<Vec<u8>> {
+    if res.content_length().is_some_and(|n| n > max as u64) {
+        return None;
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = res.chunk().await.ok()? {
+        if body.len() + chunk.len() > max {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Some(body)
+}
+
 impl Jira {
     pub fn new(cfg: &JiraConfig, token: &str) -> Result<Self> {
         super::require_https(&cfg.base_url, "The Jira site")?;
@@ -189,11 +220,20 @@ impl Jira {
             }
             None => url.to_string(),
         };
-        let mut req = self.client.get(&url);
+        // An icon of another host is whatever the site says: a loopback or
+        // intranet address too. Those go through a client that reaches public
+        // addresses only (checked on the resolved address and every redirect).
+        let client = if own {
+            self.client.clone()
+        } else {
+            code_villain_net::public(&reqwest::Url::parse(&url).ok()?).then_some(())?;
+            public_icon_client()?
+        };
+        let mut req = client.get(&url);
         if own {
             req = req.header("Authorization", &self.auth);
         }
-        let res = req.send().await.ok()?;
+        let mut res = req.send().await.ok()?;
         if !res.status().is_success() {
             return None;
         }
@@ -208,9 +248,10 @@ impl Jira {
             .unwrap_or("image/png")
             .to_string();
 
-        let bytes = res.bytes().await.ok()?;
-        // Guard against anything that is obviously not an icon.
-        if bytes.is_empty() || bytes.len() > 256 * 1024 {
+        // Read only up to the cap: `bytes()` took the whole body first, so a
+        // site could send gigabytes as an "icon".
+        let bytes = read_capped(&mut res, ICON_MAX).await?;
+        if bytes.is_empty() {
             return None;
         }
         let b64 = base64::engine::general_purpose::STANDARD.encode(&bytes);

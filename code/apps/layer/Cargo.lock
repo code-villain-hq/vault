@@ -752,6 +752,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "code-villain-net"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "code-villain-notify"
 version = "0.1.0"
 dependencies = [
@@ -6751,6 +6760,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "code-villain-desktop",
+ "code-villain-net",
  "code-villain-notify",
  "code-villain-webview",
  "futures-util",
