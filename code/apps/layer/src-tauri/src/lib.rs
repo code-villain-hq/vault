@@ -139,6 +139,10 @@ pub fn run() {
             let handle = app.handle();
             let profile = profiles::current();
             secrets::use_service(&profile.service());
+            // Read the keychain now, on its own thread, so a prompt is
+            // answered once here and the first token read later does not
+            // hold runtime workers behind it.
+            secrets::warm();
             // Only Default was ever saved under the old identifier.
             if profile.is_default() {
                 previous::adopt(handle);

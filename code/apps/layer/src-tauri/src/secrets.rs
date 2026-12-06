@@ -136,8 +136,6 @@ fn read_bundle() -> Result<Bundle> {
 
 /// Read the keychain now, on a thread of its own, so the prompt (if any)
 /// is answered once at startup and no tokio worker waits for it later.
-// Called from the startup hook in lib.rs, which is another change's file.
-#[allow(dead_code)]
 pub fn warm() {
     if cfg!(test) {
         return;
