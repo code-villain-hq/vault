@@ -31,6 +31,9 @@ import { Markdown } from "./Markdown";
 import { TerminalPane } from "./Terminal";
 import { ErrorMessage, useFailure } from "./ui";
 
+/** How many entries a conversation draws until asked for more. */
+const DRAWN_AT_FIRST = 200;
+
 /* oxlint-disable react/no-array-index-key -- what an agent sent, in order: its plan's steps, tool output and pasted images have no ids */
 
 /**
@@ -89,6 +92,9 @@ function AcpPane({
   // coming back draws at once and asks only for what changed since.
   const [view, setView] = useState<AcpView | null>(() => heldConversation(pane.id).view);
   const [entries, setEntries] = useState<AcpEntry[]>(() => heldConversation(pane.id).entries);
+  // A pane keeps up to 2000 entries, and drawing them all made every update
+  // slow: only the latest are drawn, and the button shows more.
+  const [drawn, setDrawn] = useState(DRAWN_AT_FIRST);
   const pulling = useRef(false);
   const again = useRef(false);
 
@@ -232,7 +238,12 @@ function AcpPane({
               <div>{view?.ready ? "Ask it anything. Type / for its commands." : "Starting…"}</div>
             </div>
           )}
-          {entries.map((e) => (
+          {entries.length > drawn && (
+            <button className="ui-button" onClick={() => setDrawn((n) => n + DRAWN_AT_FIRST)}>
+              Show earlier ({entries.length - drawn})
+            </button>
+          )}
+          {entries.slice(-drawn).map((e) => (
             <Entry key={e.index} entry={e} keys={keys} onAnswer={answer} />
           ))}
           {busy && (
