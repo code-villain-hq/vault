@@ -69,7 +69,7 @@ pub(crate) fn remember_pane(app: &AppHandle, state: &AppState, pane: &PaneInfo, 
     // A chat with a Slack thread, put back, restarted or reopened, goes on
     // posting to it (BOT-4).
     if pane.acp && pane.task_id == super::CHAT_TASK_ID {
-        state.slack_bot.adopt(pane, &state.config.read().slack_threads);
+        state.config.with(|c| state.slack_bot.adopt(pane, &c.slack_threads));
     }
 }
 
@@ -222,11 +222,11 @@ fn wait_for_the_rest(saved: &mut Vec<SavedPane>, putting_back: &HashSet<String>)
 /// or repository has since gone is dropped rather than failing the restore.
 pub fn restore_panes(app: &AppHandle) {
     let state = app.state::<AppState>();
-    if !state.config.read().ui.restore_panes {
+    if !state.config.with(|c| c.ui.restore_panes) {
         return;
     }
 
-    let saved = panes_to_restore(state.config.read().saved_panes, RESTORE_LIMIT, super::henchman::is_saved);
+    let saved = panes_to_restore(state.config.with(|c| c.saved_panes.clone()), RESTORE_LIMIT, super::henchman::is_saved);
     // What does not come back now waits rather than being forgotten. It was
     // forgotten here, and the notice said only "Restored 12 of 14 panes":
     // nothing in the app could bring the other two back.
@@ -249,9 +249,11 @@ pub fn restore_panes(app: &AppHandle) {
     // entry is taken off only then. Clearing it up front meant a restore that
     // failed — or an app killed part-way through one — lost the record of
     // what had been open.
-    let forget = |id: &str| {
-        let _ = state.config.update(|c| c.saved_panes.retain(|p| p.id != id));
-    };
+    // Taken off together once the loop is done: each was a whole-file write
+    // and sync, one per pane, while agents were still starting. A launch that
+    // is killed part-way keeps every old entry, so nothing is lost; the
+    // panes already back were recorded as they opened.
+    let mut gone: HashSet<String> = HashSet::new();
 
     // Which agent has already resumed in which folder this restore. Two
     // agents in one folder both ran `--continue`, which picks the newest
@@ -290,9 +292,11 @@ pub fn restore_panes(app: &AppHandle) {
                 if super::henchman::is_henchman(&p) {
                     super::henchman_feed::greet();
                 }
-                forget(&pane.id)
+                gone.insert(pane.id.clone());
             }
-            Back::Gone(_) => forget(&pane.id),
+            Back::Gone(_) => {
+                gone.insert(pane.id.clone());
+            }
             Back::Failed(e) => {
                 eprintln!("could not restore a pane: {e}");
                 let _ = state.config.update(|c| restore_failed(c, &pane.id));
@@ -306,6 +310,9 @@ pub fn restore_panes(app: &AppHandle) {
                 }
             }
         }
+    }
+    if !gone.is_empty() {
+        let _ = state.config.update(|c| c.saved_panes.retain(|p| !gone.contains(&p.id)));
     }
 }
 
