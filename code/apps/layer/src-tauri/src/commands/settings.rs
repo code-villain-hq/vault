@@ -14,7 +14,7 @@ use crate::error::{Error, Result};
 use crate::secrets;
 use crate::shellenv;
 
-use super::{AppNotice, AppState};
+use super::{blocking, AppNotice, AppState};
 
 #[cfg(target_os = "macos")]
 mod legacy_banner;
@@ -88,8 +88,11 @@ pub struct WorkspaceView {
 
 #[tauri::command]
 pub fn get_settings(state: State<AppState>) -> Settings {
-    let c = state.config.read();
-    Settings {
+    // Not inside `with`: it takes the config's lock again.
+    let worktree_root = state.config.worktree_root().to_string_lossy().to_string();
+    // Read in place, not through `read()`: the window asks on every change,
+    // and that copied the whole config for a few dozen fields.
+    state.config.with(|c| Settings {
         ui: c.ui.clone(),
         // These configs are only persisted after the token verified, so their
         // presence is the connection state. No keychain read, no password prompt.
@@ -106,15 +109,15 @@ pub fn get_settings(state: State<AppState>) -> Settings {
         github_sources: c.github_source_list(),
         github_legacy_host: c.github_sources.legacy_host.clone(),
         github_issue_source: c.github_issue_host().map(str::to_string),
-        slack_connected: super::notifications(&c).is_some(),
+        slack_connected: super::notifications(c).is_some(),
         grafana_connected: c.grafana.is_some(),
         posthog_connected: c.posthog.is_some(),
         log_sources: c.log_sources.clone(),
         log_scanned_today: super::scanned_today(),
-        phone_open: c.phone.tailscale || c.phone.home,
+        phone_open: c.phone.tailscale,
         browser_sites: c.browser.sites.clone(),
         browser_sign_ins: c.browser.sign_ins.clone(),
-        worktree_root: state.config.worktree_root().to_string_lossy().to_string(),
+        worktree_root,
         worktree_root_is_default: c.worktree_root.is_none(),
         spec_first: c.spec_first,
         default_toolset: c.default_toolset.clone(),
@@ -125,16 +128,16 @@ pub fn get_settings(state: State<AppState>) -> Settings {
             admin: at.is_admin(),
             connections: c.shared.held.iter().map(|(kind, h)| (kind.clone(), h.settings.clone())).collect(),
         }),
-        jira: c.jira,
-        slack: c.slack,
-        grafana: c.grafana,
-        posthog: c.posthog,
-        slack_bot: c.slack_bot,
-        agent_models: c.agent_models,
+        jira: c.jira.clone(),
+        slack: c.slack.clone(),
+        grafana: c.grafana.clone(),
+        posthog: c.posthog.clone(),
+        slack_bot: c.slack_bot.clone(),
+        agent_models: c.agent_models.clone(),
         henchman_on: !c.henchman.off,
-        henchman_instructions: c.henchman.instructions,
-        henchman: c.henchman.agent,
-    }
+        henchman_instructions: c.henchman.instructions.clone(),
+        henchman: c.henchman.agent.clone(),
+    })
 }
 
 /// Notices queued before the UI was listening — MCP bind failure, restore
@@ -145,7 +148,13 @@ pub fn take_notices(state: State<AppState>) -> Vec<AppNotice> {
 }
 
 #[tauri::command]
-pub fn set_ui_prefs(app: AppHandle, state: State<AppState>, ui: UiPrefs) -> Result<()> {
+pub async fn set_ui_prefs(app: AppHandle, ui: UiPrefs) -> Result<()> {
+    // Off the command thread: saving writes and syncs the whole config file,
+    // and a slider drag saves on every step.
+    blocking(app.clone(), move |state| set_ui_prefs_inner(&app, state, ui)).await
+}
+
+fn set_ui_prefs_inner(app: &AppHandle, state: &AppState, ui: UiPrefs) -> Result<()> {
     // Clamp rather than reject: the UI sends slider values.
     let ui = UiPrefs {
         scale: ui.scale.clamp(0.8, 1.6),
@@ -168,12 +177,12 @@ pub fn set_ui_prefs(app: AppHandle, state: State<AppState>, ui: UiPrefs) -> Resu
         review_after_push: ui.review_after_push,
         plan_build: ui.plan_build,
     };
-    let before = state.config.read().ui.theme;
+    let before = state.config.with(|c| c.ui.theme.clone());
     let theme = ui.theme.clone();
     let pane_limit = ui.pane_limit;
     state.config.update(|c| c.ui = ui)?;
     state.ptys.set_limit(pane_limit);
-    crate::theme::apply(&app, &theme);
+    crate::theme::apply(app, &theme);
     // A paired phone draws in the app's theme too, and would otherwise not
     // know until a pane changed.
     if theme != before {
@@ -276,13 +285,13 @@ fn spawn_banner(post: BannerPost) -> Result<()> {
 /// or update the task's spec before it changes code. Takes effect for the
 /// context files and opening prompts written from now on.
 #[tauri::command]
-pub fn set_spec_first(state: State<AppState>, on: bool) -> Result<()> {
-    state.config.update(|c| c.spec_first = on)
+pub async fn set_spec_first(app: AppHandle, on: bool) -> Result<()> {
+    blocking(app, move |state| state.config.update(|c| c.spec_first = on)).await
 }
 
 #[tauri::command]
-pub fn set_worktree_root(state: State<AppState>, path: Option<String>) -> Result<()> {
-    state.config.update(|c| c.worktree_root = path.filter(|p| !p.trim().is_empty()))
+pub async fn set_worktree_root(app: AppHandle, path: Option<String>) -> Result<()> {
+    blocking(app, move |state| state.config.update(|c| c.worktree_root = path.filter(|p| !p.trim().is_empty()))).await
 }
 
 /// Off the command thread: deleting the token goes through the keychain,
