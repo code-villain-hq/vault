@@ -60,7 +60,8 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, choice: &str) {
 /// The window's background, in whichever appearance it has now: also when
 /// macOS switches between light and dark under "system".
 pub fn repaint<R: Runtime>(window: &Window<R>) {
-    let choice = window.try_state::<AppState>().map(|state| state.config.with(|c| c.ui.theme.clone())).unwrap_or_default();
+    let choice =
+        window.try_state::<AppState>().map(|state| state.config.with(|c| c.ui.theme.clone())).unwrap_or_default();
     paint(window, &choice);
 }
 
