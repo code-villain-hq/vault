@@ -610,17 +610,21 @@ pub(super) async fn read_task_prs(state: &AppState, task_id: &str, finish_prefli
                                     };
                                     (pr, checks)
                                 };
-                                let ((pr, checks), reviews, to_reply) = tokio::join!(
-                                    details,
-                                    client.reviews(owner, name, number),
-                                    client.pr_to_reply(owner, name, number),
-                                );
+                                // The reply count's GraphQL answer carries the
+                                // reviews too; REST is only the fallback when
+                                // that query failed.
+                                let ((pr, checks), replies) =
+                                    tokio::join!(details, client.pr_to_reply(owner, name, number));
+                                let (to_reply, reviews) = match replies {
+                                    Ok((n, reviews)) => (n, reviews),
+                                    Err(_) => (0, client.reviews(owner, name, number).await.unwrap_or_default()),
+                                };
 
                                 row.checks = checks.checks;
                                 row.checks_state = checks.checks_state;
-                                row.reviews = reviews.unwrap_or_default();
+                                row.reviews = reviews;
                                 row.verdict = github::verdict(&row.reviews).to_string();
-                                row.to_reply = to_reply.unwrap_or(0);
+                                row.to_reply = to_reply;
                                 row.pr = Some(pr);
                             } else {
                                 // Closed is final: its checks and reviews will not

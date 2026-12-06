@@ -110,20 +110,40 @@ impl GitHub {
     }
 
     async fn json(&self, rb: reqwest::RequestBuilder) -> Result<Value> {
-        let res = rb.send().await?;
+        let mut req = rb.build()?;
+        // A GET that GitHub answers 304 to costs no rate limit, so repeat
+        // sweeps of unchanged pull requests are free instead of ~4k an hour.
+        let key = (req.method() == reqwest::Method::GET).then(|| {
+            let accept = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or_default();
+            etag_key(&self.api_origin, &self.token, req.url().as_str(), accept)
+        });
+        if let Some(etag) = key.as_deref().and_then(|k| etags().get(k)) {
+            if let Ok(v) = reqwest::header::HeaderValue::from_str(&etag.0) {
+                req.headers_mut().insert(reqwest::header::IF_NONE_MATCH, v);
+            }
+        }
+        let res = self.client.execute(req).await?;
         if res.url().origin().ascii_serialization() != self.api_origin {
             return Err(Error::Other("GitHub redirected the API request to another site.".into()));
         }
         let status = res.status();
+        if status == reqwest::StatusCode::NOT_MODIFIED {
+            if let Some(body) = key.as_deref().and_then(|k| etags().get(k)).map(|e| e.1) {
+                return parse_body(&body);
+            }
+            // Evicted between the request and its answer: ask again plainly.
+            return Err(Error::Other("GitHub answered 304 for a page no longer cached.".into()));
+        }
         let sso = res.headers().get("x-github-sso").and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let etag = res.headers().get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let body = res.text().await?;
         if !status.is_success() {
             return Err(failure(status, sso.as_deref(), &body));
         }
-        if body.trim().is_empty() {
-            return Ok(Value::Null);
+        if let (Some(k), Some(etag)) = (key, etag) {
+            etags().put(k, etag, body.clone());
         }
-        Ok(serde_json::from_str(&body)?)
+        parse_body(&body)
     }
 
     /// A GraphQL query. GitHub answers 200 with a failure inside, so the
@@ -337,8 +357,10 @@ impl GitHub {
     /// its card's Feedback button (PR-6).
     ///
     /// Lighter than [`Self::pr_feedback`], since the sweep asks this of every
-    /// open PR: one page, and each thread's last comment only.
-    pub async fn pr_to_reply(&self, owner: &str, repo: &str, number: u64) -> Result<u32> {
+    /// open PR: one page, and each thread's last comment only. The same answer
+    /// carries the newest hundred reviews, which is all the verdict needs, so
+    /// the sweep does not page through REST's `reviews` as well.
+    pub async fn pr_to_reply(&self, owner: &str, repo: &str, number: u64) -> Result<(u32, Vec<Review>)> {
         const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
           repository(owner: $owner, name: $name) {
             pullRequest(number: $number) {
@@ -352,7 +374,7 @@ impl GitHub {
           }
         }";
         let v = self.graphql(QUERY, json!({ "owner": owner, "name": repo, "number": number })).await?;
-        Ok(to_reply(&parse_feedback(&v)?))
+        Ok((to_reply(&parse_feedback(&v)?), parse_reviews(&v)))
     }
 
     /// Check runs on a ref that failed, with what they said about it.
@@ -561,6 +583,73 @@ fn to_pr(v: &Value) -> PullRequest {
             .unwrap_or_else(|| v.get("merged_at").and_then(|m| m.as_str()).is_some()),
         comments: n(v, "comments"),
         review_comments: n(v, "review_comments"),
+    }
+}
+
+fn parse_body(body: &str) -> Result<Value> {
+    if body.trim().is_empty() {
+        return Ok(Value::Null);
+    }
+    Ok(serde_json::from_str(body)?)
+}
+
+/// The cache is per process and the client is built per call, so it lives
+/// here. The key carries the token's hash: one account's cached body is never
+/// served to another, which would show it a pull request it cannot read.
+fn etag_key(origin: &str, token: &str, url: &str, accept: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    token.hash(&mut h);
+    format!("{origin}\n{:016x}\n{accept}\n{url}", h.finish())
+}
+
+fn etags() -> std::sync::MutexGuard<'static, EtagCache> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<EtagCache>> = std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| std::sync::Mutex::new(EtagCache::new(ETAG_ENTRIES)))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+const ETAG_ENTRIES: usize = 400;
+/// A body this big is a diff or a log, which changes too often to pay for the
+/// memory it would hold.
+const ETAG_MAX_BODY: usize = 512 * 1024;
+
+/// Remembered answers to GETs, newest kept, oldest dropped.
+struct EtagCache {
+    cap: usize,
+    map: std::collections::HashMap<String, (String, String)>,
+    order: std::collections::VecDeque<String>,
+}
+
+impl EtagCache {
+    fn new(cap: usize) -> Self {
+        Self { cap, map: Default::default(), order: Default::default() }
+    }
+
+    fn get(&self, key: &str) -> Option<(String, String)> {
+        self.map.get(key).cloned()
+    }
+
+    fn put(&mut self, key: String, etag: String, body: String) {
+        if body.len() > ETAG_MAX_BODY {
+            self.map.remove(&key);
+            self.order.retain(|k| *k != key);
+            return;
+        }
+        if self.map.insert(key.clone(), (etag, body)).is_some() {
+            self.order.retain(|k| *k != key);
+        }
+        self.order.push_back(key);
+        while self.map.len() > self.cap {
+            match self.order.pop_front() {
+                Some(old) => {
+                    self.map.remove(&old);
+                }
+                None => break,
+            }
+        }
     }
 }
 
@@ -817,6 +906,24 @@ pub(crate) fn parse_feedback(v: &Value) -> Result<PrFeedback> {
         reviews: nodes("/reviews/nodes").iter().map(parse_note).filter(|r| !r.body.is_empty()).collect(),
         comments: nodes("/comments/nodes").iter().map(parse_note).filter(|c| !c.body.is_empty()).collect(),
     })
+}
+
+/// The reviews inside a GraphQL answer, oldest first, as [`Review`]s.
+/// Unlike the feedback's notes, bodiless ones stay: a bare approval is the
+/// review that matters most to the verdict.
+pub(crate) fn parse_reviews(v: &Value) -> Vec<Review> {
+    let text = |r: &Value, p: &str| r.pointer(p).and_then(|x| x.as_str()).map(str::to_string);
+    v.pointer("/data/repository/pullRequest/reviews/nodes")
+        .and_then(|n| n.as_array())
+        .into_iter()
+        .flatten()
+        .map(|r| Review {
+            author: text(r, "/author/login").unwrap_or_default(),
+            state: text(r, "/state").unwrap_or_default(),
+            submitted_at: text(r, "/submittedAt"),
+            url: text(r, "/url").unwrap_or_default(),
+        })
+        .collect()
 }
 
 /// What waits on the PR's author: open threads someone else spoke last on,
@@ -1077,5 +1184,58 @@ mod tests {
         let v =
             json!({ "data": { "repository": null }, "errors": [{ "message": "Could not resolve to a Repository" }] });
         assert!(parse_feedback(&v).unwrap_err().to_string().contains("Could not resolve"));
+    }
+
+    #[test]
+    fn the_etag_cache_drops_the_oldest_answer_when_full() {
+        let mut c = EtagCache::new(2);
+        c.put("a".into(), "e1".into(), "one".into());
+        c.put("b".into(), "e2".into(), "two".into());
+        c.put("c".into(), "e3".into(), "three".into());
+        assert!(c.get("a").is_none());
+        assert_eq!(c.get("b"), Some(("e2".into(), "two".into())));
+        assert_eq!(c.get("c"), Some(("e3".into(), "three".into())));
+    }
+
+    #[test]
+    fn the_etag_cache_refreshes_a_page_that_changed_instead_of_keeping_both() {
+        let mut c = EtagCache::new(2);
+        c.put("a".into(), "e1".into(), "one".into());
+        c.put("b".into(), "e2".into(), "two".into());
+        c.put("a".into(), "e3".into(), "uno".into());
+        c.put("c".into(), "e4".into(), "three".into());
+        assert!(c.get("b").is_none());
+        assert_eq!(c.get("a"), Some(("e3".into(), "uno".into())));
+    }
+
+    #[test]
+    fn the_etag_cache_does_not_hold_huge_bodies() {
+        let mut c = EtagCache::new(2);
+        c.put("a".into(), "e1".into(), "small".into());
+        c.put("a".into(), "e2".into(), "x".repeat(ETAG_MAX_BODY + 1));
+        assert!(c.get("a").is_none());
+    }
+
+    #[test]
+    fn one_token_never_gets_another_tokens_cached_page() {
+        let url = "https://api.github.com/repos/a/b/pulls/1";
+        let mine = etag_key("https://api.github.com", "token-a", url, "application/json");
+        assert_ne!(mine, etag_key("https://api.github.com", "token-b", url, "application/json"));
+        assert_ne!(mine, etag_key("https://ghe.example.com", "token-a", url, "application/json"));
+        assert_ne!(mine, etag_key("https://api.github.com", "token-a", url, "application/vnd.github.diff"));
+        assert!(!mine.contains("token-a"));
+    }
+
+    #[test]
+    fn reviews_come_out_of_the_graphql_answer_with_bare_approvals_kept() {
+        let v = json!({ "data": { "repository": { "pullRequest": { "reviews": { "nodes": [
+            { "author": { "login": "ada" }, "state": "CHANGES_REQUESTED", "body": "no", "url": "u1", "submittedAt": "2026-11-01T09:00:00Z" },
+            { "author": { "login": "ada" }, "state": "APPROVED", "body": "", "url": "u2", "submittedAt": "2026-11-02T09:00:00Z" },
+        ] } } } } });
+        let reviews = parse_reviews(&v);
+        assert_eq!(reviews.len(), 2);
+        assert_eq!(reviews[1].author, "ada");
+        assert_eq!(reviews[1].submitted_at.as_deref(), Some("2026-11-02T09:00:00Z"));
+        assert_eq!(verdict(&reviews), "approved");
     }
 }
