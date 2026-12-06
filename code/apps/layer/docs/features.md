@@ -2321,9 +2321,7 @@ ring marks where it clicked.
   start. A version no browser runs from any more is deleted. Only an address
   on Google's own storage
   (`https://storage.googleapis.com/chrome-for-testing-public/`) is
-  downloaded. Before anything of a download runs, its app MUST pass
-  `codesign --verify --deep --strict` and be signed by Google's team
-  (`EQHXZ8M8AV`); otherwise it is not installed and the panel says why.
+  downloaded.
 - **BRW-2** An agent's tools MUST act on its own task's tab, found from the
   pane that calls (`X-Villain-Pane`). The chats have one browser between
   them, as a task's agents share the task's, shown beside them by the
