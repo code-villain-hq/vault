@@ -314,6 +314,7 @@ mod tests {
             dialog: None,
             opener: opener.map(str::to_string),
             secret: None,
+            agent_script: false,
             screencasts: 0,
             windows: Default::default(),
         }

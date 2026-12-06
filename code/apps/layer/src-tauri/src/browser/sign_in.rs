@@ -71,11 +71,33 @@ impl Browser {
         self.inner.lock().active(task).and_then(|t| t.secret)
     }
 
+    /// An agent's script is about to run in the page's document.
+    pub fn mark_agent_script(&self, task: &str) {
+        if let Some(t) = self.inner.lock().active_mut(task) {
+            t.agent_script = true;
+        }
+    }
+
+    pub fn agent_script_ran(&self, task: &str) -> bool {
+        self.inner.lock().active(task).is_some_and(|t| t.agent_script)
+    }
+
     fn mark_secret(&self, task: &str, node: i64) {
         if let Some(t) = self.inner.lock().active_mut(task) {
             t.secret = Some(node);
         }
     }
+}
+
+/// Why `browser_sign_in` is refused on a page that agent script has run in.
+/// Filling a field fires input events, so a listener the script left behind
+/// could copy the password somewhere the agent reads (BRW-19). None when the
+/// page is clean.
+pub fn script_refusal(script_ran: bool) -> Option<&'static str> {
+    script_ran.then_some(
+        "JavaScript an agent ran is still in this page, and could copy a password as it is filled in: \
+         navigate or reload the page first (browser_navigate to its address), then sign in",
+    )
 }
 
 /// The saved sign-ins for the page at `url`: those saved for its own site
@@ -316,6 +338,11 @@ mod tests {
         let tool = |name: &'static str, args: Value| call(handle, name, args, Some(&pane));
         let secret = "s3cret-Pw";
 
+        tool("browser_navigate", json!({ "url": format!("{base}/") })).await.unwrap();
+        // Script an agent ran could hook the field: a fresh document first.
+        tool("browser_evaluate", json!({ "expression": "1" })).await.unwrap();
+        let hooked = tool("browser_sign_in", json!({ "password_field": "e1" })).await.unwrap_err();
+        assert!(hooked.to_string().contains("navigate or reload"), "{hooked}");
         let form = text(&tool("browser_navigate", json!({ "url": format!("{base}/") })).await.unwrap());
         let (email, pw) = (ref_of(&form, "textbox \"Email\""), ref_of(&form, "textbox \"Password\""));
 
@@ -364,6 +391,22 @@ mod tests {
 
         state.browser.shutdown(Duration::from_secs(3));
         state.ptys.shutdown(Duration::from_secs(1));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_page_an_agent_ran_script_in_is_not_signed_in_to_until_it_is_a_new_document() {
+        let why = script_refusal(true).unwrap();
+        assert!(why.contains("navigate or reload"), "{why}");
+        assert_eq!(script_refusal(false), None);
+    }
+
+    #[test]
+    fn a_task_with_no_tab_has_run_no_agent_script() {
+        let (app, root, _) = crate::browser::tests::app_in_task();
+        let state = app.state::<AppState>();
+        state.browser.mark_agent_script("no-such-task");
+        assert!(!state.browser.agent_script_ran("no-such-task"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

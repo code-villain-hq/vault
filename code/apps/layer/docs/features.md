@@ -699,9 +699,9 @@ integrations, the app's tools, the repos and the tasks in flight.
   working on the task from the chat, so its pane is never one of the
   task's: without this, the task read "No panes yet" while the work was
   being done. The chat is known by its room folder, which outlives the
-  pane's id across a restart. Which pane called comes from `X-Villain-Pane`,
-  filled in by each CLI from `VILLAIN_PANE`. It is not a credential: an
-  agent could name another pane, and all that would do is attach this link.
+  pane's id across a restart. Which pane called is found as MCP-9 says, not
+  from `X-Villain-Pane`, which each CLI fills in from `VILLAIN_PANE` and an
+  agent could set to any pane.
 - **CHAT-4** The list of chats MUST be made wider or narrower by dragging
   its right edge, as the task list is (TASK-16): the same bounds and keys,
   its own remembered width, and 230px on a double-click. Chat names were
@@ -1819,6 +1819,14 @@ never hold credentials themselves.
   and could not pass that on: the task's agent started from the ticket
   alone and had to find it again. An unknown agent, or a `prompt` without
   one, is refused before the ticket is read or any worktree is made.
+- **MCP-9** The pane that calls MUST be found from the connection, not from
+  what the caller says: the pane whose processes (its agent and all it
+  started) hold the socket the request came in on, as the system's process
+  and socket tables say. `X-Villain-Pane` is only a hint of which pane to
+  look at first. A request no pane's processes own, such as a CLI run by
+  hand, has no pane: the Henchman's tools (HEN-4) refuse it, and no
+  routine's limits (ROUT-18) are applied to it. Any agent holds the token,
+  so naming the Henchman must not be enough to use its tools.
 
 Code: `mcp.rs`, `commands/task_tool.rs` (`create_task`, `start_work`), `agents.rs` (per-CLI wiring), `commands/panes.rs`
 (`plug_in`).
@@ -1859,7 +1867,6 @@ Known gaps:
 | Browser: sites agents may use | none: this machine's pages only | BRW-3, BRW-11 |
 | Browser: saved sign-ins | none | BRW-18 |
 | Remote access: Tailscale | off | PHONE-1, PHONE-2 |
-| Remote access: Home network and router VPN | off | PHONE-1, PHONE-2 |
 | Remote access: Let phones type into agents | off | PHONE-7 |
 | Tickets: issue tracker | none | Jira or GitHub Issues, one per workspace (TKT-15); Forge, and GitHub Issues' epic type (TKT-17), are not built |
 | Tickets: Jira | — | site URL, email, API token, optional project key and JQL |
@@ -1871,7 +1878,13 @@ Known gaps:
 
 - **SET-1** A token field left blank MUST reuse the saved token only for
   the same site (scheme, host, port). A different site needs the token
-  typed again.
+  typed again. The same holds when the workspace changes the address of
+  a Jira or Grafana connection: the origin a token was saved for is kept
+  in the keychain, and a token is never sent to another one. The call
+  fails, asking to connect again and enter the token for the new site. A
+  token saved before the origin was kept is bound to the address it has
+  when first used. A Jira site's issue-type icons on another host are
+  fetched only from public addresses, at most 256 KB each.
 - **SET-2** Disconnecting MUST delete the token from the keychain and the
   integration's settings.
 - **SET-3** A Jira site, GitHub API URL or Grafana site MUST be `https://`, so a token
@@ -2195,22 +2208,27 @@ The tasks and their agents, from a phone, while everything keeps running
 on the Mac. The app serves a page of its own to a phone that has paired
 with it: every task and its agents, the ones that need you first, and an
 agent's terminal, live, with a line of text and a few keys to answer it.
-Settings → Remote access switches on the ways in: **Tailscale** (from anywhere,
-over a tailnet) and **Home network and router VPN** (the same Wi-Fi, or a
-router's own VPN such as WireGuard on a GL.iNet, which puts the phone on
-the home network). How to set either up is in `docs/phone.md`.
+Settings → Remote access switches on **Tailscale**, the only way in: the
+phone connects over a tailnet, from anywhere, and Tailscale encrypts the
+connection. How to set it up is in `docs/phone.md`.
 
-- **PHONE-1** The app MUST answer on the network only while a way in is
-  on, both off by default. It is a server of its own on a fixed port (7420,
+- **PHONE-1** The app MUST answer on the network only while Tailscale is
+  on, off by default. It is a server of its own on a fixed port (7420,
   the dev build 7421, so the address saved on a phone keeps working); the
   MCP server stays on loopback. A port in use by something else is said,
-  not left silent.
-- **PHONE-2** A caller MUST come from a way that is on: Tailscale's
-  addresses (100.64.0.0/10) for Tailscale, the private ranges (10/8,
-  172.16/12, 192.168/16) for the home network. The internet, loopback and
-  IPv6 are never let in. The server listens on every IPv4 interface and
-  judges the caller's address, because the Mac's own addresses come and go
-  with the network it is on and with Tailscale starting.
+  not left silent. With Tailscale on and no Tailscale address on this Mac,
+  the server does not start, and Settings says "Needs Tailscale: the phone
+  connects over Tailscale, which encrypts the connection." The addresses
+  are read when the setting is applied (at launch and on a change), so
+  Tailscale started later needs the switch turned off and on.
+- **PHONE-2** The server MUST listen only on this Mac's Tailscale
+  addresses (100.64.0.0/10, and fd7a:115c:a1e0::/48) and on loopback, never
+  on every interface, and MUST refuse at each request a caller from any
+  other address: a home or café network (10/8, 172.16/12, 192.168/16), the
+  internet, other IPv6. The server is plain HTTP, so on a shared network a
+  paired phone's token could be read and the page changed to type into
+  agents; the second check holds if an interface changes under the first.
+  The pairing URL is the Mac's Tailscale address.
 - **PHONE-3** A phone MUST pair before it sees anything but the pairing
   page: Settings shows a six-digit code that lasts two minutes, takes five
   tries, and pairs one phone. Each phone gets a token of its own (256 bits),
@@ -2241,7 +2259,7 @@ the home network). How to set either up is in `docs/phone.md`.
   and Enter; or one key of the key bar: Enter, Esc, Up, Down, Tab,
   Shift-Tab, Ctrl-C, 1, 2, 3. Esc and Ctrl-C end a turn as at the Mac
   (STATE-2). An agent over ACP takes the keys as ACP-10 says.
-- **PHONE-8** With Keep awake on and a way in open, the Mac MUST stay
+- **PHONE-8** With Keep awake on and Tailscale on, the Mac MUST stay
   awake while any agent runs, not only while one works: one asking for
   permission is exactly the one you would answer from the phone. Closing
   the lid still sleeps the Mac.
@@ -2249,15 +2267,13 @@ the home network). How to set either up is in `docs/phone.md`.
   naming it, while a paired phone has the app open; grey otherwise, saying
   whether phone access is off. A click opens Settings → Remote access.
 
-Code: `phone/` (`net.rs` ways in, `pair.rs`, `routes.rs`, `view.rs`,
+Code: `phone/` (`net.rs` Tailscale addresses and callers, `pair.rs`, `routes.rs`, `view.rs`,
 `input.rs`), `pty/feed.rs`, `commands/phone.rs`, `awake.rs`,
 `PhoneSettings.tsx`, `phone.html` and `src/phone/`.
 
 Known gaps:
-- Plain HTTP. Tailscale and a router's WireGuard encrypt the way from the
-  phone; on the home Wi-Fi itself, traffic between the phone and the Mac
-  is readable by anything else on that network. No notifications reach the
-  phone either: those need HTTPS. Slack's (§11) still do.
+- Plain HTTP, over Tailscale, which encrypts the way. No notifications
+  reach the phone: those need HTTPS. Slack's (§11) still do.
 - The key bar sends the arrows' normal-mode codes. The agent CLIs read
   them; a program that only takes the application-mode ones would not.
 - A phone cannot start, stop or hand off an agent.
@@ -2437,7 +2453,11 @@ ring marks where it clicked.
   this machine. While a filled-in password is on the page, until the
   page navigates, `browser_evaluate` and `browser_screenshot` are
   refused (either could read it back) and the outline hides that
-  field's value even if the page shows it.
+  field's value even if the page shows it. Filling a field fires the
+  page's input events, so a listener an agent left with `browser_evaluate`
+  could copy the password out: `browser_sign_in` is refused on a page
+  that agent script has run in, until the page is a new document
+  (navigated or reloaded).
 - **BRW-20** "Save sign-in" in the panel MUST save what the user typed
   into the page's sign-in form: the password is read from the page's
   password field by the app itself and goes straight to the keychain,
@@ -4587,8 +4607,8 @@ Slack come later.
   reviewers, other people or a release is left out. It reads all of it
   with one `work_overview`.
 - **HEN-4** Its tools MUST be listed for, and answered to, the Henchman's
-  own pane only, known by its room as a chat is (CHAT-3); any other
-  caller is refused. `work_overview` gives every task as the lair sorts
+  own pane only, known by its room as a chat is (CHAT-3) and found as
+  MCP-9 says; any other caller, one no pane owns included, is refused. `work_overview` gives every task as the lair sorts
   it (HEN-5), its ticket, agents and their states, and PRs with verdicts,
   checks and replies owed; then the open chats with each one's state and
   what it last said; then the running processes (HEN-6). `pane_read`

@@ -84,6 +84,10 @@ struct Tab {
     /// The password field the app filled a saved password into (BRW-19),
     /// until the page navigates.
     secret: Option<i64>,
+    /// Agent script (`browser_evaluate`) has run in this page's document. It
+    /// could have hooked the fields a sign-in fills (BRW-19), so
+    /// `browser_sign_in` is refused until the page is a new document.
+    agent_script: bool,
     /// How many screencasts the panel started on this tab. Chrome numbers
     /// them the same way, and every frame carries its screencast's number.
     screencasts: i64,
@@ -404,6 +408,7 @@ async fn attach(cdp: &Arc<Cdp>, target: String, user_agent: Option<&str>, viewpo
         dialog: None,
         opener: None,
         secret: None,
+        agent_script: false,
         screencasts: 0,
         windows: Windows::default(),
     })
@@ -594,6 +599,7 @@ mod tests {
             dialog: None,
             opener: None,
             secret: None,
+            agent_script: false,
             screencasts: 0,
             windows: Default::default(),
         }

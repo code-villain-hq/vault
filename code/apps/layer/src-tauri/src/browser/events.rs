@@ -101,6 +101,8 @@ impl Browser {
                             .unwrap_or_default();
                         // A new page holds no password the app filled in.
                         tab.secret = None;
+                        // Nor a script an agent ran: that was the old document's.
+                        tab.agent_script = false;
                         if tab.url != url {
                             tab.url = url.to_string();
                             save = true;

@@ -592,6 +592,9 @@ pub async fn call<R: Runtime>(app: &AppHandle<R>, name: &str, args: Value, calle
         "browser_evaluate" => {
             allowed_page(&page, &state).await?;
             browser.record(app, &task, "Ran JavaScript in the page", None);
+            // Before it runs: a script that navigates leaves its hooks behind
+            // only in the document that is gone.
+            browser.mark_agent_script(&task);
             let Some(value) = browser.until_dialog(page.eval(required(&args, "expression")?)).await? else {
                 return report(app, &state, &task, "Ran it.").await;
             };
@@ -603,6 +606,9 @@ pub async fn call<R: Runtime>(app: &AppHandle<R>, name: &str, args: Value, calle
 
         "browser_sign_in" => {
             let (url, _) = allowed_page(&page, &state).await?;
+            if let Some(why) = super::sign_in::script_refusal(browser.agent_script_ran(&task)) {
+                return Err(Error::Other(why.into()));
+            }
             let did = browser
                 .until_dialog(super::sign_in::sign_in(app, &state, &page, &url, &args))
                 .await?
