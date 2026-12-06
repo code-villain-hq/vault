@@ -120,6 +120,8 @@ impl Tracker {
         match cfg.tracker_in_use() {
             Some(TrackerKind::Jira) | None => {
                 let jira = cfg.jira.clone().ok_or(Error::NotConfigured("Jira"))?;
+                // A synced address must not carry this Mac's token away (SET-1).
+                secrets::check_origin(secrets::JIRA, "Jira", &jira.base_url)?;
                 let token = secrets::get(secrets::JIRA)?.ok_or(Error::NotConfigured("Jira"))?;
                 Ok(Self::Jira(Jira::new(&jira, &token)?, jira))
             }
