@@ -904,10 +904,13 @@ impl PtyManager {
             meta.activity(true, Utc::now()) != before
         };
         let (bytes, reset) = out.since(since);
-        let catchup =
-            Catchup { data: base64::engine::general_purpose::STANDARD.encode(bytes), end: out.total, reset, seen };
+        // Copied under the lock, encoded after it: up to the whole
+        // scrollback goes through base64, and the reader thread waits on
+        // this lock for every byte it appends.
+        let (bytes, end) = (bytes.to_vec(), out.total);
         out.sent = out.total;
-        Ok(catchup)
+        drop(out);
+        Ok(Catchup { data: base64::engine::general_purpose::STANDARD.encode(bytes), end, reset, seen })
     }
 
     /// Nobody is looking at this pane any more; keep its output for later.
