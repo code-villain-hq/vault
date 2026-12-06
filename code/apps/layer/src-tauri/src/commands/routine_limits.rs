@@ -1,6 +1,7 @@
 //! Holding a routine's runs to its limits in Layer's MCP tools (ROUT-18).
-//! The server knows which pane calls; a live run on a ticket is counted
-//! there, before the confirm gate.
+//! The server knows which pane calls, from the connection and not from what
+//! the agent says (MCP-9), so a run cannot name another pane to escape; a
+//! live run on a ticket is counted there, before the confirm gate.
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager};

@@ -15,7 +15,7 @@
 use std::net::SocketAddr;
 use std::sync::OnceLock;
 
-use axum::extract::{Path, State as AxumState};
+use axum::extract::{ConnectInfo, Path, State as AxumState};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::post;
@@ -79,6 +79,9 @@ pub fn mcp_json() -> Option<Value> {
 #[derive(Clone)]
 struct Ctx {
     app: AppHandle,
+    /// The port the server listens on, which the callers' sockets name as
+    /// their foreign end.
+    port: u16,
     token: String,
     hook_token: String,
 }
@@ -100,7 +103,7 @@ pub async fn serve(app: AppHandle) -> Result<Endpoint> {
     };
     let _ = ENDPOINT.set(endpoint.clone());
 
-    let ctx = Ctx { app, token, hook_token };
+    let ctx = Ctx { app, port: addr.port(), token, hook_token };
     let router = Router::new()
         .route("/mcp", post(handle))
         .route("/hook/{pane}", post(hook))
@@ -108,7 +111,8 @@ pub async fn serve(app: AppHandle) -> Result<Endpoint> {
         .with_state(ctx);
 
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = axum::serve(listener, router).await {
+        let service = router.into_make_service_with_connect_info::<SocketAddr>();
+        if let Err(e) = axum::serve(listener, service).await {
             eprintln!("villain-layer mcp server stopped: {e}");
         }
     });
@@ -116,7 +120,12 @@ pub async fn serve(app: AppHandle) -> Result<Endpoint> {
     Ok(endpoint)
 }
 
-async fn handle(AxumState(ctx): AxumState<Ctx>, headers: HeaderMap, body: Json<Value>) -> impl IntoResponse {
+async fn handle(
+    AxumState(ctx): AxumState<Ctx>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: Json<Value>,
+) -> impl IntoResponse {
     // Loopback is not authorisation on a shared machine; the token is.
     if !bearer_ok(&headers, &ctx.token) {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "bad token" }))).into_response();
@@ -132,7 +141,8 @@ async fn handle(AxumState(ctx): AxumState<Ctx>, headers: HeaderMap, body: Json<V
         return StatusCode::ACCEPTED.into_response();
     }
 
-    let caller = headers.get(PANE_HEADER).and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty()).map(str::to_string);
+    let hint = headers.get(PANE_HEADER).and_then(|v| v.to_str().ok()).filter(|v| !v.is_empty()).map(str::to_string);
+    let caller = calling_pane(&ctx, peer, hint).await;
     let result = dispatch(&ctx.app, method, params, caller.as_deref()).await;
     let response = match result {
         Ok(value) => json!({ "jsonrpc": "2.0", "id": id, "result": value }),
@@ -193,10 +203,22 @@ pub(crate) fn take_hook(ptys: &crate::pty::PtyManager, pane: &str, payload: &Val
     .unwrap_or(false)
 }
 
-/// Which pane is calling. Each CLI fills it in from `VILLAIN_PANE`, set for
-/// every pane the app starts, so this is not authentication: an agent could
-/// name another pane. It decides nothing but where a task links back to.
+/// Which pane says it is calling. Each CLI fills it in from `VILLAIN_PANE`,
+/// set for every pane the app starts. It is only a hint, which saves looking
+/// through the other panes: an agent could name any pane, so the caller is
+/// the pane whose processes own the connection (`peer.rs`, MCP-9), and a
+/// request that no pane owns has no caller.
 const PANE_HEADER: &str = "x-villain-pane";
+
+/// The pane that owns the connection `peer`, or None for a client that is no
+/// pane's (a CLI run by hand). Off the async runtime: it reads the kernel's
+/// process and socket tables.
+async fn calling_pane(ctx: &Ctx, peer: SocketAddr, hint: Option<String>) -> Option<String> {
+    let panes: Vec<(String, u32)> =
+        ctx.app.state::<AppState>().ptys.running_pids().into_iter().map(|(p, pid)| (p.id, pid)).collect();
+    let port = ctx.port;
+    commands::off_runtime(move || crate::peer::pane_of(&panes, hint.as_deref(), peer.port(), port)).await.ok().flatten()
+}
 
 /// The room folder of the chat whose agent is calling, if it is a chat's
 /// (CHAT-3). The folder rather than the pane, which gets a new id at every
@@ -211,7 +233,17 @@ fn bearer_ok(headers: &HeaderMap, token: &str) -> bool {
         .get("authorization")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
-        .is_some_and(|t| t == token)
+        .is_some_and(|t| same_secret(t, token))
+}
+
+/// Equal, in time that does not depend on where they first differ.
+fn same_secret(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let mut diff = a.len() ^ b.len();
+    for (i, x) in a.iter().enumerate() {
+        diff |= usize::from(x ^ b.get(i).copied().unwrap_or(0));
+    }
+    diff == 0
 }
 
 async fn dispatch(app: &AppHandle, method: &str, params: Value, caller: Option<&str>) -> Result<Value> {
@@ -905,6 +937,11 @@ mod tests {
         assert!(!bearer_ok(&headers, "secret"));
 
         headers.insert("authorization", HeaderValue::from_static("Bearer other"));
+        assert!(!bearer_ok(&headers, "secret"));
+
+        headers.insert("authorization", HeaderValue::from_static("Bearer secre"));
+        assert!(!bearer_ok(&headers, "secret"));
+        headers.insert("authorization", HeaderValue::from_static("Bearer secrets"));
         assert!(!bearer_ok(&headers, "secret"));
 
         headers.insert("authorization", HeaderValue::from_static("Bearer secret"));

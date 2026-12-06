@@ -15,6 +15,7 @@ mod messages;
 mod news;
 mod notes;
 mod oneshot;
+mod peer;
 mod phone;
 mod previous;
 mod profiles;

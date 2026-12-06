@@ -85,8 +85,10 @@ pub(crate) fn is_saved(pane: &SavedPane) -> bool {
 }
 
 /// Whether the pane calling the MCP server is the Henchman's (HEN-4). The
-/// caller names itself (`X-Villain-Pane`, CHAT-3), so this only keeps the
-/// tools out of other agents' lists; none of them is dangerous.
+/// caller is the pane whose processes own the connection, found by the
+/// kernel's say (`peer.rs`, MCP-9), not by the header an agent fills in; one
+/// no pane owns is nobody's. The tools type into other agents and start
+/// chats, so no other agent may name its way to them.
 pub(crate) fn is_caller(state: &AppState, caller: Option<&str>) -> bool {
     caller.and_then(|id| state.ptys.info(id).ok()).is_some_and(|p| is_henchman(&p))
 }
