@@ -10,6 +10,7 @@
   display: block;
   width: 3px;
   background: var(--faint);
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a hairline softening on a 3px bar; the radius tokens start at 4px */
   border-radius: 1px;
   opacity: 0.55;
 }
@@ -76,6 +77,7 @@
 .sig-chart .bars i {
   flex: 1;
   background: color-mix(in srgb, var(--fg) 22%, transparent);
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a hairline softening on a chart bar; the radius tokens start at 4px */
   border-radius: 1px 1px 0 0;
 }
 .sig-chart .bars i.zero {

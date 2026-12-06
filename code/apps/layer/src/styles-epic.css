@@ -17,6 +17,7 @@
 .dot.mark {
   width: 8px;
   height: 8px;
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- a hairline softening on an 8px mark; the radius tokens start at 4px */
   border-radius: 1.5px;
   transform: rotate(45deg);
   background: transparent;
