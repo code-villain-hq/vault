@@ -8,7 +8,17 @@ import { $ } from "bun";
 import { type CheckStep, runChecks } from "./check";
 
 const kitRoot = new URL("..", import.meta.url).pathname;
-const kits = ["auth", "claude", "desktop", "dev-id", "notify", "scim", "settings", "sync", "webview"];
+const kits = [
+  "auth",
+  "claude",
+  "desktop",
+  "dev-id",
+  "notify",
+  "scim",
+  "settings",
+  "sync",
+  "webview",
+];
 
 const devId = `${kitRoot}dev-id`;
 
