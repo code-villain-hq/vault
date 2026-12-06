@@ -64,11 +64,7 @@ pub async fn grafana_list_datasources(state: State<'_, AppState>) -> Result<Vec<
 /// None go back to asking them to name one (OBS-5). Checked against the
 /// site, so a uid that is not one of its Loki datasources is never saved.
 #[tauri::command]
-pub async fn grafana_set_datasource(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    uid: Option<String>,
-) -> Result<()> {
+pub async fn grafana_set_datasource(app: AppHandle, state: State<'_, AppState>, uid: Option<String>) -> Result<()> {
     let (client, _) = grafana_client(&state)?;
     if let Some(uid) = &uid {
         if !loki(client.datasources().await?).iter().any(|d| &d.uid == uid) {
