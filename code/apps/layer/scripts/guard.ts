@@ -760,8 +760,9 @@ const CEILINGS: Record<string, number> = {
   // (§29) took it to 607.
   "src/lib/api.ts": 640,
   // generate_handler! names every command, one a line; Layer's review of
-  // someone else's pull request (REV-15) added four, to 602.
-  "src-tauri/src/lib.rs": 615,
+  // someone else's pull request (REV-15) added four, to 602. Rebase onto
+  // origin (REPO-10), to 616.
+  "src-tauri/src/lib.rs": 620,
 };
 
 for (const f of files) {

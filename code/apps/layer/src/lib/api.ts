@@ -122,6 +122,8 @@ export const api = {
   setProjectCheck: (projectId: string, command: string | null) =>
     invoke<void>("set_project_check", { projectId, command }),
   syncRepos: (projectIds: string[]) => invoke<Synced[]>("sync_repos", { projectIds }),
+  /** Rebase a repo's default branch in the clone onto origin's (REPO-10). */
+  rebaseRepo: (projectId: string) => invoke<Synced>("rebase_repo", { projectId }),
   cleanupPlan: () => invoke<CleanupItem[]>("cleanup_plan"),
   cleanupApply: (ids: string[]) => invoke<Cleaned[]>("cleanup_apply", { ids }),
   listRepoNotes: () => invoke<ProjectNotes[]>("list_repo_notes"),

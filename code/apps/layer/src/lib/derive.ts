@@ -259,7 +259,20 @@ export function repoTrouble(
     .flatMap((t) => t.checkouts)
     .filter((c) => c.project_id === p.id && c.broken).length;
   if (unlinked > 0) return `${unlinked} task worktree${unlinked === 1 ? "" : "s"} git cannot read.`;
-  return null;
+  return ownCommits(p, h);
+}
+
+/**
+ * The clone's default branch has commits origin's does not, and origin's
+ * has moved on (REPO-10): Sync cannot bring it level, so it is trouble with Rebase beside it, not a
+ * chip that says it only on hover.
+ */
+export function ownCommits(p: Project, h: RepoHealth | undefined): string | null {
+  // Ahead only is work not pushed yet, which the chip says; behind as
+  // well is what nothing but the user can fix.
+  if (h?.clone !== "ok" || !h.ahead || !h.behind) return null;
+  const s = (n: number) => (n === 1 ? "" : "s");
+  return `Your ${p.default_branch} has ${h.ahead} commit${s(h.ahead)} origin doesn't, so Sync can't bring in origin's ${h.behind}.`;
 }
 
 /**

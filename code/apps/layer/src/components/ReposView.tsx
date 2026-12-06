@@ -2,7 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
-import { groupProjects, repoTrouble } from "../lib/derive";
+import { groupProjects, ownCommits, repoTrouble } from "../lib/derive";
 import { pressKeys } from "../lib/press";
 import { syncSummary } from "../lib/report";
 import { ago } from "../lib/time";
@@ -180,6 +180,21 @@ export function ReposView() {
     }
   }
 
+  async function rebase(p: Project) {
+    setSyncing((s) => new Set([...s, p.id]));
+    tryAt(p.id);
+    try {
+      const r = await api.rebaseRepo(p.id);
+      setSynced((s) => ({ ...s, [p.id]: r }));
+      setShut((c) => ({ ...c, [p.group ?? ""]: false }));
+      await refreshRepoHealth();
+    } catch (e) {
+      row.fail(e);
+    } finally {
+      setSyncing((s) => new Set([...s].filter((id) => id !== p.id)));
+    }
+  }
+
   async function locate(p: Project, path?: string) {
     const chosen =
       path ?? (await openDialog({ directory: true, title: `Where is ${p.name} now?` }));
@@ -352,7 +367,8 @@ export function ReposView() {
               g.projects.map((p) => {
                 const h = health[p.id];
                 const problem = trouble(p);
-                const unlinked = problem !== null && h?.clone === "ok";
+                const own = problem !== null && problem === ownCommits(p, h);
+                const unlinked = problem !== null && h?.clone === "ok" && !own;
                 const inUse = tasks.filter((t) =>
                   t.checkouts.some((c) => c.project_id === p.id),
                 ).length;
@@ -459,7 +475,17 @@ export function ReposView() {
                             Use {h.found}
                           </button>
                         )}
-                        {!unlinked && (
+                        {own && (
+                          <button
+                            className="ui-button"
+                            disabled={busy}
+                            title={`Replay your commits on top of origin's ${p.default_branch}. A conflict stops it and leaves the branch as it was.`}
+                            onClick={() => void rebase(p)}
+                          >
+                            {busy ? "Rebasing…" : "Rebase onto origin"}
+                          </button>
+                        )}
+                        {!unlinked && !own && (
                           <button className="ui-button" onClick={() => void locate(p)}>
                             Locate…
                           </button>
@@ -515,10 +541,10 @@ function Standing({ h, branch }: { h: RepoHealth | undefined; branch: string }) 
     return (
       <span
         className="ui-status ui-status-warn"
-        title={`Your clone's ${branch} has ${h.ahead} commit${h.ahead === 1 ? "" : "s"} origin does not${h.behind ? `, and is ${h.behind} behind` : ""}. Sync leaves it alone.`}
+        title={`Your clone's ${branch} has ${h.ahead} commit${h.ahead === 1 ? "" : "s"} origin does not${h.behind ? `, and is ${h.behind} behind` : ""}. Sync leaves it alone; Rebase onto origin brings it level.`}
       >
-        ↑{h.ahead}
-        {h.behind > 0 && ` ↓${h.behind}`}
+        {h.ahead} own commit{h.ahead === 1 ? "" : "s"}
+        {h.behind > 0 && ` · ${h.behind} behind`}
       </span>
     );
   }

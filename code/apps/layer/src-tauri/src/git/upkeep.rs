@@ -2,11 +2,12 @@
 //! fetched, bring the user's default branch forward, and find what tasks
 //! left behind.
 //!
-//! Only two things here write to the user's clone: a fast-forward of its
-//! default branch, and deleting a branch whose every commit the app's copy
-//! holds. Everything else is the app's own.
+//! Only three things here write to the user's clone: a fast-forward of its
+//! default branch, a rebase of it onto origin's when the user asks for one,
+//! and deleting a branch whose every commit the app's copy holds.
+//! Everything else is the app's own.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{check_names, commit_id, is_ancestor, run, UpdateBy};
 use crate::error::{Error, Result};
@@ -230,6 +231,84 @@ pub fn fast_forward(clone: &Path, store: &Path, branch: &str) -> Result<Forwarde
         }
     }
     Ok(Forwarded::Moved(moved))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rebased {
+    /// Nothing of its own to replay: a Sync fast-forwards it.
+    NothingOwn,
+    /// Its own commits now sit on origin's, which brought this many in.
+    Done {
+        own: usize,
+        brought: usize,
+    },
+    /// Checked out with uncommitted changes to tracked files, or mid-merge.
+    Busy,
+    /// A commit did not apply; the rebase was aborted and nothing moved.
+    /// The files that conflicted.
+    Conflict(Vec<String>),
+    NoBranch,
+}
+
+/// Replay `branch`'s own commits in the user's clone on top of origin's, as
+/// the app's copy last fetched it (REPO-10). Asked for, never part of a Sync.
+/// A conflict aborts the rebase: the branch is left as it was. A branch
+/// checked out nowhere is rebased in a worktree made for it and removed
+/// after, so the folder the user works in never changes.
+pub fn rebase_onto_origin(clone: &Path, store: &Path, branch: &str) -> Result<Rebased> {
+    check_names(branch, "HEAD")?;
+    let theirs = format!("refs/remotes/origin/{branch}");
+    let from = store.to_string_lossy();
+    run(
+        clone,
+        &["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "--", &from, &format!("+{theirs}:{theirs}")],
+    )?;
+    let Some(ours) = tip(clone, &format!("refs/heads/{branch}")) else {
+        return Ok(Rebased::NoBranch);
+    };
+    let target = tip(clone, &theirs).ok_or_else(|| Error::Git(format!("origin has no {branch}")))?;
+    let own = count(clone, &[ours.as_str(), "--not", target.as_str()])?;
+    if own == 0 {
+        return Ok(Rebased::NothingOwn);
+    }
+    let brought = count(clone, &[target.as_str(), "--not", ours.as_str()])?;
+
+    let here = list_worktrees(clone)?.into_iter().find(|w| w.branch.as_deref() == Some(branch) && !w.prunable);
+    let (wt, made) = match here {
+        Some(w) => {
+            let wt = PathBuf::from(w.path);
+            let st = super::status(&wt)?;
+            if super::in_progress(&wt).is_some() || st.staged + st.unstaged + st.conflicted > 0 {
+                return Ok(Rebased::Busy);
+            }
+            (wt, false)
+        }
+        None => {
+            let wt = std::env::temp_dir().join(format!("villain-layer-rebase-{}", uuid::Uuid::new_v4()));
+            run(clone, &["worktree", "add", "--quiet", &wt.to_string_lossy(), branch])?;
+            (wt, true)
+        }
+    };
+    // No autostash: a clean tree was asked for above, and a stash popped
+    // after a failed rebase is one more thing to go wrong in their folder.
+    let result = match run(&wt, &["-c", "rebase.autoStash=false", "rebase", "--quiet", &target]) {
+        Ok(_) => Ok(Rebased::Done { own, brought }),
+        Err(e) => {
+            let files: Vec<String> = run(&wt, &["diff", "--name-only", "--diff-filter=U"])
+                .map(|out| out.lines().map(str::to_string).collect())
+                .unwrap_or_default();
+            let _ = run(&wt, &["rebase", "--abort"]);
+            if files.is_empty() {
+                Err(e)
+            } else {
+                Ok(Rebased::Conflict(files))
+            }
+        }
+    };
+    if made {
+        let _ = run(clone, &["worktree", "remove", "--force", &wt.to_string_lossy()]);
+    }
+    result
 }
 
 /// How a team seems to bring its base into branches (UPD-7), and why. A
@@ -606,6 +685,75 @@ mod tests {
         assert_eq!(head(&clone, "main"), head(&mate, "HEAD"));
         assert_eq!(run(&clone, &["branch", "--show-current"]).unwrap().trim(), "feature");
         assert!(!clone.join("b.txt").exists(), "the checked-out branch's files stay as they were");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// The clone's main with one commit of its own, and origin two ahead.
+    fn diverged(root: &Path) -> (PathBuf, PathBuf, PathBuf) {
+        let (clone, mate, store) = scene(root);
+        commit_in(&clone, "mine.txt", "mine", None);
+        push_from(&mate, "b.txt");
+        push_from(&mate, "c.txt");
+        fetch_store(&store).unwrap();
+        (clone, mate, store)
+    }
+
+    #[test]
+    fn a_main_with_commits_of_its_own_is_rebased_onto_origin_when_asked() {
+        let root = sandbox();
+        let (clone, mate, store) = diverged(&root);
+
+        assert_eq!(rebase_onto_origin(&clone, &store, "main").unwrap(), Rebased::Done { own: 1, brought: 2 });
+        assert_eq!(head(&clone, "HEAD~1"), head(&mate, "HEAD"), "its commit sits on origin's");
+        assert!(clone.join("mine.txt").is_file() && clone.join("c.txt").is_file());
+        assert_eq!(standing(&clone, &store, "main"), Some(Standing { behind: 0, ahead: 1 }));
+        assert_eq!(rebase_onto_origin(&clone, &store, "main").unwrap(), Rebased::Done { own: 1, brought: 0 });
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_main_checked_out_nowhere_is_rebased_without_touching_the_folder() {
+        let root = sandbox();
+        let (clone, mate, store) = diverged(&root);
+        run(&clone, &["switch", "-q", "-c", "feature"]).unwrap();
+        std::fs::write(clone.join("a.txt"), "on feature, uncommitted\n").unwrap();
+
+        assert_eq!(rebase_onto_origin(&clone, &store, "main").unwrap(), Rebased::Done { own: 1, brought: 2 });
+        assert_eq!(head(&clone, "main~1"), head(&mate, "HEAD"));
+        assert_eq!(run(&clone, &["branch", "--show-current"]).unwrap().trim(), "feature");
+        assert_eq!(std::fs::read_to_string(clone.join("a.txt")).unwrap(), "on feature, uncommitted\n");
+        assert_eq!(list_worktrees(&clone).unwrap().len(), 1, "the worktree it rebased in is gone");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_rebase_that_conflicts_is_aborted_and_names_the_files() {
+        let root = sandbox();
+        let (clone, mate, store) = scene(&root);
+        std::fs::write(clone.join("a.txt"), "mine\n").unwrap();
+        run(&clone, &["commit", "-qam", "mine"]).unwrap();
+        let mine = head(&clone, "HEAD");
+        std::fs::write(mate.join("a.txt"), "theirs\n").unwrap();
+        run(&mate, &["commit", "-qam", "theirs"]).unwrap();
+        run(&mate, &["push", "-q", "origin", "HEAD:main"]).unwrap();
+        fetch_store(&store).unwrap();
+
+        assert_eq!(rebase_onto_origin(&clone, &store, "main").unwrap(), Rebased::Conflict(vec!["a.txt".into()]));
+        assert_eq!(head(&clone, "HEAD"), mine, "nothing moved");
+        assert!(super::super::in_progress(&clone).is_none(), "no rebase left half done");
+        assert_eq!(std::fs::read_to_string(clone.join("a.txt")).unwrap(), "mine\n");
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_main_with_uncommitted_edits_is_not_rebased_under_them() {
+        let root = sandbox();
+        let (clone, _mate, store) = diverged(&root);
+        let before = head(&clone, "HEAD");
+        std::fs::write(clone.join("a.txt"), "editing\n").unwrap();
+
+        assert_eq!(rebase_onto_origin(&clone, &store, "main").unwrap(), Rebased::Busy);
+        assert_eq!(head(&clone, "HEAD"), before);
         std::fs::remove_dir_all(&root).ok();
     }
 

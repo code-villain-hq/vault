@@ -40,8 +40,8 @@ pub use store::{
 pub use tags::release_tags;
 pub use upkeep::{
     branch_tips, delete_branch_at, delete_origin_branch, fast_forward, fetch_store, holds, is_bare, list_worktrees,
-    only_here, origin_branches, origin_default, origin_url, remote_key, same_remote, standing, synced_at, update_style,
-    user_email, Forwarded, OriginBranch,
+    only_here, origin_branches, origin_default, origin_url, rebase_onto_origin, remote_key, same_remote, standing,
+    synced_at, update_style, user_email, Forwarded, OriginBranch, Rebased,
 };
 
 fn command(dir: &Path, args: &[&str]) -> Command {

@@ -1320,6 +1320,21 @@ const answer: Record<string, Answer> = {
           : "Fetched. main is up to date.";
       return { project_id: id, repo: p.name, ok: true, detail };
     }),
+  rebase_repo: async (a): Promise<Synced> => {
+    await new Promise((done) => setTimeout(done, 600));
+    const p = world.projects.find((x) => x.id === a.projectId);
+    const h = world.health.find((x) => x.project_id === a.projectId);
+    if (!p || !h) throw "no such repository";
+    const own = h.ahead ?? 0;
+    const brought = h.behind ?? 0;
+    h.behind = 0;
+    return {
+      project_id: p.id,
+      repo: p.name,
+      ok: true,
+      detail: `Rebased. ${p.default_branch} has origin's ${brought} commits and its own ${own} on top, ready to push.`,
+    };
+  },
   // billing is the workspace's, added by Ada, with no clone here (REPO-9).
   list_elsewhere: () => world.notHere,
   locate_elsewhere: (a) => placeElsewhere(String(a.repositoryId), String(a.path)),

@@ -333,6 +333,7 @@ pub fn run() {
             commands::stop_loop,
             commands::loop_view,
             commands::sync_repos,
+            commands::rebase_repo,
             commands::cleanup_plan,
             commands::cleanup_apply,
             commands::list_tasks,

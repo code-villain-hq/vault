@@ -83,7 +83,8 @@ a loop runs (LOOP-1).
   kept being synced and cut tasks from `dev`. In the
   clone it only ever fast-forwards the default branch, and only when that
   branch has no commits of its own and, if checked out, no uncommitted
-  changes to tracked files. It never merges or rebases there, so how a team
+  changes to tracked files. It never merges or rebases there (REPO-10 is
+  asked for), so how a team
   updates its branches does not matter to it. It reports a row per repo:
   what moved, what was left alone and why. A Sync of several ends with one
   line naming the repos that failed (five, then how many more).
@@ -145,8 +146,20 @@ a loop runs (LOOP-1).
   that is not (from before this, or from a server that let it through) is
   made one as TASK-1 says wherever it names a folder: the clone's, the
   app's copy (REPO-4) and each checkout.
+- **REPO-10** A repo whose clone's default branch has commits of its own
+  while origin's has moved on, which Sync cannot bring level (REPO-7), MUST
+  count as a problem (REPO-5): its group opens, it is counted in what to
+  fix, and its row says how many commits are its own and how many origin's
+  are, in words, with **Rebase onto origin** beside it. Asked for, never
+  part of a Sync, that fetches and replays the branch's own commits on top
+  of origin's, in the folder where it is checked out when that has no
+  uncommitted changes to tracked files and no merge or rebase in progress,
+  else in a worktree made for it and removed after. A commit that does not
+  apply aborts the rebase, leaves the branch as it was, and names the
+  files. Nothing is pushed. A branch only ahead of origin is work not yet
+  pushed: it is shown, not a problem.
 
-Code: `commands/projects.rs`, `commands/repos.rs`, `commands/cleanup.rs`,
+Code: `commands/projects.rs`, `commands/repos.rs`, `commands/repo_rebase.rs`, `commands/cleanup.rs`,
 `commands/cleanup_folders.rs`, `commands/cleanup_remote.rs`, `git/store.rs`,
 `git/upkeep.rs`, `integrations/github/branches.rs`, `ReposView.tsx`,
 `AddRepos.tsx`, `CleanUp.tsx`; not on this Mac: `commands/elsewhere.rs`,

@@ -287,7 +287,7 @@ const health: RepoHealth[] = [
     origin: "git@github.com:acme/web.git",
     store: `${copies}/web.git`,
     synced_at: hourAgo,
-    behind: 0,
+    behind: 48,
     ahead: 1,
     found: null,
     update_guess: "merge",
