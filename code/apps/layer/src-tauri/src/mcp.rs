@@ -1032,7 +1032,15 @@ mod tests {
     #[test]
     fn what_changes_shared_state_is_the_persons_to_answer_for_not_a_confirm_word() {
         use commands::approvals::kind_of;
-        for tool in ["open_prs", "slack_delete", "slack_post", "github_close_issue", "finish_task", "subtask_start"] {
+        for tool in [
+            "open_prs",
+            "slack_delete",
+            "slack_post",
+            "github_close_issue",
+            "finish_task",
+            "subtasks_file",
+            "subtask_start",
+        ] {
             assert!(!tool_needs_confirm(tool, &json!({})), "{tool} is asked of the person, not of the agent");
             assert!(kind_of(tool, &json!({})).is_some(), "{tool} must be asked");
         }

@@ -1728,6 +1728,7 @@ never hold credentials themselves.
 | `spec_commit` | Commit spec: put the spec into the task's repositories and commit it there (SPEC-35, SPEC-13) | confirm |
 | `spec_propose` | gone (SPEC-24): listed for one release so agents that still have it in context are told where the spec's folder is and to write with `spec_write` | |
 | `epic_subtasks` | an epic's sub-tasks: ticket, task, steps ticked, what each waits for, its agents (EPIC-12); the tickets under it that are none yet (EPIC-14) | |
+| `subtasks_file` | file the epic's sub-tasks not filed yet, as File does (EPIC-7) | asks |
 | `subtask_start` | start a sub-task's agent on its spec, and move its ticket (EPIC-8) | asks |
 | `subtask_tell` | send one message to a sub-task's running agents (EPIC-12) | |
 | `work_overview` | the Henchman's: every task sorted by what it needs, the open chats, the running processes (HEN-4) | |
@@ -1837,7 +1838,7 @@ never hold credentials themselves.
   (`open_prs`); filing, commenting on and moving tickets in Jira or GitHub
   (`jira_create_issue`, `jira_comment`, `jira_transition` to move,
   `github_create_issue`, `github_comment`, `github_close_issue`,
-  `subtask_start`); posting to or deleting from Slack (`slack_post`,
+  `subtasks_file`, `subtask_start`); posting to or deleting from Slack (`slack_post`,
   `slack_delete`, `slack_cleanup` but for a dry run); and finishing a task
   (`finish_task`). The first call of a kind in a task opens a dialog:
   "<agent> wants to <what>", saying where it is and the call itself, with
@@ -4410,14 +4411,18 @@ paper.
   it instead. Before, the chat could only be started from the epic's own
   page, and a Jira epic got there only through Start work's dialog and a
   spec draft.
-- **EPIC-12** The epic's chat MUST have three tools: `epic_subtasks` (each
+- **EPIC-12** The epic's chat MUST have four tools: `epic_subtasks` (each
   sub-task: its title, ticket, task, repositories, steps ticked of the
   total, what it waits for, and its agents, running and needing you; then
   the tickets under the epic's that are no sub-task here yet, EPIC-14),
-  `subtask_start` (as Start, EPIC-8; Layer asks the person, MCP-10, and refused for one
-  that waits until what it waits for is merged), and `subtask_tell` (one
+  `subtasks_file` (as File, EPIC-7, with the ticket type and required
+  fields as arguments; Layer asks the person, MCP-10), `subtask_start` (as
+  Start, EPIC-8; Layer asks the person, MCP-10, and refused for one that
+  waits until what it waits for is merged), and `subtask_tell` (one
   message to the sub-task's running agents, typed into a terminal or sent
-  as a prompt over ACP, as TASK-6 tells them).
+  as a prompt over ACP, as TASK-6 tells them). Before, the chat could not
+  file, and told the person to click File in the window, even when they
+  were driving it from their phone.
 
 ### Tasks from before
 
@@ -4484,7 +4489,7 @@ starting, telling, `adopt_sub_tasks` for EPIC-13, `tickets_under` and
 `epic_tickets` for EPIC-14), `tickets.rs` (`children`),
 `commands/spec_prompts.rs` (the grouped tasks draft),
 `commands/task_context.rs` (the epic chat's context), `mcp.rs`
-(`epic_subtasks`, `subtask_start`, `subtask_tell`), `EpicView.tsx`
+(`epic_subtasks`, `subtasks_file`, `subtask_start`, `subtask_tell`), `EpicView.tsx`
 (`EpicOpening` for EPIC-13), `epic/` (the Sub-tasks tab, filing, the
 chat column), `lib/epicState.ts` (EPIC-10; `openJiraEpic` for EPIC-13),
 `sidebar/EpicRow.tsx`, `sidebar/EpicsSection.tsx` (EPIC-9,

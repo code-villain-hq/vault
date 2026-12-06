@@ -72,6 +72,7 @@ pub(crate) fn kind_of(tool: &str, args: &Value) -> Option<Kind> {
         | "github_create_issue"
         | "github_comment"
         | "github_close_issue"
+        | "subtasks_file"
         | "subtask_start" => Some(Kind::Tickets),
         "slack_post" | "slack_delete" => Some(Kind::Slack),
         "slack_cleanup" => (!args.get("dry_run").and_then(Value::as_bool).unwrap_or(false)).then_some(Kind::Slack),

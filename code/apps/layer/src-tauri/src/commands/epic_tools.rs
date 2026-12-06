@@ -1,5 +1,5 @@
 //! The epic chat's tools (EPIC-12): what its sub-tasks are and how far each
-//! is, starting one, and passing a message to one's agents. The chat
+//! is, filing them, starting one, and passing a message to one's agents. The chat
 //! orchestrates; the work is the sub-tasks' own agents'.
 
 use serde_json::{json, Value};
@@ -30,6 +30,22 @@ pub fn epic_tools() -> Vec<Value> {
             vec![],
         ),
         tool(
+            "subtasks_file",
+            "File the epic's sub-tasks not filed yet, as the epic's File does: for each, a \
+             ticket under the epic's (or its existing ticket, moved under it), a task with its \
+             repositories and branch, and its share of the spec. No agent starts and no ticket \
+             moves; subtask_start then starts them. Filing again makes only what is missing. \
+             Returns what each sub-task is now and the ones that failed, with why. Layer asks \
+             the person first.",
+            json!({
+                "epic_id": epic(),
+                "issue_type": str_prop("The tickets' type; by default the project's default"),
+                "fields": { "type": "object", "description": "Fields the project requires when filing, by field id" },
+                "confirm": crate::mcp::asked_prop(),
+            }),
+            vec![],
+        ),
+        tool(
             "subtask_start",
             "Start a filed sub-task: its default agent on its spec, as Start in the epic does, \
              and move its ticket (and the epic's, the first time) to in progress. Refused \
@@ -53,7 +69,7 @@ pub fn epic_tools() -> Vec<Value> {
 }
 
 pub fn epic_owns(name: &str) -> bool {
-    matches!(name, "epic_subtasks" | "subtask_start" | "subtask_tell")
+    matches!(name, "epic_subtasks" | "subtasks_file" | "subtask_start" | "subtask_tell")
 }
 
 /// The person's yes is `mcp.rs`'s, asked before this runs (MCP-10).
@@ -72,6 +88,18 @@ pub async fn epic_call(app: &AppHandle, name: &str, args: Value, caller: Option<
     }
     match name {
         "epic_subtasks" => subtasks(app, &epic).await,
+        "subtasks_file" => {
+            let issue_type = arg(&args, "issue_type").map(str::to_string);
+            let fields = args.get("fields").filter(|f| f.is_object()).cloned();
+            let filed = super::epics::file_sub_tasks(app.clone(), epic.id.clone(), issue_type, fields).await?;
+            let sub_tasks: Vec<_> = filed
+                .epic
+                .sub_tasks
+                .iter()
+                .map(|s| json!({ "title": s.title, "ticket": s.key, "filed": s.task_id.is_some() }))
+                .collect();
+            Ok(json!({ "epic": epic.name, "sub_tasks": sub_tasks, "failed": filed.failed }))
+        }
         "subtask_start" => {
             let task = sub_task(&state, &epic, required(&args, "sub_task")?)?;
             let agent = arg(&args, "agent_id")
