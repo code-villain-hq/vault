@@ -1,6 +1,7 @@
 //! Panes remembered between launches, and put back at the next one
 //! (PANE-7).
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -17,6 +18,36 @@ use super::panes::{
     open_chat, open_shell, resolve_scope, resumable_for, resume_dir, start_agent, Resume, CHAT_TASK_ID,
 };
 use super::AppState;
+
+thread_local! {
+    /// The saved entry the pane being spawned on this thread replaces, while a
+    /// launch puts panes back. See `replacing`.
+    static REPLACING: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Run `spawn`, which opens the pane that puts saved pane `old` back, so that
+/// recording it also takes `old` off the list, in the same write. Taken off
+/// later, in one write after the whole restore, a launch killed part-way
+/// (quit while panes were still starting, one second and a half apart) kept
+/// the old entry of every pane already back, and the next launch put each back
+/// a second time: two agents on one conversation.
+fn replacing<T>(old: &str, spawn: impl FnOnce() -> T) -> T {
+    REPLACING.with(|r| *r.borrow_mut() = Some(old.to_string()));
+    let out = spawn();
+    // Not recorded after all (it failed to start): nothing to replace.
+    REPLACING.with(|r| r.borrow_mut().take());
+    out
+}
+
+/// `record`, also taking off the entry the pane replaces, if a restore is
+/// putting one back on this thread.
+fn record_replacing(list: &mut Vec<SavedPane>, saved: SavedPane, named: Option<String>, opened_on: Option<String>) {
+    if let Some(old) = REPLACING.with(|r| r.borrow_mut().take()) {
+        // A pane put back is recorded under a new id: the old one goes now.
+        list.retain(|p| p.id != old || p.id == saved.id);
+    }
+    record(list, saved, named, opened_on);
+}
 
 /// Remember a pane so it can be put back next launch.
 ///
@@ -54,7 +85,7 @@ pub(crate) fn remember_pane(app: &AppHandle, state: &AppState, pane: &PaneInfo, 
         // record the conversation too: one of the two is sure to see it,
         // however the opening and this race (ACP-9).
         let named = if saved.acp { state.ptys.session(&saved.id).ok().flatten() } else { None };
-        record(&mut c.saved_panes, saved, named, opened_on);
+        record_replacing(&mut c.saved_panes, saved, named, opened_on);
         // Panes that exited are never removed from here — only closing one on
         // purpose does that — so without a bound this grows for as long as the
         // app is used.
@@ -226,7 +257,8 @@ pub fn restore_panes(app: &AppHandle) {
         return;
     }
 
-    let saved = panes_to_restore(state.config.with(|c| c.saved_panes.clone()), RESTORE_LIMIT, super::henchman::is_saved);
+    let saved =
+        panes_to_restore(state.config.with(|c| c.saved_panes.clone()), RESTORE_LIMIT, super::henchman::is_saved);
     // What does not come back now waits rather than being forgotten. It was
     // forgotten here, and the notice said only "Restored 12 of 14 panes":
     // nothing in the app could bring the other two back.
@@ -249,10 +281,11 @@ pub fn restore_panes(app: &AppHandle) {
     // entry is taken off only then. Clearing it up front meant a restore that
     // failed — or an app killed part-way through one — lost the record of
     // what had been open.
-    // Taken off together once the loop is done: each was a whole-file write
-    // and sync, one per pane, while agents were still starting. A launch that
-    // is killed part-way keeps every old entry, so nothing is lost; the
-    // panes already back were recorded as they opened.
+    // A pane that came back is taken off by the write that records its new
+    // self (`replacing`): no second whole-file write and sync per pane, and
+    // none left behind for a launch killed part-way to put back twice. Only
+    // what has nothing to record is taken off here, together, once the loop
+    // is done.
     let mut gone: HashSet<String> = HashSet::new();
 
     // Which agent has already resumed in which folder this restore. Two
@@ -279,7 +312,7 @@ pub fn restore_panes(app: &AppHandle) {
         // Likewise: the spawn recorded it, so recording it again here is what
         // made every restart double the list. A pane that did not come back
         // keeps its entry, to be tried again at the next few launches.
-        match put_back(app, &state, pane, &mut resumed) {
+        match replacing(&pane.id, || put_back(app, &state, pane, &mut resumed)) {
             Back::Opened(p) => {
                 if let Some(kept) = &pane.on_loop {
                     super::loops::resume_loop(app, &state, &p, kept);
@@ -649,6 +682,22 @@ mod tests {
         saved.extend((0..11).map(|i| pane(&format!("agent-{i}"), "t1", "agent")));
         saved.push(pane("the-chat", CHAT_TASK_ID, "agent"));
         saved
+    }
+
+    #[test]
+    fn a_pane_put_back_replaces_its_old_entry_in_the_write_that_records_it() {
+        let mut list = vec![pane("old-a", "t1", "agent"), pane("old-b", "t1", "agent")];
+        replacing("old-a", || record_replacing(&mut list, pane("new-a", "t1", "agent"), None, None));
+        let ids: Vec<&str> = list.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["old-b", "new-a"], "a launch killed now restores a once, not twice");
+    }
+
+    #[test]
+    fn a_pane_opened_by_the_user_during_a_restore_takes_nothing_off_the_list() {
+        let mut list = vec![pane("old-a", "t1", "agent")];
+        replacing("old-a", || {});
+        record_replacing(&mut list, pane("fresh", "t1", "agent"), None, None);
+        assert_eq!(list.len(), 2, "what a failed start left to replace is not carried to the next pane");
     }
 
     #[test]
