@@ -235,11 +235,35 @@ pub fn fast_forward(clone: &Path, store: &Path, branch: &str) -> Result<Forwarde
 /// How a team seems to bring its base into branches (UPD-7), and why. A
 /// guess, said as one where it is shown, and never over a choice. None when
 /// the repository gives nothing to go on.
+///
+/// Over 40 git processes a repository, so the answer is kept per base commit:
+/// the health sweep asks again every few seconds, and the history it reads
+/// only moves when a fetch moves origin's base.
 pub fn update_style(store: &Path, base: &str) -> Option<(UpdateBy, String)> {
     check_names("HEAD", base).ok()?;
     let theirs = format!("refs/remotes/origin/{base}");
-    from_branches(store, &theirs, base).or_else(|| from_landings(store, &theirs, base))
+    let Some(sha) = tip(store, &theirs) else {
+        return from_branches(store, &theirs, base).or_else(|| from_landings(store, &theirs, base));
+    };
+    let key: StyleKey = (store.to_path_buf(), base.to_string(), sha);
+    let seen = || STYLES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = seen().get_or_insert_with(Default::default).get(&key).cloned() {
+        return found;
+    }
+    let found = from_branches(store, &theirs, base).or_else(|| from_landings(store, &theirs, base));
+    let mut kept = seen();
+    let kept = kept.get_or_insert_with(Default::default);
+    // A few repositories' worth; a stale sha is never asked for again.
+    if kept.len() >= 256 {
+        kept.clear();
+    }
+    kept.insert(key, found.clone());
+    found
 }
+
+type StyleKey = (std::path::PathBuf, String, String);
+type StyleGuesses = std::collections::HashMap<StyleKey, Option<(UpdateBy, String)>>;
+static STYLES: std::sync::Mutex<Option<StyleGuesses>> = std::sync::Mutex::new(None);
 
 /// The clearest sign: how the team's recent branches on origin took the
 /// base in. A merge of the base on a branch is a team that merges. A branch
@@ -641,6 +665,22 @@ mod tests {
             assert_eq!(branches(&mate, &store, habit), Some(expected), "branches kept up to date by {habit}");
             std::fs::remove_dir_all(&root).ok();
         }
+    }
+
+    #[test]
+    fn the_guess_is_not_worked_out_again_while_origins_base_stands_still() {
+        let root = sandbox();
+        let (_clone, mate, store) = scene(&root);
+        assert_eq!(branches(&mate, &store, "merge"), Some(UpdateBy::Merge));
+        // Take the evidence away without moving main: only a kept answer
+        // can still say merge.
+        for line in run(&store, &["for-each-ref", "--format=%(refname)", "refs/remotes/origin"]).unwrap().lines() {
+            if line != "refs/remotes/origin/main" {
+                run(&store, &["update-ref", "--no-deref", "-d", line]).unwrap();
+            }
+        }
+        assert_eq!(update_style(&store, "main").map(|(by, _)| by), Some(UpdateBy::Merge));
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

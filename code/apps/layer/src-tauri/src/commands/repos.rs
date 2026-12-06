@@ -110,7 +110,13 @@ fn health(project: &Project, registered: &HashSet<PathBuf>, home: Option<&Path>)
         ("ok", Some(s)) => git::standing(clone, s, &project.default_branch),
         _ => None,
     };
-    let guess = store.and_then(|s| git::update_style(s, &project.default_branch));
+    // A chosen style comes first everywhere (`updateByFor`), so guessing it
+    // would only spend 40 git processes on an answer nobody reads.
+    let guess = if project.update_by.is_some() {
+        None
+    } else {
+        store.and_then(|s| git::update_style(s, &project.default_branch))
+    };
     RepoHealth {
         project_id: project.id.clone(),
         clone: state,
@@ -154,6 +160,9 @@ fn follow_group(projects: &[Project], rows: &mut [RepoHealth]) {
         .collect();
     for row in rows.iter_mut().filter(|r| r.update_guess.is_none()) {
         let Some(p) = projects.iter().find(|p| p.id == row.project_id) else { continue };
+        if p.update_by.is_some() {
+            continue;
+        }
         let Some(group) = p.group.as_deref() else { continue };
         let peers: Vec<_> = own.iter().filter(|(g, _, name)| *g == group && *name != p.name).collect();
         let rebase = peers.iter().filter(|(_, by, _)| *by == git::UpdateBy::Rebase).count();
@@ -476,6 +485,18 @@ pub(super) mod tests {
         assert_eq!(rows[3].update_guess, None, "alone in its group, with nothing to go on");
         assert_eq!(rows[4].update_guess, None, "in no group");
         std::fs::remove_dir_all(&_root).ok();
+    }
+
+    #[test]
+    fn a_repo_with_a_chosen_update_style_is_not_guessed_for() {
+        let (root, mut cfg) = setup();
+        cfg.projects[0].update_by = Some(git::UpdateBy::Merge);
+        let state = state(&root, cfg);
+        ensure_store(&state, "api").unwrap();
+        let seen = health(&state.config.project("api").unwrap(), &HashSet::new(), None);
+        assert_eq!(seen.update_guess, None);
+        assert_eq!(seen.update_reason, None);
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

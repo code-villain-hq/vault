@@ -215,6 +215,7 @@ let noteSeq = 0;
 const tasksSlot: RefreshSlot = { current: null };
 const panesSlot: RefreshSlot = { current: null };
 const messagesSlot: RefreshSlot = { current: null };
+const repoHealthSlot: RefreshSlot = { current: null };
 let reviewsSlot: RefreshSlot = { current: null };
 // A slow sweep can outlast its timer. Allow one successor per connection,
 // but don't make a reconnect wait for an obsolete sweep.
@@ -468,12 +469,13 @@ export const useStore = create<State>((set, get) => {
       set((s) => ({ projects: reuse(s.projects, projects, (p) => p.id) }));
     },
 
-    refreshRepoHealth: async () => {
-      const rows = await api.repoHealth();
-      set((s) => ({
-        repoHealth: keep(s.repoHealth, Object.fromEntries(rows.map((h) => [h.project_id, h]))),
-      }));
-    },
+    refreshRepoHealth: () =>
+      coalesce(repoHealthSlot, false, async () => {
+        const rows = await api.repoHealth();
+        set((s) => ({
+          repoHealth: keep(s.repoHealth, Object.fromEntries(rows.map((h) => [h.project_id, h]))),
+        }));
+      }),
 
     refreshTasks: (opts) =>
       coalesce(tasksSlot, opts?.poll ?? false, async () => {
