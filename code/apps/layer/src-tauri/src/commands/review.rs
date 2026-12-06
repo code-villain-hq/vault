@@ -220,6 +220,12 @@ pub(crate) fn report_md(task: &str, r: &ReviewRecord) -> String {
     if !r.summary.is_empty() {
         out.push_str(&format!("{}\n\n", r.summary));
     }
+    for p in &r.parts {
+        if let Some(d) = &p.diagram {
+            let place = p.repo.as_ref().map(|repo| format!(" in {repo}")).unwrap_or_default();
+            out.push_str(&format!("How it flows{place}:\n\n```mermaid\n{d}\n```\n\n"));
+        }
+    }
     if let Some(e) = &r.error {
         out.push_str(&format!("Part of the review failed: {e}\n\n"));
     }
@@ -373,23 +379,66 @@ pub async fn task_review_fix(
     pane_id: Option<String>,
     draft: bool,
 ) -> Result<String> {
-    super::blocking(app, move |state| {
-        let task = state.config.task(&task_id)?;
-        let record =
-            load(&reviews_dir(state, &task)).ok_or_else(|| Error::NotFound("this task has no review".into()))?;
+    let id = task_id.clone();
+    let (prompt, sent) = super::blocking(app.clone(), move |state| {
+        let task = state.config.task(&id)?;
+        let dir = reviews_dir(state, &task);
+        let mut record = load(&dir).ok_or_else(|| Error::NotFound("this task has no review".into()))?;
         let chosen: Vec<&ReviewFinding> = record.findings.iter().filter(|f| finding_ids.contains(&f.id)).collect();
         if chosen.is_empty() {
             return Err(Error::Other("nothing chosen to fix".into()));
         }
-        let prompt = fix_prompt(&task.id, &task.branch, &chosen, &edits);
-        match &pane_id {
-            Some(pane) if draft => super::put_in_box(state, &task, pane, FIXES_FILE, &prompt)?,
-            Some(pane) => super::hand_over(state, &task, pane, FIXES_FILE, &prompt)?,
-            None => {}
+        if !draft && chosen.iter().all(|f| f.awaiting()) {
+            return Err(Error::Other("these were sent already; the agent has not answered yet".into()));
         }
-        Ok(prompt)
+        // Drafted, or for the clipboard, nothing is sent and nothing is marked.
+        let pane = match pane_id {
+            Some(pane) if !draft => pane,
+            other => {
+                let prompt = fix_prompt(&task.id, &task.branch, &chosen, &edits);
+                if let Some(pane) = other {
+                    super::put_in_box(state, &task, &pane, FIXES_FILE, &prompt)?;
+                }
+                return Ok((prompt, false));
+            }
+        };
+        // One sent and not answered yet is not sent again with the rest.
+        let chosen: Vec<&ReviewFinding> = chosen.into_iter().filter(|f| !f.awaiting()).collect();
+        let prompt = fix_prompt(&task.id, &task.branch, &chosen, &edits);
+        super::hand_over(state, &task, &pane, FIXES_FILE, &prompt)?;
+        let agent = state.ptys.info(&pane).map(|p| p.topic.unwrap_or(p.title)).unwrap_or_default();
+        let ids: Vec<String> = chosen.iter().map(|f| f.id.clone()).collect();
+        mark_sent(&mut record, &ids, &edits, &pane, &agent, now_ms());
+        save(&dir, &task, &record)?;
+        Ok((prompt, true))
     })
-    .await
+    .await?;
+    if sent {
+        changed(&app, &task_id);
+    }
+    Ok(prompt)
+}
+
+/// What the agent is asked for a finding: the user's words over the
+/// reviewer's; an emptied box means the reviewer's.
+fn asked_for<'a>(f: &'a ReviewFinding, edits: &'a HashMap<String, String>) -> &'a str {
+    let edited = edits.get(&f.id).map(|e| e.trim()).filter(|e| !e.is_empty());
+    edited.unwrap_or(if f.fix_prompt.is_empty() { &f.detail } else { &f.fix_prompt })
+}
+
+/// Mark `ids` as sent to `pane` now (REVW-22).
+fn mark_sent(
+    record: &mut ReviewRecord,
+    ids: &[String],
+    edits: &HashMap<String, String>,
+    pane: &str,
+    agent: &str,
+    at_ms: i64,
+) {
+    for f in record.findings.iter_mut().filter(|f| ids.contains(&f.id)) {
+        let asked = asked_for(f, edits).to_string();
+        f.sent = Some(SentFix { pane_id: pane.into(), agent: agent.into(), at_ms, asked });
+    }
 }
 
 /// What an agent is told to fix: each finding's place and instruction, and
@@ -408,10 +457,7 @@ pub(crate) fn fix_prompt(
         let repo = f.repo.as_deref().map(|r| format!("[{r}] ")).unwrap_or_default();
         let place = if f.place().is_empty() { String::new() } else { format!(" ({})", f.place()) };
         out.push_str(&format!("\n{}. {} {repo}{}{place}\n", i + 1, f.id, f.title));
-        // The user's words over the reviewer's; an emptied box means theirs.
-        let edited = edits.get(&f.id).map(|e| e.trim()).filter(|e| !e.is_empty());
-        let todo = edited.unwrap_or(if f.fix_prompt.is_empty() { &f.detail } else { &f.fix_prompt });
-        out.push_str(&format!("   {todo}\n"));
+        out.push_str(&format!("   {}\n", asked_for(f, edits)));
     }
     out.push_str(&format!(
         "\nFix each, and commit. Where you think the review is wrong, say so and why instead of \
@@ -450,6 +496,33 @@ mod tests {
             findings,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_sent_fix_is_kept_with_what_it_asked_and_waits_for_the_agents_answer() {
+        let mut r = record(vec![
+            finding("R1", Tier::MustFix, Check::Confirmed),
+            finding("R2", Tier::ShouldFix, Check::Confirmed),
+        ]);
+        let edits = HashMap::from([("R1".to_string(), "Take the lock first.".to_string())]);
+
+        mark_sent(&mut r, &["R1".into()], &edits, "p1", "Fix login race", 1_000);
+
+        let sent = r.findings[0].sent.as_ref().unwrap();
+        assert_eq!((sent.agent.as_str(), sent.asked.as_str()), ("Fix login race", "Take the lock first."));
+        assert!(r.findings[0].awaiting() && !r.findings[1].awaiting());
+        let answer = |at_ms| AgentAnswer {
+            answer: Answer::Disputes,
+            why: "It is taken in withSession().".into(),
+            commit: None,
+            pane_id: Some("p1".into()),
+            agent: "Fix login race".into(),
+            at_ms,
+        };
+        r.findings[0].answer = Some(answer(2_000));
+        assert!(!r.findings[0].awaiting(), "answered: the user may send it back");
+        mark_sent(&mut r, &["R1".into()], &HashMap::new(), "p1", "Fix login race", 3_000);
+        assert!(r.findings[0].awaiting(), "sent back after the answer");
     }
 
     #[test]

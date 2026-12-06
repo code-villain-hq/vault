@@ -42,6 +42,17 @@ export interface ReviewFinding {
   answer: AgentAnswer | null;
   /** The agent's dispute in the review before, which this one's verifier weighed. */
   disputed_before: AgentAnswer | null;
+  /** Its fix, sent to an agent from this review (REVW-22). */
+  sent: SentFix | null;
+}
+
+/** A finding's fix as it was sent to an agent (REVW-22). */
+export interface SentFix {
+  pane_id: string;
+  agent: string;
+  at_ms: number;
+  /** What it was asked: the user's words, or the reviewer's. */
+  asked: string;
 }
 
 export interface ReviewedRepo {
@@ -84,6 +95,8 @@ export interface SummaryPart {
   did: string;
   points: string[];
   unrelated: string | null;
+  /** How the change flows, in Mermaid, when Draw a diagram was on (REVW-27). */
+  diagram: string | null;
 }
 
 /** One read or search the reviewer made: "Read" `src/api.ts` (REVW-20). */

@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { AgentAnswer, ReviewFinding as Finding } from "../../lib/types-review";
-import { Ago } from "../Ago";
 import { ChevronIcon } from "../icons";
+import { nowStep, StepLine, threadOf, ThreadRow } from "./ReviewThread";
+import { awaiting } from "./sentFixes";
 
 export const TIER: Record<Finding["tier"], { label: string; cls: string }> = {
   must_fix: { label: "Must fix", cls: "ui-status ui-status-danger" },
@@ -16,57 +17,6 @@ export function place(f: Finding): string {
     : (f.repo ?? "across repositories");
   const about = f.requirement ? `requirement ${f.requirement}` : f.category;
   return [at, about].filter(Boolean).join(" · ");
-}
-
-/** What the verifier said (REVW-19): kept folds to a line; anything less shows. */
-function checkLine(f: Finding): { label: string; note: string; folds: boolean } | null {
-  switch (f.check) {
-    case "confirmed":
-      // Kept against an agent's dispute (REVW-23): its reason answers the agent's.
-      if (f.disputed_before) {
-        return {
-          label: "Kept by the verifier, against the agent's answer",
-          note: f.check_note,
-          folds: false,
-        };
-      }
-      return { label: "Kept by the verifier", note: f.check_note, folds: true };
-    case "disputed":
-      return {
-        label: "Disputed by the verifier, so it doesn't block",
-        note: f.check_note,
-        folds: false,
-      };
-    case "unverified":
-      return {
-        label: "Not verified",
-        note: "The verifier did not answer. It doesn't block.",
-        folds: false,
-      };
-    default:
-      return null;
-  }
-}
-
-/** What an agent answered about a finding (REVW-23), where the argument is. */
-function Says({ a, name }: { a: AgentAnswer; name: string }) {
-  const when = <Ago since={new Date(a.at_ms).toISOString()} />;
-  return (
-    <div className={`rv-says rv-says-${a.answer}`}>
-      <span className="rv-says-who">
-        <b>{name}</b>{" "}
-        {a.answer === "fixed" ? (
-          <>
-            fixed this in <code>{a.commit}</code>
-          </>
-        ) : (
-          "disputes this"
-        )}{" "}
-        · {when}
-      </span>
-      {a.why && <p className="rv-read">{a.why}</p>}
-    </div>
-  );
 }
 
 /** The reviewer's own words for what an agent should do. */
@@ -105,9 +55,9 @@ export function Grows({
 
 /**
  * One finding (REVW-5): its tier, title and place on one row. Opened, it
- * reads in one order (REVW-19): the lines it quotes, what's wrong, and what
- * the agent will be asked, in a box to edit, with the actions under it
- * (REVW-21). Code shows only here, inside a finding.
+ * reads as a thread (REVW-19): where it stands, then who said what in the
+ * order they said it (the reviewer, the verifier, you, the agent), and last
+ * what is yours to do, in a box to edit (REVW-21). Code shows only here.
  */
 export function ReviewFinding({
   f,
@@ -119,7 +69,7 @@ export function ReviewFinding({
   onDraft,
   sendLabel,
   sendsTo,
-  sentTo = null,
+  sentName = null,
   nameOf,
   onDismiss,
   pick,
@@ -137,8 +87,8 @@ export function ReviewFinding({
   sendLabel: string;
   /** Where Send goes, said beside the buttons. */
   sendsTo: string;
-  /** The agent it was sent to from this review (REVW-22): Sent, not Fix. */
-  sentTo?: string | null;
+  /** The agent it was last sent to (REVW-22), as the picker names it now. */
+  sentName?: string | null;
   /** The answering agent's name, as the picker names it now (REVW-23). */
   nameOf: (a: AgentAnswer) => string;
   onDismiss: () => void;
@@ -146,12 +96,12 @@ export function ReviewFinding({
   pick?: { on: boolean; can: boolean; onChange: (on: boolean) => void };
 }) {
   const [open, setOpen] = useState(startOpen);
-  const [why, setWhy] = useState(false);
-  const [before, setBefore] = useState(false);
   const answer = f.dismissed ? null : f.answer;
-  const disputes = answer?.answer === "disputes";
+  // Sent and not answered since (REVW-22): nothing to send until it answers.
+  const waiting = !f.dismissed && awaiting(f);
+  const disputes = !waiting && answer?.answer === "disputes";
   // Answered fixed: the next review checks it, so it has nothing to dismiss (REVW-23).
-  const fixedIn = answer?.answer === "fixed" ? answer.commit : null;
+  const fixedIn = !waiting && answer?.answer === "fixed" ? answer.commit : null;
   const tier = TIER[f.tier];
   const pill = fixedIn !== null ? { label: "Fixed", cls: "ui-status ui-status-ok" } : tier;
   const marks = [f.new && "new", f.pre_existing && "was there before"].filter(Boolean).join(" · ");
@@ -161,7 +111,7 @@ export function ReviewFinding({
       : `${place(f)}${marks ? ` · ${marks}` : ""}`;
   const dismiss = fixedIn === null && (
     <button className="ui-button" disabled={busy} onClick={onDismiss}>
-      {f.dismissed ? "Restore" : disputes ? "Agree and dismiss" : "Dismiss"}
+      {f.dismissed ? "Restore" : disputes ? "Agree with the agent" : "Dismiss"}
     </button>
   );
   const row = (
@@ -192,12 +142,12 @@ export function ReviewFinding({
       {/* Opened, the actions stand under what they send. */}
       {!open && (
         <span className="rv-acts">
-          {fixedIn !== null ? null : answer ? (
-            <span className="rv-ans-chip rv-ans-dispute">Agent disputes</span>
-          ) : sentTo && !f.dismissed ? (
-            <span className="rv-sent" title={`Sent to ${sentTo}`}>
+          {fixedIn !== null ? null : waiting ? (
+            <span className="rv-sent" title={`Sent to ${sentName ?? f.sent?.agent}`}>
               Sent
             </span>
+          ) : disputes ? (
+            <span className="rv-ans-chip rv-ans-dispute">Agent disputes</span>
           ) : (
             onFix &&
             !f.dismissed && (
@@ -213,124 +163,95 @@ export function ReviewFinding({
   );
   if (!open)
     return <div className={`ui-row rv-row${pick?.can && pick.on ? " rv-on" : ""}`}>{row}</div>;
-  const kept = checkLine(f);
-  const ask = f.dismissed ? null : (edit ?? reviewersFix(f));
+  const thread = threadOf(f, nameOf, sentName);
+  // What's left to do is the user's: send, send back, or nothing while it waits.
+  const yours = !f.dismissed && !waiting && fixedIn === null;
+  const ask = yours ? (edit ?? reviewersFix(f)) : null;
+  const again = !disputes && (f.sent !== null || answer !== null);
   return (
     <div className="rv-opened">
       {row}
-      {f.quote && (
-        <pre className="rv-code">
-          {f.quote.split("\n").map((text, i) => (
-            // oxlint-disable-next-line react/no-array-index-key -- quoted lines, in order, never reordered
-            <div key={i}>
-              {f.line ? <span className="rv-n">{f.line + i}</span> : null}
-              {text}
-            </div>
-          ))}
-        </pre>
-      )}
-      {(f.detail || kept) && (
-        <div className="rv-why">
-          <span className="rv-lbl">What's wrong</span>
-          {f.detail && <p className="rv-read">{f.detail}</p>}
-          {kept?.folds && (
-            <p className="rv-kept">
-              <span className="rv-kept-mark">✓</span> {kept.label}
-              {kept.note && (
-                <>
-                  {" · "}
-                  <button
-                    type="button"
-                    className="rv-kept-why"
-                    aria-expanded={why}
-                    onClick={() => setWhy((w) => !w)}
-                  >
-                    {why ? "Hide why" : "Why"}
-                  </button>
-                </>
+      <StepLine steps={thread.map((s) => s.step)} now={nowStep(f, sentName)} />
+      <div className="rv-thread">
+        {thread.map((s, i) =>
+          s.who === "reviewer" ? (
+            <ThreadRow key="reviewer" who="reviewer" tone="accent">
+              {f.detail ? (
+                <p className="rv-read">{f.detail}</p>
+              ) : (
+                !f.quote && <p className="rv-th-head">Found it, with no more to say.</p>
               )}
-            </p>
-          )}
-          {kept && (!kept.folds || why) && (
-            <div className="rv-note">
-              {!kept.folds && <span className="rv-lbl">{kept.label}</span>}
-              {kept.note && <p className="rv-read">{kept.note}</p>}
-            </div>
-          )}
-          {f.disputed_before && (
-            <p className="rv-kept">
-              <b>{nameOf(f.disputed_before)}</b> had disputed it ·{" "}
-              <button
-                type="button"
-                className="rv-kept-why"
-                aria-expanded={before}
-                onClick={() => setBefore((b) => !b)}
-              >
-                {before ? "Hide its answer" : "Show its answer"}
-              </button>
-            </p>
-          )}
-          {f.disputed_before && before && (
-            <Says a={f.disputed_before} name={nameOf(f.disputed_before)} />
-          )}
-        </div>
-      )}
-      {answer && (
-        <div className="rv-why">
-          <Says a={answer} name={nameOf(answer)} />
-        </div>
-      )}
-      <div className="rv-why">
+              {f.quote && (
+                <pre className="rv-code">
+                  {f.quote.split("\n").map((text, n) => (
+                    // oxlint-disable-next-line react/no-array-index-key -- quoted lines, in order, never reordered
+                    <div key={n}>
+                      {f.line ? <span className="rv-n">{f.line + n}</span> : null}
+                      {text}
+                    </div>
+                  ))}
+                </pre>
+              )}
+            </ThreadRow>
+          ) : (
+            // oxlint-disable-next-line react/no-array-index-key -- the thread, in the order it happened
+            <ThreadRow key={i} who={s.who} tone={s.tone}>
+              {s.body}
+            </ThreadRow>
+          ),
+        )}
         {ask !== null && (
-          <>
+          <ThreadRow who="call" tone="primary">
             <span className="rv-lbl">
               {disputes
-                ? "What the agent will be asked if you send it back"
-                : "What the agent will be asked"}
+                ? "Agree with the agent, or send it back with this"
+                : again
+                  ? "Send it again with this"
+                  : "The agent will be asked"}
             </span>
-            <Grows value={ask} onChange={(t) => onEdit(t === reviewersFix(f) ? null : t)} />
-          </>
+            <Grows
+              value={ask}
+              label={disputes ? "What the agent will be asked if you send it back" : undefined}
+              onChange={(t) => onEdit(t === reviewersFix(f) ? null : t)}
+            />
+            <div className="rv-bar">
+              {edit !== undefined ? (
+                <span className="rv-hint rv-changed">
+                  Changed ·{" "}
+                  <button type="button" className="ui-link" onClick={() => onEdit(null)}>
+                    Reset
+                  </button>
+                </span>
+              ) : (
+                <span className="rv-hint">
+                  {disputes ? "or Review again to have the verifier judge its answer" : sendsTo}
+                </span>
+              )}
+              {dismiss}
+              {onDraft && (
+                <button
+                  className="ui-button"
+                  disabled={busy || !ask.trim()}
+                  title="Opens the agent with this in its box, not sent"
+                  onClick={onDraft}
+                >
+                  Edit in chat
+                </button>
+              )}
+              {onFix && (
+                <button
+                  className={`ui-button${again ? "" : " ui-button-primary"}`}
+                  disabled={busy || !ask.trim()}
+                  onClick={onFix}
+                >
+                  {disputes ? "Send back" : again ? "Send again" : sendLabel}
+                </button>
+              )}
+            </div>
+          </ThreadRow>
         )}
-        <div className="rv-bar">
-          {edit !== undefined && !f.dismissed ? (
-            <span className="rv-hint rv-changed">
-              Changed ·{" "}
-              <button type="button" className="ui-link" onClick={() => onEdit(null)}>
-                Reset
-              </button>
-            </span>
-          ) : (
-            <span className="rv-hint">
-              {f.dismissed
-                ? ""
-                : disputes
-                  ? "Review again to have its answer checked"
-                  : sentTo
-                    ? `Sent to ${sentTo}`
-                    : sendsTo}
-            </span>
-          )}
-          {dismiss}
-          {onDraft && !f.dismissed && (
-            <button
-              className="ui-button"
-              disabled={busy || !ask?.trim()}
-              title="Opens the agent with this in its box, not sent"
-              onClick={onDraft}
-            >
-              Edit in chat
-            </button>
-          )}
-          {onFix && !f.dismissed && (
-            <button
-              className={`ui-button${sentTo || answer ? "" : " ui-button-primary"}`}
-              disabled={busy || !ask?.trim()}
-              onClick={onFix}
-            >
-              {disputes ? "Send back" : sentTo || answer ? "Send again" : sendLabel}
-            </button>
-          )}
-        </div>
+        {/* Waiting on the agent, or dismissed: only dismissing (or restoring) is left. */}
+        {ask === null && dismiss && <div className="rv-bar rv-th-tail">{dismiss}</div>}
       </div>
     </div>
   );

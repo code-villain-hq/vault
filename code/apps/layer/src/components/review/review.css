@@ -371,10 +371,6 @@
   font-weight: 600;
   cursor: pointer;
 }
-.rv-note {
-  display: grid;
-  gap: 4px;
-}
 .rv-lbl {
   color: var(--muted);
   font-size: var(--read-small);
@@ -540,31 +536,6 @@
 .rv-ans-dispute {
   color: var(--status-warn-ink);
   font-weight: 600;
-}
-.rv-says {
-  display: grid;
-  gap: 4px;
-  max-width: 72ch;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  border-left: 3px solid var(--status-warn-ink);
-}
-.rv-says-fixed {
-  border-left-color: var(--status-ok-ink);
-}
-.rv-says-who {
-  color: var(--muted);
-  font-size: var(--read-small);
-  font-weight: 600;
-}
-.rv-says-who b {
-  color: var(--fg);
-}
-.rv-says code,
-.rv-says-who code {
-  font-family: var(--font-mono);
-  font-size: var(--read-small);
 }
 .rv-kept b {
   color: var(--fg);

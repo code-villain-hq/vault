@@ -16,11 +16,12 @@ import { Ago } from "../Ago";
 import { ChevronIcon } from "../icons";
 import { BusyLabel, ErrorMessage, useFailure } from "../ui";
 import { useFixEdits } from "./fixEdits";
+import { DrawDiagram } from "./Flow";
 import { AnswerLine, SentLine } from "./lines";
 import { PickHead, picksOf, usePicks } from "./picks";
 import { ReviewFinding } from "./ReviewFinding";
 import { ReviewSteps } from "./ReviewSteps";
-import { follow, useSentFixes, type Following } from "./sentFixes";
+import { follow, sentOf, type Following } from "./sentFixes";
 import { ReviewSummary } from "./Summary";
 import "./review.css";
 
@@ -177,7 +178,7 @@ export function ReviewView({ task }: { task: TaskView }) {
   const showPane = useStore((s) => s.showPane);
   const setTab = useStore((s) => s.setTab);
   const [edits, edited] = useFixEdits(task.id, state?.record?.started_ms);
-  const [sent, sentTo] = useSentFixes(task.id, state?.record?.started_ms);
+  const sent = sentOf(state?.record);
   const [pickIds, setPicks] = usePicks(task.id, state?.record?.started_ms);
   const panes = useStore((s) => s.panes);
   const sentPane = panes.find((p) => p.id === sent?.paneId);
@@ -212,9 +213,9 @@ export function ReviewView({ task }: { task: TaskView }) {
     clear();
     setBusy(true);
     try {
-      const pane = await at.send((paneId) => api.taskReviewFix(task.id, ids, edits, paneId));
-      // The line under the verdict says where they went (REVW-22).
-      sentTo(pane, ids);
+      await at.send((paneId) => api.taskReviewFix(task.id, ids, edits, paneId));
+      // The record says where they went (REVW-22), whatever closes meanwhile.
+      await load(task.id);
       // What was sent is no longer picked; the rest stay as they were.
       setPicks(picks.picked.filter((id) => !ids.includes(id)));
     } catch (e) {
@@ -278,7 +279,6 @@ export function ReviewView({ task }: { task: TaskView }) {
     (stale || state.verdict === "blocked" || state.verdict === "look" || state.verdict === "clean")
       ? follow(sent, sentPane)
       : null;
-  const sentIds = new Set(following ? sent?.ids : []);
   // What agents answered on the tab (REVW-23), newest last.
   const answers = (record?.findings ?? [])
     .flatMap((f) => (!f.dismissed && f.answer ? [f.answer] : []))
@@ -288,6 +288,11 @@ export function ReviewView({ task }: { task: TaskView }) {
   const nameOf = (a: AgentAnswer) => {
     const pane = panes.find((p) => p.id === a.pane_id);
     return pane ? paneName(pane) : a.agent;
+  };
+  // Named as the picker names it while it runs, as it was named once it's gone.
+  const sentName = (f: Finding) => {
+    const pane = panes.find((p) => p.id === f.sent?.pane_id);
+    return pane ? paneName(pane) : (f.sent?.agent ?? null);
   };
   const answering = following === "working" || following === "asking";
   const answered = new Set((record?.findings ?? []).filter((f) => f.answer).map((f) => f.id));
@@ -310,7 +315,7 @@ export function ReviewView({ task }: { task: TaskView }) {
       onDraft={canFix && target ? () => void draft(f, target) : null}
       sendLabel={noAgent ? "Start with fix" : "Send fix"}
       sendsTo={sendsTo}
-      sentTo={sentIds.has(f.id) ? (sentPane ? paneName(sentPane) : (sent?.name ?? null)) : null}
+      sentName={f.sent ? sentName(f) : null}
       nameOf={nameOf}
       onDismiss={() => void dismiss(f)}
       pick={
@@ -382,7 +387,7 @@ export function ReviewView({ task }: { task: TaskView }) {
       break;
   }
   // What to do with the picked ones (REVW-9).
-  const again = !noAgent && picks.picked.every((id) => sentIds.has(id) || answered.has(id));
+  const again = !noAgent && picks.picked.every((id) => answered.has(id));
   const pickActions = n > 0 && state.verdict !== "reviewing" && (
     <>
       <button className="ui-button" disabled={busy} onClick={() => void dismissPicked()}>
@@ -403,7 +408,10 @@ export function ReviewView({ task }: { task: TaskView }) {
         {record && state.verdict !== "reviewing" && RISK_CLS[record.risk] && (
           <span className={`${RISK_CLS[record.risk]} rv-pill`}>Risk {record.risk}</span>
         )}
-        <div className="rv-grow">{action}</div>
+        <div className="rv-grow">
+          {action && <DrawDiagram disabled={busy} />}
+          {action}
+        </div>
       </div>
 
       <p className="rv-meta">

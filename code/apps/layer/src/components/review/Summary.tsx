@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { summaryParts } from "../../lib/review-summary";
 import type { ReviewRecord } from "../../lib/types-review";
+import { Flow } from "./Flow";
 
 /** `code` in backticks, as the reviewer writes names. */
 function withCode(text: string): ReactNode {
@@ -17,7 +18,8 @@ function withCode(text: string): ReactNode {
 /**
  * What the branch does (REVW-26), one row per repository: its name, a
  * sentence, a few points, and in warning ink what it carries that the
- * requirements do not ask for. How well it does it is the findings' to say.
+ * requirements do not ask for, and how it flows when the reviewer drew it
+ * (REVW-27). How well it does it is the findings' to say.
  */
 export function ReviewSummary({ record }: { record: ReviewRecord | null | undefined }) {
   const parts = summaryParts(record);
@@ -38,6 +40,12 @@ export function ReviewSummary({ record }: { record: ReviewRecord | null | undefi
                   <li className="rv-sum-also">Also carries: {withCode(p.unrelated)}</li>
                 )}
               </ul>
+            )}
+            {p.diagram && (
+              <div className="rv-sum-flow">
+                <span className="rv-sum-flow-label">How it flows</span>
+                <Flow source={p.diagram} />
+              </div>
             )}
           </div>
         </div>

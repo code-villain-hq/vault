@@ -4,7 +4,6 @@ import type { PaneInfo } from "../src/lib/types";
 
 const SENT_AT = Date.parse("2026-11-29T10:00:00Z");
 const sent: SentFixes = {
-  reviewed: 1,
   paneId: "p",
   name: "Fix login race · api",
   ids: ["R1"],

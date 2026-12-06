@@ -116,6 +116,7 @@ fn opening(repo: &str, subject: &Subject) -> String {
 }
 
 /// S-2: one repository on its own, in its read-only copy.
+#[allow(clippy::too_many_arguments)] // two call sites; a struct would only rename them
 pub(crate) fn repo_prompt(
     repo: &str,
     subject: &Subject,
@@ -124,7 +125,9 @@ pub(crate) fn repo_prompt(
     guidance: &str,
     held: &[String],
     earlier: &[&ReviewFinding],
+    diagram: bool,
 ) -> String {
+    let answer = if diagram { with_diagram(&answer(subject)) } else { answer(subject) };
     format!(
         "{} Your working \
          directory is a read-only copy of the repository at the branch's last commit; read any file \
@@ -138,7 +141,24 @@ pub(crate) fn repo_prompt(
         held_note(held),
         guidance_note(guidance, REVIEWING),
         earlier_list(earlier),
-        answer(subject)
+        answer
+    )
+}
+
+const UNRELATED_LINE: &str =
+    r#""unrelated": "a few words on what it changes that the requirements do not ask for, else null","#;
+
+/// The answer with a diagram of how the change flows (REVW-27): what a
+/// person reads before the findings, so it shows the change, not the code.
+fn with_diagram(answer: &str) -> String {
+    answer.replace(
+        UNRELATED_LINE,
+        &format!(
+            "{UNRELATED_LINE}\n  \"diagram\": \"a Mermaid sequenceDiagram of how a request or event flows \
+             through what the branch changed: the parts it touches as participants, at most eight, \
+             and at most fifteen messages, each a few words. No styling, no notes longer than a line. \
+             Use \\n for new lines. null when the change has no flow to show, like a rename or a config value\","
+        ),
     )
 }
 
@@ -259,6 +279,7 @@ pub(crate) struct Said {
     pub summary: String,
     pub points: Vec<String>,
     pub unrelated: Option<String>,
+    pub diagram: Option<String>,
     pub risk: Risk,
     pub found: Vec<Found>,
 }
@@ -272,6 +293,7 @@ impl Said {
             did: self.summary.clone(),
             points: self.points.clone(),
             unrelated: self.unrelated.clone(),
+            diagram: self.diagram.clone(),
         })
     }
 }
@@ -335,7 +357,18 @@ pub(crate) fn parse_review(answer: &str, repo: Option<&str>) -> Option<Said> {
                 .collect()
         })
         .unwrap_or_default();
-    Some(Said { summary: text(&v, "summary"), points, unrelated: some_text(&v, "unrelated"), risk, found })
+    let diagram = some_text(&v, "diagram").and_then(|d| diagram(&d));
+    Some(Said { summary: text(&v, "summary"), points, unrelated: some_text(&v, "unrelated"), diagram, risk, found })
+}
+
+/// A diagram fit to show and to put in a pull request's description: a
+/// sequence diagram or a flowchart, with nothing that would end its code
+/// block or the review's section there (REVW-15), and not a wall.
+fn diagram(d: &str) -> Option<String> {
+    let d = d.trim();
+    let kind = d.lines().next().unwrap_or_default().trim();
+    let known = kind == "sequenceDiagram" || kind.starts_with("flowchart") || kind.starts_with("graph ");
+    (known && d.len() <= 6000 && !d.contains("```") && !d.contains("layer-review:")).then(|| d.to_string())
 }
 
 /// Read a verifier's answer. Anything unreadable is unverified.
@@ -387,6 +420,26 @@ mod tests {
         assert_eq!(first.finding.repo.as_deref(), Some("api"));
         let second = &said.found[1].finding;
         assert_eq!((second.tier, second.line, second.requirement.clone()), (Tier::CouldFix, None, None));
+    }
+
+    #[test]
+    fn a_diagram_is_asked_for_only_when_drawing_is_on() {
+        let prompt = |on| repo_prompt("api", &Subject::Branch("dt-482"), "REQ-1", "+x", "", &[], &[], on);
+        assert!(prompt(true).contains("\"diagram\": \"a Mermaid sequenceDiagram"));
+        assert!(!prompt(false).contains("diagram"));
+    }
+
+    #[test]
+    fn a_diagram_that_would_break_the_description_is_dropped() {
+        let read = |d: &str| {
+            let answer = serde_json::json!({ "summary": "Adds refunds.", "diagram": d }).to_string();
+            parse_review(&answer, None).unwrap().part(None).unwrap().diagram
+        };
+        assert_eq!(read("sequenceDiagram\n  A->>B: hi").as_deref(), Some("sequenceDiagram\n  A->>B: hi"));
+        assert_eq!(read("sequenceDiagram\n```\nlayer"), None, "it would end the code block");
+        assert_eq!(read("sequenceDiagram\n<!-- layer-review:end -->"), None, "it would end the section");
+        assert_eq!(read("Here is how it flows"), None, "not a diagram");
+        assert_eq!(read("null"), None);
     }
 
     #[test]

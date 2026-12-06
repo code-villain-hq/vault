@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { wantsWork } from "../../lib/reviews";
 import type { ReviewFinding as Finding } from "../../lib/types-review";
+import { awaiting } from "./sentFixes";
 
 /**
  * The findings picked to send together (REVW-9), by id. Like the edits,
@@ -28,9 +29,12 @@ export function usePicks(taskId: string, reviewed: number | undefined) {
   return [ids, set] as const;
 }
 
-/** A finding that can still be sent: not dismissed, not answered fixed. */
+/**
+ * A finding that can still be sent: not dismissed, not answered fixed, and
+ * not sent already to an agent that has not answered (REVW-22).
+ */
 export function canPick(f: Finding): boolean {
-  return !f.dismissed && f.answer?.answer !== "fixed";
+  return !f.dismissed && f.answer?.answer !== "fixed" && !awaiting(f);
 }
 
 /**

@@ -108,6 +108,20 @@ pub struct AgentAnswer {
     pub at_ms: i64,
 }
 
+/// A finding's fix as it was sent to an agent (REVW-22), kept in the record
+/// so the tab still says so after the window or the app was closed: once
+/// it said nothing, and the same fix went out twice.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SentFix {
+    pub pane_id: String,
+    /// The agent's name then, for when the pane is gone.
+    pub agent: String,
+    pub at_ms: i64,
+    /// What it was asked: the user's words, or the reviewer's.
+    #[serde(default)]
+    pub asked: String,
+}
+
 /// One thing the review found (REVW-5).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ReviewFinding {
@@ -157,6 +171,9 @@ pub struct ReviewFinding {
     /// this review's verifier was given (REVW-23).
     #[serde(default)]
     pub disputed_before: Option<AgentAnswer>,
+    /// Its fix, sent to an agent from this review (REVW-22).
+    #[serde(default)]
+    pub sent: Option<SentFix>,
 }
 
 impl ReviewFinding {
@@ -174,6 +191,15 @@ impl ReviewFinding {
     /// What holds the work back: an open, confirmed must-fix (REVW-7).
     pub(crate) fn blocks(&self) -> bool {
         self.open() && self.tier == Tier::MustFix && self.check == Check::Confirmed
+    }
+
+    /// Sent to an agent that has not answered since (REVW-22): not sent again.
+    pub(crate) fn awaiting(&self) -> bool {
+        match (&self.sent, &self.answer) {
+            (Some(s), Some(a)) => a.at_ms < s.at_ms,
+            (Some(_), None) => true,
+            (None, _) => false,
+        }
     }
 
     pub(crate) fn place(&self) -> String {
@@ -271,6 +297,10 @@ pub struct SummaryPart {
     pub points: Vec<String>,
     #[serde(default)]
     pub unrelated: Option<String>,
+    /// How the change flows, as a Mermaid sequence diagram, when Draw a
+    /// diagram is on (REVW-27).
+    #[serde(default)]
+    pub diagram: Option<String>,
 }
 
 /// The parts as Markdown: each sentence, its points as a list under it.
@@ -290,6 +320,17 @@ pub fn summary_text(parts: &[SummaryPart]) -> String {
         out.push(text);
     }
     out.join("\n\n")
+}
+
+/// The diagram of `repo`'s part (REVW-27): the only part's when the review
+/// covered one repository, whose part names none.
+pub fn diagram_of<'a>(parts: &'a [SummaryPart], repo: &str) -> Option<&'a str> {
+    parts.iter().find(|p| p.repo.as_deref().is_none_or(|r| r == repo)).and_then(|p| p.diagram.as_deref())
+}
+
+/// A diagram as Markdown that GitHub draws, folded under "How it flows".
+pub fn diagram_md(diagram: &str) -> String {
+    format!("<details><summary>How it flows</summary>\n\n```mermaid\n{diagram}\n```\n\n</details>")
 }
 
 /// A repository whose HEAD moved since it was reviewed (REVW-10).

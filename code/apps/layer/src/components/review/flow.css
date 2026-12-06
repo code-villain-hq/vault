@@ -1,0 +1,47 @@
+/* How it flows (REVW-27): the reviewer's diagram, on the panel, scrolling
+   sideways rather than shrinking past reading. */
+.rv-sum-flow {
+  margin-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+.rv-sum-flow-label {
+  font-size: var(--read-small);
+  color: var(--muted);
+  font-weight: 600;
+}
+.rv-flow {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  overflow-x: auto;
+}
+.rv-flow svg {
+  display: block;
+  min-width: 420px;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.rv-flow-note {
+  margin: 0 0 6px;
+  font-size: var(--read-small);
+  color: var(--muted);
+}
+.rv-flow-text {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--read-small);
+  color: var(--fg);
+  white-space: pre-wrap;
+}
+.rv-diagram-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--type-ui-small-size);
+  cursor: pointer;
+  white-space: nowrap;
+}

@@ -49,7 +49,14 @@ mod cases {
     }
 
     fn inputs(repos: Vec<RepoInput>, earlier: Option<ReviewRecord>) -> Inputs {
-        Inputs { branch: "dt-482".into(), pull: None, ticket: "Refunds round half up.".into(), repos, earlier }
+        Inputs {
+            branch: "dt-482".into(),
+            pull: None,
+            ticket: "Refunds round half up.".into(),
+            repos,
+            earlier,
+            diagram: false,
+        }
     }
 
     const TWO_FINDINGS: &str = r#"```json

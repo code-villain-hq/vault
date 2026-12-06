@@ -48,6 +48,7 @@ export function finding(
     new: false,
     answer: null,
     disputed_before: null,
+    sent: null,
     ...more,
   };
 }
@@ -147,12 +148,27 @@ function loginReview(now: number): ReviewRecord {
           "Tests for two tabs refreshing at once",
         ],
         unrelated: null,
+        diagram: [
+          "sequenceDiagram",
+          "  participant Tab as Browser tab",
+          "  participant Api as api /session",
+          "  participant Lock as Refresh lock",
+          "  participant Db as sessions table",
+          "  Tab->>Api: POST /session/refresh",
+          "  Api->>Lock: take lock for session",
+          "  Lock-->>Api: held",
+          "  Api->>Db: read expires_at",
+          "  Api->>Db: write new expires_at",
+          "  Api->>Lock: release",
+          "  Api-->>Tab: 200 with expires_at",
+        ].join("\n"),
       },
       {
         repo: "web",
         did: "Shows the expiry banner from the new `expires_at` field.",
         points: ["Banner counts down the last five minutes"],
         unrelated: "a lint rule change and a CI cache key",
+        diagram: null,
       },
     ],
     error: null,
@@ -384,6 +400,15 @@ export function reviewAnswers(tasks: TaskView[], panes: () => PaneInfo[]) {
       const picked = (s?.record?.findings ?? []).filter((f) => ids.includes(f.id));
       const pane = panes().find((p) => p.id === a.paneId);
       if (s && pane && !a.draft) {
+        // Kept in the record, as the backend keeps it (REVW-22).
+        for (const f of picked)
+          f.sent = {
+            pane_id: pane.id,
+            agent: pane.title,
+            at_ms: Date.now(),
+            asked: edits[f.id] ?? (f.fix_prompt || f.detail),
+          };
+        states[a.taskId as string] = counts(s);
         work(pane, () => {
           picked.forEach((f, n) => {
             f.answer =

@@ -226,6 +226,9 @@ fn section(record: &ReviewRecord, repo: &str, reviewed: &str) -> String {
         let at = if place.is_empty() { String::new() } else { format!(" (`{place}`)") };
         out.push_str(&format!("\n- {tier}: {}{at}", f.title.replace('\n', " ")));
     }
+    if let Some(d) = review::diagram_of(&record.parts, repo) {
+        out.push_str(&format!("\n\n{}", review::diagram_md(d)));
+    }
     out
 }
 
@@ -300,6 +303,30 @@ mod tests {
              - Must fix: Finding R1 (`src/auth/session.ts:88`)\n\
              - Worth a look: Finding R3 (`src/auth/session.ts:88`)"
         );
+    }
+
+    #[test]
+    fn this_repositorys_diagram_is_folded_under_the_findings() {
+        let part = |repo: &str, d: &str| review::SummaryPart {
+            repo: Some(repo.into()),
+            did: "Adds refunds.".into(),
+            diagram: Some(d.into()),
+            ..Default::default()
+        };
+        let r = ReviewRecord {
+            parts: vec![
+                part("web", "sequenceDiagram\n  Web->>Api: refund"),
+                part("api", "sequenceDiagram\n  Api->>Db: insert"),
+            ],
+            ..Default::default()
+        };
+
+        let text = section(&r, "api", AT);
+
+        assert!(text.ends_with(
+            "clean.\n\n<details><summary>How it flows</summary>\n\n```mermaid\nsequenceDiagram\n  Api->>Db: insert\n```\n\n</details>"
+        ));
+        assert!(!text.contains("Web->>Api"), "only this repository's");
     }
 
     #[test]

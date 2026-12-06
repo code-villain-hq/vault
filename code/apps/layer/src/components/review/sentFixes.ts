@@ -1,11 +1,8 @@
-import { create } from "zustand";
-import { paneName } from "../../lib/derive";
 import type { PaneInfo } from "../../lib/types";
+import type { ReviewFinding, ReviewRecord } from "../../lib/types-review";
 
-/** Fixes sent to an agent from one review (REVW-22). */
+/** Fixes sent to an agent from one review (REVW-22), the last time any were. */
 export interface SentFixes {
-  /** The review they came from, by its start time: a new review forgets them. */
-  reviewed: number;
   paneId: string;
   /** The agent's name then: the pane may be gone when it is shown. */
   name: string;
@@ -14,36 +11,30 @@ export interface SentFixes {
   at: number;
 }
 
-const useSent = create<{
-  byTask: Record<string, SentFixes>;
-  mark: (taskId: string, sent: SentFixes) => void;
-}>((set) => ({
-  byTask: {},
-  mark: (taskId, sent) =>
-    set((s) => {
-      const was = s.byTask[taskId];
-      // More fixes to the same agent from the same review add to what it has.
-      const ids =
-        was && was.reviewed === sent.reviewed && was.paneId === sent.paneId
-          ? [...new Set([...was.ids, ...sent.ids])]
-          : sent.ids;
-      return { byTask: { ...s.byTask, [taskId]: { ...sent, ids } } };
-    }),
-}));
+/**
+ * Sent to an agent that has not answered since (REVW-22): it says Sent, and
+ * is not sent again until the agent answers or a new review finds it.
+ */
+export function awaiting(f: ReviewFinding): boolean {
+  if (!f.sent) return false;
+  return !f.answer || f.answer.at_ms < f.sent.at_ms;
+}
 
 /**
- * What this review's fixes went to, kept outside the tab so switching to the
- * agent and back keeps it, as `useFixEdits` keeps the edits.
+ * The last fixes sent from this review, as the record keeps them: every
+ * finding that went to the same agent. Kept in the window only, they were
+ * forgotten when it closed, and the tab offered to send them again.
  */
-export function useSentFixes(taskId: string, reviewed: number | undefined) {
-  const kept = useSent((s) => s.byTask[taskId]);
-  const mark = useSent((s) => s.mark);
-  const sent = kept && reviewed !== undefined && kept.reviewed === reviewed ? kept : null;
-  function sentTo(pane: PaneInfo, ids: string[]) {
-    if (reviewed === undefined) return;
-    mark(taskId, { reviewed, paneId: pane.id, name: paneName(pane), ids, at: Date.now() });
-  }
-  return [sent, sentTo] as const;
+export function sentOf(record: ReviewRecord | null | undefined): SentFixes | null {
+  const sends = (record?.findings ?? []).flatMap((f) => (f.sent ? [{ id: f.id, ...f.sent }] : []));
+  if (sends.length === 0) return null;
+  const last = sends.reduce((a, b) => (b.at_ms > a.at_ms ? b : a));
+  return {
+    paneId: last.pane_id,
+    name: last.agent,
+    ids: sends.filter((s) => s.pane_id === last.pane_id).map((s) => s.id),
+    at: last.at_ms,
+  };
 }
 
 /** Where the agent that has the fixes is, as far as Layer can tell. */

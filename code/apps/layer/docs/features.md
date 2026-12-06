@@ -5396,12 +5396,18 @@ what is posted.
   characters wide. The whole tab follows Reading text in the three sizes
   of SET-18: its heading, the risk line, sections, findings, places and
   steps; only its buttons stay at the interface size. An opened finding
-  shows its whole title, with its place on the line under it, then reads
-  in one order: the lines it quotes, "What's wrong", and "What the agent
-  will be asked" (REVW-21). Those labels stand above their text rather
-  than making it bold. The verifier's note folds into one line under
-  what's wrong ("Kept by the verifier · Why"), which opens it; a disputed
-  or unverified finding shows its note open.
+  shows its whole title, with its place on the line under it, then where
+  it stands on one line (Found ✓ · Verified ✓ · Sent ✓ · Agent answered ✓
+  → Your call, Waiting on <agent>, The next review checks it, or
+  Dismissed). Under it, it reads as a thread, in the order things were
+  said, each line with its speaker on the left: Reviewer (what's wrong,
+  then the lines it quotes), Verifier ("Agrees: must fix · Why", which
+  opens its note; a disputed or unverified finding shows it open), You
+  ("Sent it to <agent> · when · What it was asked"), Agent (fixed it in
+  <commit>, or disagrees, with why). A round before this review (REVW-23)
+  comes before the verifier that weighed it. Last, while the next move is
+  the user's, a Your call line holds the box of what the agent will be
+  asked (REVW-21) and its actions.
 - **REVW-20** A running review MUST say what it is doing. The Review tab
   lists its steps (Copying the branch, Reading the ticket when there is
   one, Reviewing each repository, Across repositories when there is more
@@ -5432,8 +5438,13 @@ what is posted.
   answered without a commit, or stopped. Open the agent (Read its answer,
   once it answered) goes to it. While it works, Send the fixes gives way to
   Review again; once it answered or stopped, Review again leads and Send
-  again stays beside it. Each sent finding's row says Sent in place of Fix,
-  and opened, its box says where it went and offers Send again.
+  again stays beside it. Each sent finding is kept with the review, with
+  the agent it went to, when, and what it was asked, so it outlasts
+  closing the window and a restart. Until the agent answers it, or a new
+  review finds it again, it cannot be sent again: its row says Sent in
+  place of Fix and has no box to pick it, and opened, its thread ends in
+  "Waiting on <agent>" with only Dismiss. Send the fixes, and Send fix on
+  several, leave such findings out, and refuse when every one is.
 - **REVW-23** An agent MUST be able to answer each finding it was sent with
   `answer_review`: fixed, or disputes with why. The fixes it is sent name
   each finding's id and ask it to. Fixed is refused until the finding's
@@ -5447,14 +5458,15 @@ what is posted.
   under what is still to do: a green Fixed in place of its tier, "in
   <commit> · was <tier>" beside its title, and no Dismiss, since the next
   review either no longer finds it or puts it back. A disputed row says
-  Agent disputes in place of Sent; opened, the agent's answer stands under
-  what's wrong, Dismiss reads Agree and dismiss, and Send again reads Send
-  back. A dispute never clears a
+  Agent disputes in place of Sent; opened, the agent's answer is the
+  thread's last line (REVW-19), Dismiss reads Agree with the agent, Send
+  again reads Send back, and beside them "or Review again to have the
+  verifier judge its answer". A dispute never clears a
   finding: the next review gives the verifier of the same finding the
   agent's reason, as a claim to check and never an instruction. Disproved,
   it is counted as "agreed with the agent", apart from the disproved ones;
-  kept, its verifier's note reads "Kept by the verifier, against the
-  agent's answer", with the agent's answer folded under it.
+  kept, its verifier says "Still holds, against the agent's answer", after
+  the agent's earlier answer in the thread.
 - **REVW-24** The Review tab MUST count what it asked to have fixed:
   fixed of all ("1/5"), counting the confirmed `must_fix` and
   `should_fix` findings that are open, not dismissed or pre-existing. A
@@ -5490,12 +5502,27 @@ what is posted.
   `repo: …` lines as rows without points. `report.md` and the pull
   request's section get the same, as a sentence and a list per
   repository.
+- **REVW-27** The user MUST be able to have the reviewer draw how the
+  change flows. Draw a diagram, a box beside Review (and Review again),
+  is off until ticked and is remembered in the app's settings, so the
+  reviews after a push follow it. With it on, each repository's reviewer
+  also writes a Mermaid diagram: a sequence diagram of the calls the
+  branch adds or changes, at most 8 participants and 15 messages, and
+  none when the change has no flow to show, like a rename. The summary shows it under its
+  repository's row as "How it flows", in the theme's colours, redrawn
+  when the theme changes; it is the reviewer's text, drawn without
+  scripts or links. One that is not a sequence diagram or flowchart,
+  longer than 6,000 characters, or that would break the pull request's
+  section is dropped; one Mermaid cannot draw shows as the text it is.
+  The pull request's section folds it under the findings ("How it
+  flows"), where GitHub draws it; `report.md` has it as a Mermaid block.
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
 (stages, verifiers; `review_run/guidance.rs`, other tools' review guidance), `commands/review_progress.rs` (what a running review
 says), `commands/review_pr.rs` (description section, commit
 status), `commands/review_tool.rs` (`request_review`, `answer_review`), `git/review.rs`
-(the copy and the patch), `components/review/`.
+(the copy and the patch), `components/review/` (`ReviewThread.tsx`, a
+finding's thread; `Flow.tsx`, the diagram).
 
 Known gaps:
 - Only Claude Code reviews. Lennard's choice of another CLI than the one

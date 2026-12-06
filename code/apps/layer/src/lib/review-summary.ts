@@ -18,7 +18,7 @@ export function summaryParts(
   return lines.map((line) => {
     const named = lines.length > 1 ? /^([\w.-]+): (.+)$/.exec(line) : null;
     return named
-      ? { repo: named[1], did: named[2], points: [], unrelated: null }
-      : { repo: null, did: line, points: [], unrelated: null };
+      ? { repo: named[1], did: named[2], points: [], unrelated: null, diagram: null }
+      : { repo: null, did: line, points: [], unrelated: null, diagram: null };
   });
 }

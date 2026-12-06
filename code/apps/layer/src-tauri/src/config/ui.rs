@@ -77,6 +77,10 @@ pub struct UiPrefs {
     /// section and status otherwise say "out of date" until someone clicks.
     #[serde(default = "yes")]
     pub review_after_push: bool,
+    /// Have the reviewer draw how the change flows (REVW-27), the Review
+    /// tab's Draw a diagram. Off by default: it lengthens every answer.
+    #[serde(default)]
+    pub review_diagram: bool,
     /// Plan, then build, by agent id (ACP-23). Claude's is on by default,
     /// as Claude Code's own `opusplan` is: Opus plans, Sonnet builds.
     pub plan_build: BTreeMap<String, PlanBuildPrefs>,
@@ -132,6 +136,7 @@ impl Default for UiPrefs {
             agents_auto_mode: true,
             keep_awake: false,
             review_after_push: true,
+            review_diagram: false,
             plan_build: plan_build_defaults(),
         }
     }

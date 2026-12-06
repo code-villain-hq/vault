@@ -89,6 +89,7 @@ const ui: UiPrefs = {
   agents_auto_mode: true,
   keep_awake: false,
   review_after_push: true,
+  review_diagram: false,
   plan_build: { claude: { on: true, plan: "opus", build: "sonnet", light: "haiku" } },
 };
 

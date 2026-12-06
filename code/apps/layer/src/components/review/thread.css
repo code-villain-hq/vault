@@ -1,0 +1,117 @@
+/* A finding opened (REVW-19): where it stands on one line, then who said
+   what, the speaker on the left and their words on the right. As boxes one
+   under another, nobody could tell the reviewer's words from the agent's. */
+.rv-steps-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 2px 104px;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--read-small);
+}
+.rv-steps-done {
+  color: var(--status-ok-ink);
+}
+.rv-steps-now {
+  color: var(--fg);
+  font-weight: 600;
+}
+.rv-thread {
+  display: grid;
+  gap: 12px;
+  margin-left: 24px;
+}
+.rv-opened:has(.rv-picks) .rv-thread {
+  margin-left: 54px;
+}
+.rv-opened:has(.rv-picks) .rv-steps-line {
+  margin-left: 134px;
+}
+.rv-th {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: 12px;
+}
+.rv-th-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: start;
+  padding-top: 2px;
+  color: var(--muted);
+  font-size: var(--read-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rv-th-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--faint);
+}
+.rv-th-accent,
+.rv-th-primary {
+  background: var(--accent);
+}
+.rv-th-ok {
+  background: var(--status-ok-ink);
+}
+.rv-th-warn {
+  background: var(--status-warn-ink);
+}
+.rv-th-muted {
+  background: var(--faint);
+}
+.rv-th-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  max-width: 72ch;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+.rv-th-body p {
+  margin: 0;
+}
+.rv-th-body .rv-code {
+  margin-left: 0;
+}
+.rv-th-head {
+  color: var(--muted);
+  font-size: var(--read-small);
+}
+.rv-th-head b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.rv-th-head code {
+  font-family: var(--font-mono);
+  font-size: var(--read-small);
+}
+.rv-th-asked {
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+/* What's yours to do: the speaker is you, and the line is the accent. */
+.rv-th-call .rv-th-body {
+  border-left-color: var(--accent);
+}
+.rv-th-call .rv-th-who {
+  color: var(--fg);
+}
+.rv-th-tail {
+  margin-left: 92px;
+  justify-content: flex-end;
+}
+/* Narrow, the buttons go under the hint rather than past the edge. */
+.rv-th-body .rv-bar {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.rv-th-body .rv-hint {
+  flex: 1 1 180px;
+  white-space: normal;
+}

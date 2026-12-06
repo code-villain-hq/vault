@@ -339,7 +339,8 @@ fn gather(
     });
     let repo =
         RepoInput { checkout_id: String::new(), repo: project.name.clone(), dir, from, to, touched, patch, guidance };
-    Ok((Inputs { branch: head.to_string(), pull: Some(pull), ticket, repos: vec![repo], earlier }, off_diff))
+    let diagram = state.config.with(|c| c.ui.review_diagram);
+    Ok((Inputs { branch: head.to_string(), pull: Some(pull), ticket, repos: vec![repo], earlier, diagram }, off_diff))
 }
 
 /// Dismiss a finding, or take the dismissal back (REV-16).

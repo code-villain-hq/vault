@@ -24,6 +24,7 @@ function finding(id: string, over: Partial<ReviewFinding> = {}): ReviewFinding {
     answer: null,
     disputed_before: null,
     comment: "",
+    sent: null,
     ...over,
   };
 }
@@ -59,6 +60,16 @@ describe("picking findings to send together", () => {
     const { open, picked } = picksOf(["R4", "R5", "R6"], findings);
     expect(open).toEqual(["R1", "R2", "R3", "R4"]);
     expect(picked).toEqual(["R4"]);
+  });
+
+  test("a finding sent and not answered since can't be picked again (REVW-22)", () => {
+    const sent = { pane_id: "p", agent: "Claude Code", at_ms: 10, asked: "Fix it." };
+    const waiting = [finding("R1", { sent }), finding("R2")];
+    expect(picksOf(null, waiting).open).toEqual(["R2"]);
+    // Answered since, it is the user's again: send it back, or send it again.
+    const disputes = { ...fixedAnswer, answer: "disputes" as const, commit: "", at_ms: 20 };
+    const answered = [finding("R1", { sent, answer: disputes }), finding("R2")];
+    expect(picksOf(null, answered).open).toEqual(["R1", "R2"]);
   });
 
   test("picking none sends none", () => {

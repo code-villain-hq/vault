@@ -87,6 +87,8 @@ pub(crate) struct Inputs {
     pub ticket: String,
     pub repos: Vec<RepoInput>,
     pub earlier: Option<ReviewRecord>,
+    /// Draw a diagram (REVW-27): each repository's stage draws how it flows.
+    pub diagram: bool,
 }
 
 /// What `start` did.
@@ -168,6 +170,7 @@ pub(crate) fn gather(state: &AppState, task: &Task) -> Result<Inputs> {
         ticket: cap(ticket, TICKET_CAP, "ticket"),
         repos,
         earlier: review::load(&review::reviews_dir(state, task)),
+        diagram: state.config.with(|c| c.ui.review_diagram),
     })
 }
 
@@ -311,6 +314,7 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
                             &r.guidance,
                             held,
                             &prompts::earlier_of(earlier, Some(&r.repo)),
+                            inputs.diagram,
                         );
                         let said = |a: Action| report.action(&step, a);
                         let read = runner(copy, Model::Review, &prompt, &said).and_then(|answer| {
