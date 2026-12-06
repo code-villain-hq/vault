@@ -164,7 +164,7 @@ pub fn run() {
                 slack_bot: Default::default(),
             };
             // Before anything can start a pane: the restore, the Slack bot, MCP.
-            state.ptys.set_limit(state.config.read().ui.pane_limit);
+            state.ptys.set_limit(state.config.with(|c| c.ui.pane_limit));
             app.manage(state);
             // Each plan's limits as last read (§27).
             app.manage(limits::Limits::load(handle.state::<AppState>().config.folder()));
@@ -203,7 +203,7 @@ pub fn run() {
                 code_villain_notify::ask();
             }
             // Before the window first draws, or a light theme opens dark.
-            theme::apply(handle, &handle.state::<AppState>().config.read().ui.theme);
+            theme::apply(handle, &handle.state::<AppState>().config.with(|c| c.ui.theme.clone()));
             // On Nov 13 2026 the window stayed black after the Mac slept:
             // WebKit gave up on its GPU helper and macOS refused to stop it
             // (WIN-7). Restarting would have stopped every agent.
@@ -219,17 +219,13 @@ pub fn run() {
             // Agents reach the app's Jira, GitHub and Slack connections through
             // this rather than holding their own credentials. Bound before any
             // agent can start, so the endpoint is always ready to hand out.
-            match tauri::async_runtime::block_on(mcp::serve(handle.clone())) {
+            // Only the bind waits here. Writing the chat folder's files is
+            // disk work that the restore thread does first, below: still
+            // before any agent starts, and not before the window.
+            let mcp_up = match tauri::async_runtime::block_on(mcp::serve(handle.clone())) {
                 Ok(e) => {
                     println!("villain-layer mcp listening on {}", e.url);
-                    // Publish into the chat folder up front, not only when the
-                    // app launches an agent: running `claude` in that folder by
-                    // hand should get the same tools and the same context.
-                    let state = handle.state::<AppState>();
-                    if let Ok(dir) = commands::chat_dir(&state) {
-                        let _ = commands::write_chat_context(&state, &dir);
-                        let _ = mcp::write_config(&dir);
-                    }
+                    true
                 }
                 Err(e) => {
                     eprintln!("villain-layer mcp unavailable: {e}");
@@ -244,7 +240,8 @@ pub fn run() {
                         ),
                     );
                 }
-            }
+                    false
+            };
             // Resolve the login shell's PATH once, off the startup path.
             std::thread::spawn(|| {
                 shellenv::user_env();
@@ -278,6 +275,15 @@ pub fn run() {
             std::thread::spawn(move || {
                 let state = restore.state::<AppState>();
                 let (moved, problems) = commands::adopt_worktrees(&state);
+                // Publish into the chat folder up front, not only when the
+                // app launches an agent: running `claude` in that folder by
+                // hand should get the same tools and the same context.
+                if mcp_up {
+                    if let Ok(dir) = commands::chat_dir(&state) {
+                        let _ = commands::write_chat_context(&state, &dir);
+                        let _ = mcp::write_config(&dir);
+                    }
+                }
                 if moved > 0 {
                     commands::notify(
                         &restore,
