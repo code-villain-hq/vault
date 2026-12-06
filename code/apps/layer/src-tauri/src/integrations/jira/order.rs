@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use super::{str_at, Jira};
+use super::{Jira, str_at};
 use crate::error::Result;
 
 /// How a search asks Jira to order its results.

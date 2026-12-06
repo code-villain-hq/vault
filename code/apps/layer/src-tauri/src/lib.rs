@@ -244,8 +244,8 @@ pub fn run() {
                             "MCP server unavailable ({e}). Agents will not get the app's Jira, GitHub or Slack tools this run."
                         ),
                     );
-                }
                     false
+                }
             };
             // Resolve the login shell's PATH once, off the startup path.
             std::thread::spawn(|| {
@@ -279,7 +279,6 @@ pub fn run() {
             let restore = handle.clone();
             std::thread::spawn(move || {
                 let state = restore.state::<AppState>();
-                let (moved, problems) = commands::adopt_worktrees(&state);
                 // Publish into the chat folder up front, not only when the
                 // app launches an agent: running `claude` in that folder by
                 // hand should get the same tools and the same context.
@@ -289,6 +288,7 @@ pub fn run() {
                         let _ = mcp::write_config(&dir);
                     }
                 }
+                let (moved, problems) = commands::adopt_worktrees(&state);
                 if moved > 0 {
                     commands::notify(
                         &restore,
