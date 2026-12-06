@@ -369,6 +369,8 @@ fn unpack(zip: &Path, part: &Path, version: &str, folder: &Path) -> Result<PathB
         )));
     }
     let unpacked = part.join(format!("chrome-{PLATFORM}"));
+    // Before anything of it runs, even `--version`.
+    verify_signature(&unpacked.join(APP))?;
     let says = version_of(&unpacked.join(APP).join(EXECUTABLE))?;
     if !says.split_whitespace().any(|w| w == version) {
         return Err(Error::Other(format!("the downloaded browser says it is {:?}, not {version}", says.trim())));
@@ -381,6 +383,39 @@ fn unpack(zip: &Path, part: &Path, version: &str, folder: &Path) -> Result<PathB
         Err(e) => return Err(e.into()),
     }
     Ok(to.join(APP).join(EXECUTABLE))
+}
+
+/// Google LLC's Apple team, as `codesign -dv` prints it for Google Chrome.
+const GOOGLE_TEAM: &str = "EQHXZ8M8AV";
+
+/// Refuse an app that is not Google's, intact and signed: the download is
+/// served over https, but what comes out of the zip is run on this Mac, so
+/// it is checked by its signature, not by where it came from. Blocking.
+fn verify_signature(app: &Path) -> Result<()> {
+    let intact = Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(app).output()?;
+    if !intact.status.success() {
+        return Err(Error::Other(format!(
+            "the downloaded browser's signature is not intact, so it was not installed: {}",
+            String::from_utf8_lossy(&intact.stderr).trim()
+        )));
+    }
+    // `codesign -dv` writes to stderr.
+    let shown = Command::new("/usr/bin/codesign").arg("-dv").arg(app).output()?;
+    let team = team_of(&String::from_utf8_lossy(&shown.stderr));
+    if team.as_deref() != Some(GOOGLE_TEAM) {
+        return Err(Error::Other(format!(
+            "the downloaded browser is not signed by Google (team {}), so it was not installed",
+            team.as_deref().unwrap_or("none")
+        )));
+    }
+    Ok(())
+}
+
+/// The team identifier in `codesign -dv`'s output; None when it is `not set`
+/// or absent.
+fn team_of(shown: &str) -> Option<String> {
+    let team = shown.lines().find_map(|l| l.strip_prefix("TeamIdentifier="))?.trim();
+    (!team.is_empty() && team != "not set").then(|| team.to_string())
 }
 
 /// What `chrome --version` prints: that it runs on this Mac at all, and
@@ -597,6 +632,31 @@ mod tests {
                 asked[1].as_deref().unwrap().trim_start_matches("bytes=").trim_end_matches('-').parse().unwrap();
             assert!(from > 0 && from <= data.len() / 2, "asked only for the rest: {from}");
         });
+    }
+
+    #[test]
+    fn only_a_team_identifier_that_is_set_is_read_from_codesign() {
+        let shown = "Identifier=com.google.Chrome\nTeamIdentifier=EQHXZ8M8AV\nSealed Resources version=2\n";
+        assert_eq!(team_of(shown).as_deref(), Some(GOOGLE_TEAM));
+        assert_eq!(team_of("Identifier=x\nTeamIdentifier=not set\n"), None);
+        assert_eq!(team_of("Identifier=x\n"), None);
+    }
+
+    #[test]
+    fn an_app_that_is_not_signed_by_google_is_not_installed() {
+        let (_, root, _) = super::super::tests::app_in_task();
+        let app = root.join("Fake.app/Contents/MacOS");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::copy("/bin/echo", app.join("Fake")).unwrap();
+        std::fs::write(
+            root.join("Fake.app/Contents/Info.plist"),
+            "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>Fake</string>\
+             <key>CFBundleIdentifier</key><string>test.fake</string></dict></plist>",
+        )
+        .unwrap();
+        let err = verify_signature(&root.join("Fake.app")).unwrap_err().to_string();
+        assert!(err.contains("was not installed"), "{err}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
