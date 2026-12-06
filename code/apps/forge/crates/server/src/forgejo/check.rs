@@ -118,7 +118,11 @@ pub async fn check(pool: &PgPool, workspace_id: Uuid) -> Result<(), AppError> {
     else {
         return Ok(());
     };
-    let started = Utc::now();
+    // On the database's clock, as `failed_at` is: the server's may run ahead
+    // of it (Postgres in Docker on a Mac trails the Mac by tens of
+    // milliseconds), and a failure just after this check would then seem
+    // older than it, the connection up to date.
+    let started: DateTime<Utc> = sqlx::query_scalar("SELECT now()").fetch_one(pool).await?;
     let pull_requests = match ask(pool, workspace_id, &connection).await {
         Ok(found) => found,
         Err(error) => {

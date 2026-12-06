@@ -318,7 +318,7 @@ pub async fn start_drift_check(
     }
 
     let id = Uuid::now_v7();
-    let now = Utc::now();
+    let now = db_now(&mut db).await?;
     let data = object(json!({
         "kind": "drift",
         "trigger": "agent",
@@ -544,10 +544,11 @@ pub async fn report_drift_check(
         });
     }
     let tally = tally(&mut db, check.id).await?;
+    let now = db_now(&mut db).await?;
     operations.push(Operation::Update {
         model: ModelKind::AiRun,
         id: check.id,
-        data: object(json!({ "tally": tally, "last_report_at": Utc::now() })),
+        data: object(json!({ "tally": tally, "last_report_at": now })),
     });
     write(&mut db, actor, operations).await?;
     db.commit().await.map_err(|e| e.to_string())?;
@@ -582,6 +583,18 @@ fn describe(tally: &VerdictTally) -> String {
     } else {
         parts.join(", ")
     }
+}
+
+/// The time on the database's clock, which stamps the issues and comments
+/// `seen` looks for. A check's own times come from it too: the server's
+/// clock may run ahead of the database's (Postgres in Docker on a Mac trails
+/// the Mac by tens of milliseconds), and an issue filed just after the check
+/// started then fell before its start and went unseen.
+async fn db_now(db: &mut PgConnection) -> ToolResult<DateTime<Utc>> {
+    sqlx::query_scalar("SELECT now()")
+        .fetch_one(db)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// The issues an agent filed and commented on from `from` to `to`, as
@@ -663,7 +676,7 @@ pub async fn finish_drift_check(
         return Ok("This check had already ended; nothing changed.".into());
     }
     let tally = tally(&mut db, check.id).await?;
-    let now = Utc::now();
+    let now = db_now(&mut db).await?;
     write(
         &mut db,
         actor,
