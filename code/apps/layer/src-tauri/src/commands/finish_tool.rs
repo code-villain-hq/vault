@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::error::{Error, Result};
 use crate::integrations::jira::Transition;
-use crate::mcp::{bool_prop, required, str_prop, tool};
+use crate::mcp::{required, str_prop, tool};
 
 use super::AppState;
 
@@ -24,18 +24,14 @@ pub fn finish_tools() -> Vec<Value> {
          for merged work in its project, or the only done one; when that would be a guess \
          it is left, and the reply lists the ways to close it (use jira_transition). A \
          worktree with uncommitted changes keeps the task, and nothing after it is done. \
-         Needs confirm: true after the user agrees; the user asking you to finish it is \
-         that agreement.",
+         Layer asks the person before it runs; their asking you to finish it is not that answer.",
         json!({
             "task_id": str_prop("Task id from list_tasks"),
             "transition": str_prop(
                 "The done-category transition, or the status it goes to, e.g. Done; \
                  only when the user named one or the reply asked for it"
             ),
-            "confirm": bool_prop(
-                "Set true only after the user agrees. Calls without it are refused — \
-                 this tool stops agents and removes worktrees.",
-            ),
+            "confirm": crate::mcp::asked_prop(),
         }),
         vec!["task_id"],
     )]
@@ -45,7 +41,7 @@ pub fn finish_owns(name: &str) -> bool {
     name == "finish_task"
 }
 
-/// The confirm gate is `mcp.rs`'s: `finish_task` is in its `DANGER` list.
+/// The person's yes is `mcp.rs`'s, asked before this runs (MCP-10).
 /// Everything that can refuse is asked before anything is stopped: once the
 /// task is gone there is nothing left to try again on.
 pub async fn finish_call(app: &AppHandle, args: Value, caller: Option<&str>) -> Result<Value> {

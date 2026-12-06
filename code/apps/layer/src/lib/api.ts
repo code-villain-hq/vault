@@ -10,6 +10,7 @@ import type {
   DetailsPatch,
   ItemDetails,
   AddedRepo,
+  AgentAsk,
   AgentStatus,
   AwsSetup,
   Catchup,
@@ -580,6 +581,8 @@ export const api = {
     invoke<string | null>("browser_screenshot", { taskId, save }),
   browserAnswerSite: (id: number, allow: boolean) =>
     invoke<void>("browser_answer_site", { id, allow }),
+  approvalsList: () => invoke<AgentAsk[]>("approvals_list"),
+  approvalsAnswer: (id: number, allow: boolean) => invoke<void>("approvals_answer", { id, allow }),
   browserHold: (taskId: string, held: boolean) => invoke<void>("browser_hold", { taskId, held }),
   /** A new tab beside the active one, made active (BRW-16). */
   browserNewTab: (taskId: string, url?: string) =>

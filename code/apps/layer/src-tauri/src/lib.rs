@@ -518,6 +518,8 @@ pub fn run() {
             commands::browser_copy,
             commands::browser_screenshot,
             commands::browser_answer_site,
+            commands::approvals_list,
+            commands::approvals_answer,
             commands::browser_hold,
             commands::browser_dialog,
             commands::browser_new_tab,

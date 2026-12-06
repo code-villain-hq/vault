@@ -1,7 +1,7 @@
 //! Holding a routine's runs to its limits in Layer's MCP tools (ROUT-18).
 //! The server knows which pane calls, from the connection and not from what
 //! the agent says (MCP-9), so a run cannot name another pane to escape; a
-//! live run on a ticket is counted there, before the confirm gate.
+//! live run on a ticket is counted there, before the person's yes (MCP-10).
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
@@ -17,7 +17,7 @@ enum Step {
     Prs,
     Tickets,
     Comments,
-    /// Never without the user's yes, however the limits stand.
+    /// Never without the user, however the limits stand.
     Asks,
 }
 
@@ -31,27 +31,36 @@ fn step(tool: &str) -> Option<Step> {
     }
 }
 
-/// A call from a live run of a routine on a ticket, within its limit, is
-/// counted and made as if the user had said yes (`confirm`, and a pull
-/// request as a draft); past it, it is refused, saying the limit. A call
-/// the user said yes to (`confirm: true`) is made, uncounted. Any other
-/// caller or tool is left as it is.
-pub fn routine_hold(app: &AppHandle, tool: &str, args: Value, caller: Option<&str>) -> Result<Value> {
-    let (Some(step), Some(pane)) = (step(tool), caller) else {
-        return Ok(args);
+/// Who stands behind a call at Layer's MCP server, for the person's yes
+/// (MCP-10, `approvals.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// An agent a person is at: Layer asks them.
+    Person,
+    /// A live run of a routine, which nobody waits at. Within the routine's
+    /// limits it needs no question; past them it is refused, never asked.
+    Routine { within_limits: bool },
+}
+
+/// A call from a live run of a routine, within its limit, is counted and
+/// stands as the routine's own yes (a pull request as a draft); past it, it
+/// is refused, saying the limit. Any other tool from a run is a routine's
+/// all the same: `Standing::Routine`, which is never asked. Any other caller
+/// is a person's. `confirm` is not looked at: the agent types it itself.
+pub fn routine_hold(app: &AppHandle, tool: &str, args: Value, caller: Option<&str>) -> Result<(Value, Standing)> {
+    let Some(pane) = caller else {
+        return Ok((args, Standing::Person));
     };
-    if args.get("confirm").and_then(Value::as_bool) == Some(true) {
-        return Ok(args);
-    }
     let state = app.state::<AppState>();
     routines::change(app, state.config.folder(), |all| {
-        let Some(run) =
-            all.runs.iter().find(|r| r.state.live() && r.task_id.is_some() && r.pane_id.as_deref() == Some(pane))
-        else {
-            return (Ok(args), false);
+        let Some(run) = all.runs.iter().find(|r| r.state.live() && r.pane_id.as_deref() == Some(pane)) else {
+            return (Ok((args, Standing::Person)), false);
         };
-        let Some(routine) = all.routines.iter().find(|r| r.id == run.routine_id) else {
-            return (Ok(args), false);
+        let held = Standing::Routine { within_limits: false };
+        let (Some(step), Some(routine), true) =
+            (step(tool), all.routines.iter().find(|r| r.id == run.routine_id), run.task_id.is_some())
+        else {
+            return (Ok((args, held)), false);
         };
         let (name, limits, run_id) = (routine.name.clone(), routine.limits, run.id.clone());
         let out = allow(&name, &limits, run, tool, step, args);
@@ -61,16 +70,16 @@ pub fn routine_hold(app: &AppHandle, tool: &str, args: Value, caller: Option<&st
                 count(&mut run.used, step);
             }
         }
-        (out, counted)
+        (out.map(|args| (args, Standing::Routine { within_limits: true })), counted)
     })
 }
 
 /// Whether `run` may make this call on its own, and the call as it is
 /// then made.
 fn allow(routine: &str, limits: &Limits, run: &Run, tool: &str, step: Step, mut args: Value) -> Result<Value> {
-    let ask = |what: String| {
+    let refuse = |what: String| {
         Err(Error::Other(format!(
-            "{what} Ask the user; with their yes, call {tool} again with confirm: true. \
+            "{what} Tell the user with routine_needs_you what you wanted to do. \
              (This is a run of the routine {routine}, which acts without the user only within its limits.)"
         )))
     };
@@ -78,24 +87,23 @@ fn allow(routine: &str, limits: &Limits, run: &Run, tool: &str, step: Step, mut 
         Step::Prs => (run.used.prs, limits.prs, "open_prs calls"),
         Step::Tickets => (run.used.tickets, limits.tickets, "tickets filed"),
         Step::Comments => (run.used.comments, limits.comments, "comments"),
-        Step::Asks => return ask(format!("{tool} is never made by a routine's run without the user.")),
+        Step::Asks => return refuse(format!("{tool} is never made by a routine's run without the user.")),
     };
     let arg = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).unwrap_or_default().to_string();
     match step {
         Step::Prs if Some(arg("task_id").as_str()) != run.task_id.as_deref() => {
-            return ask("A run opens pull requests only for its own task.".into());
+            return refuse("A run opens pull requests only for its own task.".into());
         }
         Step::Comments if !run.ticket.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(&arg("key"))) => {
-            return ask("A run comments only on its own ticket.".into());
+            return refuse("A run comments only on its own ticket.".into());
         }
         _ => {}
     }
     if used >= limit {
-        return ask(format!("This run has made {used} of its {limit} {what}."));
+        return refuse(format!("This run has made {used} of its {limit} {what}."));
     }
-    if let Some(o) = args.as_object_mut() {
-        o.insert("confirm".into(), Value::Bool(true));
-        if step == Step::Prs {
+    if step == Step::Prs {
+        if let Some(o) = args.as_object_mut() {
             o.insert("draft".into(), Value::Bool(true));
         }
     }
@@ -121,22 +129,21 @@ mod tests {
     }
 
     #[test]
-    fn a_pull_request_within_the_limit_is_opened_as_a_draft_without_confirm() {
+    fn a_pull_request_within_the_limit_is_opened_as_a_draft() {
         let args = json!({ "task_id": "t1", "title": "Fix", "draft": false });
         let out = allow("Ready", &Limits::default(), &run(), "open_prs", Step::Prs, args).unwrap();
-        assert_eq!(out["confirm"], true);
         assert_eq!(out["draft"], true, "a run's pull requests are drafts (ROUT-15)");
     }
 
     #[test]
-    fn past_the_limit_the_call_is_refused_saying_to_ask_the_user() {
+    fn past_the_limit_the_call_is_refused_saying_to_tell_the_user() {
         let mut r = run();
         r.used.prs = 1;
         let e = allow("Ready", &Limits::default(), &r, "open_prs", Step::Prs, json!({ "task_id": "t1" }))
             .unwrap_err()
             .to_string();
         assert!(e.contains("1 of its 1 open_prs calls"), "{e}");
-        assert!(e.contains("confirm: true"), "{e}");
+        assert!(e.contains("routine_needs_you"), "{e}");
     }
 
     #[test]

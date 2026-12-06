@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::config::Task;
 use crate::error::{Error, Result};
-use crate::mcp::{arg, bool_prop, required, str_prop, tool};
+use crate::mcp::{arg, required, str_prop, tool};
 use crate::pty::{Activity, PaneKind};
 
 use super::epics::{filed_of, start_sub_task_inner, tickets_not_here, view, waiting_for};
@@ -33,16 +33,12 @@ pub fn epic_tools() -> Vec<Value> {
             "subtask_start",
             "Start a filed sub-task: its default agent on its spec, as Start in the epic does, \
              and move its ticket (and the epic's, the first time) to in progress. Refused \
-             while a sub-task it waits for has not merged. Needs confirm: true after the \
-             person agrees.",
+             while a sub-task it waits for has not merged. Layer asks the person first.",
             json!({
                 "epic_id": epic(),
                 "sub_task": sub(),
                 "agent_id": str_prop("The agent CLI to start, e.g. claude; by default yours"),
-                "confirm": bool_prop(
-                    "Set true only after the person agrees. Calls without it are refused — \
-                     this tool starts an agent and moves tickets.",
-                ),
+                "confirm": crate::mcp::asked_prop(),
             }),
             vec!["sub_task"],
         ),
@@ -60,7 +56,7 @@ pub fn epic_owns(name: &str) -> bool {
     matches!(name, "epic_subtasks" | "subtask_start" | "subtask_tell")
 }
 
-/// The confirm gate is `mcp.rs`'s: `subtask_start` is in its `DANGER` list.
+/// The person's yes is `mcp.rs`'s, asked before this runs (MCP-10).
 pub async fn epic_call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) -> Result<Value> {
     let state = app.state::<AppState>();
     let pane = caller.and_then(|p| state.ptys.info(p).ok());

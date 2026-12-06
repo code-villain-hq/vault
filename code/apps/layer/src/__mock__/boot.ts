@@ -28,6 +28,7 @@ import { emit } from "@tauri-apps/api/event";
  *   __mock.calls                     every command invoked, with its arguments
  *   __mock.on("cmd", (args) => …)    answer a command differently from now on
  *   __mock.emit("pty:activity", id)  deliver a backend event
+ *   __mock.ask()                     an agent asks the person's yes (MCP-10)
  *   __mock.print(id, "text\r\n")     a pane prints, live to its terminal if shown
  *   __mock.world                     the data being served; edit it, then emit
  *   __mock.spec.write(task, path, text)   an agent writes a file of the task's spec (SPEC-36)
@@ -58,6 +59,7 @@ import type {
 } from "../lib/types";
 import type { Process } from "../lib/types-henchman";
 import { acpAnswers, seedAcp, seedHenchman } from "./acp";
+import { approvalAnswers } from "./approvals";
 import { epicAnswers, seedEpic } from "./epic";
 import { henchmanAnswers } from "./henchman";
 import { detailsAnswers } from "./item-details";
@@ -432,6 +434,7 @@ function phoneAddresses(): PhoneStatus["addresses"] {
   return [...(phone.tailscale ? [{ ip: "100.101.102.103", interface: "utun4" }] : [])];
 }
 
+const approvals = approvalAnswers();
 const answer: Record<string, Answer> = {
   // What the app asks for on every launch.
   // A copy, as the real IPC's JSON always is: handing back the object a
@@ -790,6 +793,8 @@ const answer: Record<string, Answer> = {
   ...epicAnswers(world, (a, taskId) => newPane(a, "agent", taskId)),
   // The run log (§22).
   ...runAnswers(world.tasks.length > 0),
+  // Agents asking before they change shared state (MCP-10).
+  ...approvals.answers,
   // Plan limits (§27).
   ...limitAnswers(world.tasks.length > 0),
   // The Henchman's standing orders (§28).
@@ -1621,6 +1626,8 @@ mockIPC(
   /** An agent writing a file of a task's spec: `spec.write(task, path, text)`, and the tab follows. */
   spec: specDisk,
   emit: (event: string, payload?: unknown) => emit(event, payload),
+  /** An agent asks for the person's yes: `ask({ once: true })`, or `ask({ kind: "slack", what: "…" })`. */
+  ask: approvals.ask,
   print,
 };
 

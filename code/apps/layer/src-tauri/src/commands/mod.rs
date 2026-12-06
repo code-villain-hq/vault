@@ -117,6 +117,7 @@ pub fn notify(app: &tauri::AppHandle, kind: &str, text: impl Into<String>) {
 }
 
 mod acp_panes;
+pub(crate) mod approvals;
 mod attachments;
 mod base_tool;
 mod browser;
@@ -213,6 +214,7 @@ mod workspace;
 mod worktree_status;
 
 pub use acp_panes::*;
+pub use approvals::*;
 pub use attachments::*;
 pub use base_tool::*;
 pub use browser::*;

@@ -350,29 +350,27 @@ pub(crate) fn bool_prop(desc: &str) -> Value {
     json!({ "type": "boolean", "description": desc })
 }
 
-/// High-impact writes that change shared state. Soft tools (create issue, post
-/// to Slack, start work) still run unattended — that is the point — but these
+/// Writes that change what Layer remembers, or what this Mac keeps. They
 /// need an explicit second call with `confirm: true` after the user agrees.
-const DANGER: &[&str] = &[
-    "jira_transition",
-    "github_close_issue",
-    "slack_delete",
-    "slack_cleanup",
-    "forget_repo",
-    "open_prs",
-    "task_link_ticket",
-    "remember",
-    "forget_note",
-    "finish_task",
-    "subtask_start",
-    "spec_commit",
-    "delete_routine",
-];
+/// What changes Jira, GitHub or Slack, or pushes, is the person's to answer
+/// for instead, not the agent's word (MCP-10, `commands/approvals.rs`).
+const DANGER: &[&str] =
+    &["forget_repo", "task_link_ticket", "remember", "forget_note", "spec_commit", "delete_routine"];
 
 pub(crate) fn confirm_prop() -> Value {
     bool_prop(
         "Set true only after the user agrees. Calls without it are refused — \
-         this tool changes shared state that is hard to undo.",
+         this tool changes state that is hard to undo.",
+    )
+}
+
+/// For a tool the person answers for (MCP-10): still accepted, so an agent
+/// that passes it is not refused for that, but it no longer stands for
+/// anything.
+pub(crate) fn asked_prop() -> Value {
+    bool_prop(
+        "Optional, and not enough on its own: Layer asks the person itself, once per \
+         task, before this runs.",
     )
 }
 
@@ -383,13 +381,8 @@ fn require_confirm(args: &Value, tool: &str) -> Result<()> {
     Err(crate::error::Error::Other(format!("{tool} needs confirm: true after the user agrees; nothing was changed")))
 }
 
-/// Listing transitions and dry-run cleanup are reads in all but name.
-fn tool_needs_confirm(name: &str, args: &Value) -> bool {
-    match name {
-        "jira_transition" => arg(args, "transition").is_some(),
-        "slack_cleanup" => !args.get("dry_run").and_then(Value::as_bool).unwrap_or(false),
-        other => DANGER.contains(&other),
-    }
+fn tool_needs_confirm(name: &str, _args: &Value) -> bool {
+    DANGER.contains(&name)
 }
 
 fn tools() -> Vec<Value> {
@@ -411,7 +404,8 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "slack_post",
-            "Post a message to the Slack channel configured in the app.",
+            "Post a message to the Slack channel configured in the app. Layer asks the \
+             person the first time in a task.",
             json!({
                 "text": str_prop("Message body; Slack mrkdwn is supported"),
                 "context": str_prop("Optional smaller context line underneath")
@@ -422,10 +416,10 @@ fn tools() -> Vec<Value> {
             "slack_cleanup",
             "Delete messages this app posted to its Slack channel. Only a bot can \
              delete a bot's messages, so this is the only way to clear them. \
-             Deleting needs confirm: true; dry_run does not.",
+             Layer asks the person before deleting; dry_run does not.",
             json!({
                 "dry_run": { "type": "boolean", "description": "Count without deleting" },
-                "confirm": confirm_prop()
+                "confirm": asked_prop()
             }),
             vec![],
         ),
@@ -433,14 +427,14 @@ fn tools() -> Vec<Value> {
             "slack_delete",
             "Delete specific messages this app posted, by Slack permalink. Works \
              with only chat:write, unlike slack_cleanup which has to search. \
-             Needs confirm: true after the user agrees.",
+             Layer asks the person first.",
             json!({
                 "links": {
                     "type": "array",
                     "items": { "type": "string" },
                     "description": "Slack permalinks (Copy link on the message)"
                 },
-                "confirm": confirm_prop()
+                "confirm": asked_prop()
             }),
             vec!["links"],
         ),
@@ -514,14 +508,14 @@ fn tools() -> Vec<Value> {
         tool(
             "open_prs",
             "Push every repository in a task that has changes and open a pull \
-             request for each, then post the links back to the Jira ticket. Needs \
-             confirm: true after the user agrees.",
+             request for each, then post the links back to the Jira ticket. Layer asks \
+             the person first (once per task).",
             json!({
                 "task_id": str_prop("Task id from list_tasks"),
                 "title": str_prop("Pull request title"),
                 "body": str_prop("Pull request description"),
                 "draft": { "type": "boolean", "description": "Open as draft, default true" },
-                "confirm": confirm_prop()
+                "confirm": asked_prop()
             }),
             vec!["task_id", "title"],
         ),
@@ -651,13 +645,16 @@ pub(crate) fn resolve_repos(state: &tauri::State<'_, AppState>, args: &Value) ->
 }
 
 async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) -> Result<Value> {
-    let args = commands::routine_hold(app, name, args, caller)?; // a routine's run, within its limits (ROUT-18)
+    let (args, standing) = commands::routine_hold(app, name, args, caller)?; // a routine's run, within its limits (ROUT-18)
     let state = app.state::<AppState>();
 
-    // Listing transitions and dry-run cleanup are reads in all but name — they
-    // do not need the confirm gate. Applying them does.
     if tool_needs_confirm(name, &args) {
         require_confirm(&args, name)?;
+    }
+    // What changes shared state waits for the person, not for a word the
+    // agent types itself (MCP-10). Listing transitions and a dry run are reads.
+    if let Some(kind) = commands::approvals::kind_of(name, &args) {
+        commands::approvals::gate(app, kind, name, &args, caller, &standing).await?;
     }
 
     match name {
@@ -1028,17 +1025,27 @@ mod tests {
     }
 
     #[test]
-    fn high_impact_writes_need_confirm_reads_do_not() {
-        assert!(tool_needs_confirm("open_prs", &json!({})));
+    fn what_changes_shared_state_is_the_persons_to_answer_for_not_a_confirm_word() {
+        use commands::approvals::kind_of;
+        for tool in ["open_prs", "slack_delete", "slack_post", "github_close_issue", "finish_task", "subtask_start"] {
+            assert!(!tool_needs_confirm(tool, &json!({})), "{tool} is asked of the person, not of the agent");
+            assert!(kind_of(tool, &json!({})).is_some(), "{tool} must be asked");
+        }
         assert!(tool_needs_confirm("forget_repo", &json!({})));
-        assert!(tool_needs_confirm("slack_delete", &json!({})));
-        assert!(tool_needs_confirm("jira_transition", &json!({ "transition": "Done" })));
-        assert!(!tool_needs_confirm("jira_transition", &json!({ "key": "ACME-1" })));
-        assert!(tool_needs_confirm("github_close_issue", &json!({ "key": "acme/web#1" })));
-        assert!(!tool_needs_confirm("slack_cleanup", &json!({ "dry_run": true })));
-        assert!(tool_needs_confirm("slack_cleanup", &json!({})));
         assert!(!tool_needs_confirm("list_tasks", &json!({})));
-        assert!(!tool_needs_confirm("slack_post", &json!({})));
+    }
+
+    #[test]
+    fn every_tool_the_person_answers_for_is_listed_and_still_accepts_confirm() {
+        let listed = served();
+        for name in ["open_prs", "slack_delete", "slack_cleanup"] {
+            let tool = listed.iter().find(|t| t["name"] == name).expect("listed");
+            assert!(tool["inputSchema"]["properties"].get("confirm").is_some(), "{name} keeps accepting confirm");
+            assert!(
+                !tool["description"].as_str().unwrap_or_default().contains("confirm: true"),
+                "{name} must not tell the agent that confirm is the gate"
+            );
+        }
     }
 
     #[test]

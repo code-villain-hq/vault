@@ -313,7 +313,7 @@ count, running agents, uncommitted changes and the review verdict.
   without a tracker and is remembered across launches. Other modes keep
   their existing epic tree and ordering.
 - **TASK-18** An agent MUST be able to finish a task as Finish task does
-  (TASK-8), when the user asks it to: `finish_task`, with `confirm`. It
+  (TASK-8), when the user asks it to: `finish_task`, which Layer asks the person about (MCP-10). It
   refuses, changing nothing, while one of the task's pull requests is
   open, when the agent runs in that task (it would be stopped first and
   never hear back), or when the transition it names is not into the
@@ -321,8 +321,8 @@ count, running agents, uncommitted changes and the review verdict.
   them, as in the dialog. Without a transition named, the ticket goes as
   TASK-9 would pre-select; when that would be a guess it stays, and the
   reply lists the ways to close it. A ticket already done stays. A
-  chat's room context says that the user asking for a move or a finish
-  is the agreement `confirm` stands for. (A chat could move a ticket,
+  chat's room context says that Layer asks the person for a move or a
+  finish, and that their asking the chat is not that answer. (A chat could move a ticket,
   but the task stayed in the sidebar with its worktrees until someone
   opened the dialog.)
 
@@ -1418,8 +1418,8 @@ Known gaps:
   personal access tokens.
 - Rich-text mentions, status and date nodes, and link targets are dropped
   when a description is read.
-- Start work moves the ticket without the confirmation the MCP
-  `jira_transition` tool asks for. The tool's description does not say so.
+- Start work moves the ticket without the question MCP-10 has Layer ask
+  for `jira_transition`. The tool's description does not say so.
 - Tickets follow the work only while the app runs with its window in
   front, since that is when the PR sweep runs. A PR merged overnight moves
   its ticket the next morning.
@@ -1679,7 +1679,7 @@ token each launch) and gives it to every agent it starts. Agents use the
 app's own Jira, GitHub, Slack and Grafana connections through it, and
 never hold credentials themselves.
 
-| Tool | Does | Needs `confirm` |
+| Tool | Does | Asks the person (MCP-10), or needs `confirm` |
 |---|---|---|
 | `list_tasks` | tasks in flight, with worktrees and dirty counts | |
 | `list_repos` | registered repositories | |
@@ -1688,17 +1688,17 @@ never hold credentials themselves.
 | `jira_get_issue` | one issue in full | |
 | `jira_issue_types` | types with hierarchy levels | |
 | `jira_create_fields` | what a project requires for a type | |
-| `jira_create_issue` | file an issue, required `fields` included | |
-| `jira_comment` | comment on an issue | |
-| `jira_transition` | list transitions, or move an issue | to move |
+| `jira_create_issue` | file an issue, required `fields` included | asks |
+| `jira_comment` | comment on an issue | asks |
+| `jira_transition` | list transitions, or move an issue | asks, to move |
 | `github_search_issues` | GitHub's issue search, in the workspace's repositories, 1–500 results | |
 | `github_get_issue` | one issue in full | |
-| `github_create_issue` | file an issue in a workspace repository, or a sub-issue under `parent` | |
-| `github_comment` | comment on an issue | |
-| `github_close_issue` | close an issue, as completed or not planned | yes |
-| `slack_post` | post to the configured channel | |
-| `slack_cleanup` | delete this app's own posts (`dry_run` to list) | to delete |
-| `slack_delete` | delete specific posts by permalink | yes |
+| `github_create_issue` | file an issue in a workspace repository, or a sub-issue under `parent` | asks |
+| `github_comment` | comment on an issue | asks |
+| `github_close_issue` | close an issue, as completed or not planned | asks |
+| `slack_post` | post to the configured channel | asks |
+| `slack_cleanup` | delete this app's own posts (`dry_run` to list) | asks, to delete |
+| `slack_delete` | delete specific posts by permalink | asks |
 | `slack_diagnose` | the token's scopes and channel | |
 | `start_work` | a task from a ticket, optionally with an agent told a prompt after the ticket (MCP-8) | |
 | `handoff_prompt` | a pane's handoff briefing (needs "Let agents read terminal output") | |
@@ -1707,28 +1707,28 @@ never hold credentials themselves.
 | `task_prs` | a task's PRs, checks and reviews | |
 | `add_repo` | add a repo to a task, telling its agents | |
 | `set_base` | change the branch a task's repo is measured against and opens its next PR into (TASK-6) | |
-| `forget_repo` | unregister a repo (never deletes files) | yes |
+| `forget_repo` | unregister a repo (never deletes files) | confirm |
 | `create_task` | a task with no ticket, optionally with an agent told a prompt (MCP-7) | |
-| `task_link_ticket` | link an existing ticket to a regular task by ID and key (TASK-21, TKT-23) | yes |
+| `task_link_ticket` | link an existing ticket to a regular task by ID and key (TASK-21, TKT-23) | confirm |
 | `task_rename` | set or clear a local Work task or caller Chat display name (MCP-6) | |
 | `task_set_tag` | add or remove one local text tag (MCP-6) | |
 | `task_set_color` | set or clear a local item color (MCP-6) | |
-| `open_prs` | push and open PRs for a task | yes |
-| `finish_task` | finish a landed task: agents, worktrees, covered branches, ticket to done (TASK-18) | yes |
+| `open_prs` | push and open PRs for a task | asks |
+| `finish_task` | finish a landed task: agents, worktrees, covered branches, ticket to done (TASK-18) | asks |
 | `request_review` | start Layer's review of a task's committed work; the result is on its Review tab (REVW-13) | |
 | `answer_review` | answer a finding you were sent: fixed (after a commit) or disputes, with why; shown on the Review tab (REVW-23) | |
 | `pr_images` | offer image files for a repo's open PR, shown there in a section the app owns once the user adds them (PR-13) | |
 | `repo_notes` | a repository's notes, with what changed since each was checked (MEM-5) | |
-| `remember` | keep a lasting fact about a repository, after asking the user (MEM-1) | yes |
+| `remember` | keep a lasting fact about a repository, after asking the user (MEM-1) | confirm |
 | `check_note` | say a note still holds, as of now | |
-| `forget_note` | remove a note that no longer holds, with a reason for the message center | yes |
+| `forget_note` | remove a note that no longer holds, with a reason for the message center | confirm |
 | `spec_read` | list the task's spec files with steps ticked and total, or read one file (SPEC-13) | |
 | `spec_write` | write one file of the task's spec, whole text, in the task's `spec/` folder, if its toolset lists the file (SPEC-13) | |
 | `spec_task` | tick (or untick) a step of the spec by file and position (SPEC-13) | |
-| `spec_commit` | Commit spec: put the spec into the task's repositories and commit it there (SPEC-35, SPEC-13) | yes |
+| `spec_commit` | Commit spec: put the spec into the task's repositories and commit it there (SPEC-35, SPEC-13) | confirm |
 | `spec_propose` | gone (SPEC-24): listed for one release so agents that still have it in context are told where the spec's folder is and to write with `spec_write` | |
 | `epic_subtasks` | an epic's sub-tasks: ticket, task, steps ticked, what each waits for, its agents (EPIC-12); the tickets under it that are none yet (EPIC-14) | |
-| `subtask_start` | start a sub-task's agent on its spec, and move its ticket (EPIC-8) | yes |
+| `subtask_start` | start a sub-task's agent on its spec, and move its ticket (EPIC-8) | asks |
 | `subtask_tell` | send one message to a sub-task's running agents (EPIC-12) | |
 | `work_overview` | the Henchman's: every task sorted by what it needs, the open chats, the running processes (HEN-4) | |
 | `pane_read` | the Henchman's: what an agent or chat last said (HEN-4) | |
@@ -1742,9 +1742,9 @@ never hold credentials themselves.
 | `need_you` | the Henchman's: reach the user, a banner and a count on the dock, for what really needs them (HEN-13) | |
 | `list_routines` | a chat's: the routines on this Mac, when each runs next, and its newest runs (ROUT-11) | |
 | `create_routine` | a chat's: make a routine, its prompt, what starts it, its agent and limits (ROUT-11, ROUT-12, ROUT-18); made off when it starts on a ticket or a signal | |
-| `update_routine` | a chat's: change a routine; a field left out stays (ROUT-11) | to turn on one that starts on a ticket or a signal, or raise a limit |
+| `update_routine` | a chat's: change a routine; a field left out stays (ROUT-11) | confirm, to turn on one that starts on a ticket or a signal, or raise a limit |
 | `run_routine` | a chat's: run a routine on a schedule now, or look now for one on a ticket or a signal (ROUT-5, ROUT-11) | |
-| `delete_routine` | a chat's: delete a routine and its runs (ROUT-11) | yes |
+| `delete_routine` | a chat's: delete a routine and its runs (ROUT-11) | confirm |
 | `routine_needs_you` | a routine's run, or an agent in a task one made: tell the user why the work cannot go on without them (ROUT-23) | |
 | `browser_navigate` | open a page in the task's browser tab (BRW-3), and get its outline | |
 | `browser_back` | back one page | |
@@ -1783,10 +1783,11 @@ never hold credentials themselves.
 - **MCP-2** The tools' token MUST NOT appear on any command line. It goes
   in a 0600 file, an environment variable, or an ACP agent's stdin (ACP-3). Status reports (`/hook`) use
   a separate token that can do nothing but set a pane's state.
-- **MCP-3** A tool that changes shared state irreversibly MUST need
-  `confirm: true`, and says so in its schema. In a routine's run, a call
-  within one of the routine's limits is made without it, and one past
-  them is refused (ROUT-18).
+- **MCP-3** A tool that changes state that is hard to undo and stays on this
+  Mac or in Layer (`forget_repo`, `task_link_ticket`, `remember`,
+  `forget_note`, `spec_commit`, `delete_routine`) MUST need `confirm: true`,
+  and says so in its schema. What changes Jira, GitHub or Slack, or pushes,
+  is MCP-10's: there `confirm` is accepted and means nothing.
 - **MCP-4** Reading other panes' output MUST be off by default.
 - **MCP-5** A new tool MUST be added to the table above (**guard**). If
   agents should reach for it without being told, it goes in the tool list
@@ -1828,7 +1829,38 @@ never hold credentials themselves.
   routine's limits (ROUT-18) are applied to it. Any agent holds the token,
   so naming the Henchman must not be enough to use its tools.
 
-Code: `mcp.rs`, `commands/task_tool.rs` (`create_task`, `start_work`), `agents.rs` (per-CLI wiring), `commands/panes.rs`
+- **MCP-10** A tool that changes shared state outside this Mac MUST wait
+  for the person, not for a word the agent types (`confirm: true` is that
+  word, and an agent that reads a ticket, a pull request comment or a web
+  page can be told to type it). These tools are the ones marked "asks" in
+  the table above, in four kinds: pushing and opening pull requests
+  (`open_prs`); filing, commenting on and moving tickets in Jira or GitHub
+  (`jira_create_issue`, `jira_comment`, `jira_transition` to move,
+  `github_create_issue`, `github_comment`, `github_close_issue`,
+  `subtask_start`); posting to or deleting from Slack (`slack_post`,
+  `slack_delete`, `slack_cleanup` but for a dry run); and finishing a task
+  (`finish_task`). The first call of a kind in a task opens a dialog:
+  "<agent> wants to <what>", saying where it is and the call itself, with
+  **Deny** (focused) and **Allow for this task**. The call waits for the
+  answer. Allow covers that kind for the rest of the task, for all of the
+  task's panes (a chat's room is its own task here). Deny refuses this call,
+  telling the agent that the person declined, and the next call asks again.
+  No answer in ten minutes is a refusal. Closing the dialog is a Deny. One
+  dialog shows at a time and the rest queue; the same question from the
+  same task is asked once. While the window is away the question is also a
+  banner (when "Agents waiting on you" is on) and a message in the message
+  center. What was allowed is kept in memory: a restart asks again, and a
+  finished or removed task keeps nothing. A caller no pane owns (MCP-9) is
+  asked every time and never remembered; its Allow is for that call.
+  A routine's run is never asked, as nobody is there: within one of its
+  limits (ROUT-18) a call stands as the routine's own yes, and any other
+  call of a kind its task was not allowed is refused at once, saying to use
+  `routine_needs_you`. The Slack bot's chats and the Henchman's are chats:
+  they ask in the window like any other agent, and wait the same ten minutes.
+  `start_work` and `create_task` are not asked: they start local work, and
+  the user asked for them (MCP-7, MCP-8).
+
+Code: `mcp.rs`, `commands/approvals.rs` (MCP-10), `commands/task_tool.rs` (`create_task`, `start_work`), `agents.rs` (per-CLI wiring), `commands/panes.rs`
 (`plug_in`).
 
 Known gaps:
@@ -4373,7 +4405,7 @@ paper.
   sub-task: its title, ticket, task, repositories, steps ticked of the
   total, what it waits for, and its agents, running and needing you; then
   the tickets under the epic's that are no sub-task here yet, EPIC-14),
-  `subtask_start` (as Start, EPIC-8; with `confirm`, and refused for one
+  `subtask_start` (as Start, EPIC-8; Layer asks the person, MCP-10, and refused for one
   that waits until what it waits for is merged), and `subtask_tell` (one
   message to the sub-task's running agents, typed into a terminal or sent
   as a prompt over ACP, as TASK-6 tells them).
@@ -5062,18 +5094,18 @@ ROUT-7 and ROUT-12. The limits (ROUT-18) hold runs on a ticket so far.
   - **pull requests, each run** (on a ticket 1; else 0 by default):
     calls of `open_prs` from the run, for its own task only, each
     opening a draft in every repository of the task, without
-    `confirm`.
+    asking (MCP-10).
   - **tickets it files, each run** (on a signal 1; else 0 by default):
     `jira_create_issue`, `github_create_issue` and Forge's.
   - **comments, each run** (on a ticket 3, on its own ticket only;
     else 0 by default): `jira_comment`, `github_comment`.
   Layer's MCP server knows which run a pane belongs to and counts each
-  call there. A call within a limit is made without `confirm`; one past
-  it, or a tool a routine's run is never given without the user (any
-  other that needs `confirm`, `slack_post`), is refused with a message
-  saying the limit and to ask the user, and the run then asks (ROUT-21);
-  with the user's yes it calls again with `confirm`, which is not
-  counted.
+  call there. A call within a limit is made without the person being
+  asked (MCP-10); one past it, or a tool a routine's run is never given
+  without the user (`slack_post`, and any other kind of change that task
+  was not allowed), is refused at once with a message saying the limit and
+  to tell the user with `routine_needs_you` (ROUT-23). A run never waits
+  on a question nobody sees, and a `confirm` it passes changes nothing.
   A limit is a number from 0 to 20; raising one through an agent needs
   `confirm` (ROUT-11).
 - **ROUT-19** A routine on a schedule MUST say where it works: **a

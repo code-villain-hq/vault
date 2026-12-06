@@ -656,3 +656,5 @@ export interface RepoOutgoing {
   leftovers_more: boolean;
   error: string | null;
 }
+
+export type { AgentAsk } from "./types-approvals";

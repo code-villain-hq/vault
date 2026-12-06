@@ -3,6 +3,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useRef } from "react";
 import { themeTerminals } from "./components/Terminal";
 import { api } from "./lib/api";
+import { useApprovalsWatch } from "./lib/approvals";
 import { CHAT_TASK_ID } from "./lib/derive";
 import { goTo } from "./lib/goto";
 import { useLair } from "./lib/henchman-lair";
@@ -613,6 +614,9 @@ export function Watchers() {
       void p.then((un) => un());
     };
   }, []);
+
+  // An agent waiting for the person's yes (MCP-10).
+  useApprovalsWatch();
 
   // A ticket linked to a task, from Work or by an agent (TASK-21).
   useEffect(() => {

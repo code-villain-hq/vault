@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager};
 use crate::commands;
 use crate::config::TrackerKind;
 use crate::error::{Error, Result};
-use crate::mcp::{arg, bool_prop, confirm_prop, required, str_prop, tool};
+use crate::mcp::{arg, asked_prop, bool_prop, confirm_prop, required, str_prop, tool};
 use crate::tickets::github::{in_workspace, search_for_agent};
 use crate::tickets::{NewTicket, Tracker};
 
@@ -110,11 +110,11 @@ fn jira_tools() -> Vec<Value> {
             "jira_transition",
             "Move a Jira issue to another status by the transition's name, e.g. \
              'Start progress'. Call with no transition to list what is available. \
-             Applying a transition needs confirm: true after the user agrees.",
+             Layer asks the person before applying one.",
             json!({
                 "key": str_prop("Issue key"),
                 "transition": str_prop("Transition name; omit to list the options"),
-                "confirm": confirm_prop()
+                "confirm": asked_prop()
             }),
             vec!["key"],
         ),
@@ -163,11 +163,11 @@ fn github_tools() -> Vec<Value> {
             "github_close_issue",
             "Close a GitHub issue, as completed or as not planned. A pull request that says \
              Fixes closes its issue when it merges, so this is for issues closed otherwise. \
-             Needs confirm: true after the user agrees.",
+             Layer asks the person first.",
             json!({
                 "key": key(),
                 "not_planned": bool_prop("Close it as not planned rather than completed"),
-                "confirm": confirm_prop()
+                "confirm": asked_prop()
             }),
             vec!["key"],
         ),
@@ -185,8 +185,8 @@ pub async fn tracker_call(app: &AppHandle, name: &str, args: Value, chat: Option
     commands::signal_ticket_filed(app, name, answer, chat).await
 }
 
-/// The confirm gate is `mcp.rs`'s: `jira_transition` and `github_close_issue`
-/// are in its `DANGER` list.
+/// The person's yes is `mcp.rs`'s, asked before this runs: what changes a
+/// ticket is a kind in `approvals.rs` (MCP-10).
 async fn tracker_answer(app: &AppHandle, name: &str, args: Value) -> Result<Value> {
     if name == "task_link_ticket" {
         let task_id = required(&args, "task_id")?.to_string();

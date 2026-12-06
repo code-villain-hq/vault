@@ -1,5 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
+import { AgentAsk } from "./components/AgentAsk";
 import { AgentsView } from "./components/AgentsView";
 import { ChatView } from "./components/ChatView";
 import { DiffView } from "./components/DiffView";
@@ -557,6 +558,7 @@ function Shell() {
       </div>
 
       {settingsOpen && <Settings />}
+      <AgentAsk />
       <Toasts />
     </div>
   );
