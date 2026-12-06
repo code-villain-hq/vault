@@ -20,7 +20,7 @@ to change. What the app *does* is in [`features.md`](features.md).
  │   ├─ agents.rs    agent CLI catalogue, per-CLI launch wiring                   │
  │   ├─ integrations/ Jira, GitHub, Slack, Grafana; AWS (the aws CLI) · secrets.rs │
  │ mcp.rs     MCP server on 127.0.0.1 for agents; /hook/<pane> for their states   │
- │ phone/     a paired phone's server, on the network only while a way in is on  │
+ │ phone/     a paired phone's server, on Tailscale's addresses only           │
  │ attention.rs, news.rs   background watchers: dock count, banners, keep awake   │
  └───────────────┬───────────────────────────────────────────────┬──────────────┘
                  │ PTY                                             │ HTTPS
@@ -321,7 +321,7 @@ for, and the reverse, and that each is in this table.
 | `slackbot:changed` | none | the Slack bot's connection changed (off, connecting, connected, failing), or a thread was handed to a chat (`slack_bot/`, BOT-10) | `lib/slackBot.ts` (`useSlackBot`) → `slack_bot_view`, for Settings and the chat list |
 | `setup:write` | none | a change to the shared setup or notes was queued for the workspace (`workspace.rs`, PROF-13) | `lib/workspace-sync.ts` → `readSetupWrites`, into the sync client |
 | `profiles:changed` | none | the profiles changed: one made, renamed or deleted in this window, or, when this window is brought forward, in another (`profiles.rs`, PROF-6) | `sidebar/ProfileMenu.tsx` → `listProfiles` |
-| `phone:changed` | none | phone access changed: a way in switched, a phone paired, forgotten, connected or gone (`phone/`) | `PhoneSettings.tsx` → `phoneStatus`, for Settings and the top bar's phone |
+| `phone:changed` | none | phone access changed: Tailscale switched, a phone paired, forgotten, connected or gone (`phone/`) | `PhoneSettings.tsx` → `phoneStatus`, for Settings and the top bar's phone |
 
 What still polls, and why, is marked at each `setInterval` with
 `// guard: allow poll — <reason>`. Everything polls only while the window is
@@ -681,8 +681,9 @@ push.
 
 `phone/` is a second axum server, apart from the MCP server so the agents'
 way to Jira, GitHub and Slack never leaves loopback (PHONE-1). It runs while
-Settings → Remote access has a way in on, on a fixed port, and checks in this
-order: the caller's address against the ways that are on (`net.rs`, a
+Settings → Remote access has Tailscale on, on a fixed port bound to this
+Mac's Tailscale addresses and loopback only, and checks in this
+order: the caller's address against Tailscale's and loopback (`net.rs`, a
 middleware on every route), then a paired phone's bearer token (the
 `Device` extractor) on everything but the page and pairing.
 
@@ -702,7 +703,7 @@ middleware on every route), then a paired phone's bearer token (the
   rings on every read and on exit, and reads by byte position from the same
   scrollback the window's catch-up uses. It never touches `watched` or
   `sent`, which say what the window has been given.
-- **State** is one `static` (`phone()`): the ways in, the tokens read from
+- **State** is one `static` (`phone()`): the setting, the tokens read from
   the keychain once, a pairing code, and the streams open per phone (the
   top bar's phone). `apply` starts, stops or adjusts the server, one at a
   time; stopping signals the streams to end so the graceful shutdown does

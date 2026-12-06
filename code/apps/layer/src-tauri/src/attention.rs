@@ -161,9 +161,8 @@ pub fn spawn(app: AppHandle) -> std::io::Result<()> {
                 let state = app.state::<AppState>();
                 // Three switches, not a copy of every task and checkout: this
                 // runs every few seconds for as long as the app does.
-                let (on, keep_awake, phone) = state
-                    .config
-                    .with(|c| (c.ui.notify_waiting_agents, c.ui.keep_awake, c.phone.tailscale || c.phone.home));
+                let (on, keep_awake, phone) =
+                    state.config.with(|c| (c.ui.notify_waiting_agents, c.ui.keep_awake, c.phone.tailscale));
                 let panes = state.ptys.attention();
                 awake.hold(awake::wanted(keep_awake, phone, &panes));
                 // A routine's runs answer to their routine, not as chats

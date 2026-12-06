@@ -50,9 +50,10 @@ pub fn router<R: Runtime>(app: AppHandle<R>) -> Router {
         .with_state(app)
 }
 
-/// Only callers on a way that is switched on (PHONE-2).
+/// Only callers from Tailscale or this Mac (PHONE-2), though the listeners
+/// are bound there already: an interface that changed must not open the door.
 async fn way_in(ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
-    if !phone().reach().admits(peer.ip()) {
+    if !super::net::admits(peer.ip()) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let mut res = next.run(req).await;
@@ -378,7 +379,6 @@ async fn type_into<R: Runtime>(
 mod tests {
     use super::*;
     use crate::config::{AppConfig, ConfigStore, Task};
-    use crate::phone::net::Reach;
     use crate::pty::{PaneKind, SpawnOptions};
     use axum::extract::connect_info::MockConnectInfo;
 
@@ -484,14 +484,14 @@ mod tests {
         let token = super::super::pair::mint();
         {
             let mut inner = phone().inner.lock();
-            inner.reach = Reach { tailscale: false, home: true };
             inner.typing = true;
             inner.tokens.insert("ph".into(), token.clone());
             inner.names.insert("ph".into(), "iPhone".into());
         }
 
-        // Every request comes from a phone on the home network.
-        let router = router(app.handle().clone()).layer(MockConnectInfo(SocketAddr::from(([192, 168, 8, 23], 50_000))));
+        // Every request comes from a phone on Tailscale.
+        let router =
+            router(app.handle().clone()).layer(MockConnectInfo(SocketAddr::from(([100, 101, 102, 103], 50_000))));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, router).await });
@@ -541,12 +541,25 @@ mod tests {
         );
         assert_eq!(get("/api/panes/nope/output", Some(&token)).await.unwrap().status(), 404);
 
-        // The home network switched off: the same phone is turned away.
-        phone().inner.lock().reach = Reach { tailscale: true, home: false };
-        assert_eq!(get("/api/overview", Some(&token)).await.unwrap().status(), 403);
-
         *phone().inner.lock() = Default::default();
         ptys.shutdown(Duration::from_millis(200));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn a_caller_on_the_lan_is_refused_before_anything_else() {
+        let status = |peer: [u8; 4]| async move {
+            let router = Router::new()
+                .route("/", get(|| async { "in" }))
+                .layer(middleware::from_fn(way_in))
+                .layer(MockConnectInfo(SocketAddr::from((peer, 50_000))));
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("http://{}/", listener.local_addr().unwrap());
+            tokio::spawn(async move { axum::serve(listener, router).await });
+            reqwest::get(url).await.unwrap().status()
+        };
+        assert_eq!(status([192, 168, 8, 23]).await, 403, "the café's Wi-Fi");
+        assert_eq!(status([10, 0, 0, 2]).await, 403);
+        assert_eq!(status([100, 101, 102, 103]).await, 200, "Tailscale");
     }
 }

@@ -562,14 +562,13 @@ export interface WorkspaceView {
 /** Settings → Remote access (PHONE-*), as `phone::status` reports it. */
 export interface PhoneStatus {
   tailscale: boolean;
-  home: boolean;
   typing: boolean;
   port: number;
-  /** The server is up: a way in is on and the port was free. */
+  /** The server is up: Tailscale is on, this Mac has an address on it, and the port was free. */
   listening: boolean;
   error: string | null;
-  /** This Mac's addresses on the ways that are on, Tailscale's first. */
-  addresses: { way: "tailscale" | "home"; ip: string; interface: string }[];
+  /** This Mac's Tailscale addresses, while Tailscale is on. */
+  addresses: { ip: string; interface: string }[];
   devices: { id: string; name: string; paired_at: string; connected: boolean }[];
   pairing: PhonePairing | null;
 }

@@ -4,9 +4,10 @@
 //! A web server of its own, apart from the MCP server. That one is the
 //! agents' way to Jira, GitHub and Slack and stays on loopback; this one is
 //! on the network, so it offers only what a phone needs: the overview, a
-//! pane's output, and typing into agents. It runs only while one of the two
-//! ways in is switched on, and admits only callers from that way (`net.rs`)
-//! holding a paired phone's token (`pair.rs`).
+//! pane's output, and typing into agents. It runs only while Tailscale is
+//! switched on and this Mac has a Tailscale address, listens on those
+//! addresses alone, and admits only callers from Tailscale or this Mac
+//! (`net.rs`) holding a paired phone's token (`pair.rs`).
 
 mod input;
 mod net;
@@ -15,7 +16,7 @@ mod routes;
 mod view;
 
 use std::collections::HashMap;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -29,8 +30,11 @@ use crate::error::{Error, Result};
 use crate::secrets;
 
 pub use net::Address;
-use net::Reach;
 use pair::{Attempt, Pairing};
+
+/// What Settings says while Tailscale is on but this Mac has no address on it.
+const NEEDS_TAILSCALE: &str =
+    "Needs Tailscale: the phone connects over Tailscale, which encrypts the connection. Start it, then switch this off and on.";
 
 /// A fixed port, so the address saved on the phone keeps working. The dev
 /// build has its own, so it can run beside the installed app.
@@ -49,7 +53,6 @@ fn token_key(device: &str) -> String {
 
 #[derive(Default)]
 struct Inner {
-    reach: Reach,
     typing: bool,
     /// Paired phones' tokens, by phone, read from the keychain once.
     tokens: HashMap<String, String>,
@@ -57,7 +60,7 @@ struct Inner {
     loaded: bool,
     pairing: Option<Pairing>,
     server: Option<Server>,
-    /// Why the server is not listening although a way in is on.
+    /// Why the server is not listening although Tailscale is on.
     error: Option<String>,
     /// Streams open, by phone: what the top bar's phone counts.
     open: HashMap<String, usize>,
@@ -65,7 +68,8 @@ struct Inner {
 
 struct Server {
     stop: tokio::sync::watch::Sender<bool>,
-    task: tauri::async_runtime::JoinHandle<()>,
+    /// One listener per address it is bound to.
+    tasks: Vec<tauri::async_runtime::JoinHandle<()>>,
 }
 
 struct Phone {
@@ -87,10 +91,6 @@ fn phone() -> &'static Phone {
 }
 
 impl Phone {
-    fn reach(&self) -> Reach {
-        self.inner.lock().reach
-    }
-
     fn typing(&self) -> bool {
         self.inner.lock().typing
     }
@@ -152,11 +152,11 @@ pub async fn apply(app: AppHandle) {
     let p = phone();
     let _one = p.applying.lock().await;
     let cfg = app.state::<AppState>().config.read().phone;
-    let reach = Reach { tailscale: cfg.tailscale, home: cfg.home };
+    let on = cfg.tailscale;
 
-    // The keychain only once a way is open: it can ask for a password, and
+    // The keychain only once Tailscale is on: it can ask for a password, and
     // someone who never uses this should never see that.
-    let load = reach.any() && !p.inner.lock().loaded;
+    let load = on && !p.inner.lock().loaded;
     if load {
         let ids: Vec<String> = cfg.devices.iter().map(|d| d.id.clone()).collect();
         let read = crate::commands::off_runtime(move || {
@@ -186,10 +186,9 @@ pub async fn apply(app: AppHandle) {
 
     let stop = {
         let mut inner = p.inner.lock();
-        inner.reach = reach;
         inner.typing = cfg.typing;
         inner.names = cfg.devices.iter().map(|d| (d.id.clone(), d.name.clone())).collect();
-        if !reach.any() {
+        if !on {
             inner.pairing = None;
             inner.error = None;
             inner.server.take()
@@ -201,35 +200,65 @@ pub async fn apply(app: AppHandle) {
         server.stop.send_replace(true);
         // Its streams end on the signal, so this is quick; the port is free
         // again for the next time it is switched on.
-        let _ = tokio::time::timeout(Duration::from_secs(3), server.task).await;
+        for task in server.tasks {
+            let _ = tokio::time::timeout(Duration::from_secs(3), task).await;
+        }
     }
 
-    let start = reach.any() && p.inner.lock().server.is_none();
+    let start = on && p.inner.lock().server.is_none();
     if start {
         listen_for_changes(&app);
-        let bound = tokio::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, port())).await;
-        match bound {
-            Ok(listener) => {
-                let (stop, mut stopped) = tokio::sync::watch::channel(false);
-                let router = routes::router(app.clone());
-                let task = tauri::async_runtime::spawn(async move {
-                    let served = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
-                        .with_graceful_shutdown(async move {
-                            let _ = stopped.wait_for(|s| *s).await;
-                        })
-                        .await;
-                    if let Err(e) = served {
-                        eprintln!("villain-layer phone server stopped: {e}");
+        // Only Tailscale's addresses, and loopback beside them: on 0.0.0.0 the
+        // plain-HTTP server would also answer on the café's Wi-Fi, where a
+        // token can be read and the page changed. Found once, here: if
+        // Tailscale comes up later, switching this off and on binds it.
+        let mut ips: Vec<IpAddr> = net::addresses().iter().filter_map(|a| a.ip.parse().ok()).collect();
+        if ips.is_empty() {
+            let why = NEEDS_TAILSCALE.to_string();
+            p.inner.lock().error = Some(why);
+        } else {
+            ips.push(IpAddr::V4(Ipv4Addr::LOCALHOST));
+            let mut listeners = Vec::new();
+            let mut failed = None;
+            for ip in ips {
+                match tokio::net::TcpListener::bind((ip, port())).await {
+                    Ok(l) => listeners.push(l),
+                    // An IPv6 address Tailscale has not finished setting up
+                    // must not take the IPv4 one down with it.
+                    Err(e) if ip.is_ipv6() => eprintln!("villain-layer phone server: not on {ip}: {e}"),
+                    Err(e) => {
+                        failed = Some(e);
+                        break;
                     }
-                });
-                let mut inner = p.inner.lock();
-                inner.server = Some(Server { stop, task });
-                inner.error = None;
+                }
             }
-            Err(e) => {
+            if let Some(e) = failed {
                 let why = format!("Port {} is in use by something else, so phones cannot reach the app ({e}).", port());
                 p.inner.lock().error = Some(why.clone());
                 crate::commands::notify(&app, "error", why);
+            } else {
+                let (stop, stopped) = tokio::sync::watch::channel(false);
+                let tasks = listeners
+                    .into_iter()
+                    .map(|listener| {
+                        let router = routes::router(app.clone());
+                        let mut stopped = stopped.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let served =
+                                axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
+                                    .with_graceful_shutdown(async move {
+                                        let _ = stopped.wait_for(|s| *s).await;
+                                    })
+                                    .await;
+                            if let Err(e) = served {
+                                eprintln!("villain-layer phone server stopped: {e}");
+                            }
+                        })
+                    })
+                    .collect();
+                let mut inner = p.inner.lock();
+                inner.server = Some(Server { stop, tasks });
+                inner.error = None;
             }
         }
     }
@@ -257,12 +286,11 @@ fn listen_for_changes(app: &AppHandle) {
 #[derive(Debug, Serialize)]
 pub struct PhoneStatus {
     pub tailscale: bool,
-    pub home: bool,
     pub typing: bool,
     pub port: u16,
     pub listening: bool,
     pub error: Option<String>,
-    /// Where a phone can reach this Mac, on the ways that are on.
+    /// Where a phone can reach this Mac: its Tailscale addresses.
     pub addresses: Vec<Address>,
     pub devices: Vec<DeviceView>,
     pub pairing: Option<PairingView>,
@@ -284,7 +312,6 @@ pub struct PairingView {
 
 pub fn status(state: &AppState) -> PhoneStatus {
     let cfg = state.config.read().phone;
-    let reach = Reach { tailscale: cfg.tailscale, home: cfg.home };
     let mut inner = phone().inner.lock();
     let now = Instant::now();
     if inner.pairing.as_ref().is_some_and(|p| !p.live(now)) {
@@ -292,18 +319,11 @@ pub fn status(state: &AppState) -> PhoneStatus {
     }
     PhoneStatus {
         tailscale: cfg.tailscale,
-        home: cfg.home,
         typing: cfg.typing,
         port: port(),
         listening: inner.server.is_some(),
         error: inner.error.clone(),
-        addresses: net::addresses()
-            .into_iter()
-            .filter(|a| match a.way {
-                net::Way::Tailscale => reach.tailscale,
-                net::Way::Home => reach.home,
-            })
-            .collect(),
+        addresses: if cfg.tailscale { net::addresses() } else { Vec::new() },
         devices: cfg
             .devices
             .into_iter()
@@ -321,9 +341,7 @@ pub fn start_pairing(app: &AppHandle) -> Result<PairingView> {
     let view = {
         let mut inner = phone().inner.lock();
         if inner.server.is_none() {
-            return Err(Error::Other(
-                "Turn on Tailscale or the home network first, so the phone can reach the app.".into(),
-            ));
+            return Err(Error::Other("Turn on Tailscale first, so the phone can reach the app.".into()));
         }
         let now = Instant::now();
         let p = Pairing::new(now);

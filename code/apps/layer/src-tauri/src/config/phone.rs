@@ -1,19 +1,17 @@
-//! Phone access (PHONE-*): which ways in are open, and which phones are
+//! Phone access (PHONE-*): whether the way in is open, and which phones are
 //! paired. Each phone's token is in the keychain (`secrets`), never here.
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
-/// Both ways in start closed: open, the Mac answers on the network, and a
+/// Closed at the start: open, the Mac answers on the network, and a
 /// paired phone can see every terminal's output.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PhoneConfig {
-    /// Phones reaching the Mac over Tailscale, from anywhere.
+    /// Phones reaching the Mac over Tailscale, from anywhere. The only way
+    /// in: the server is plain HTTP, and only Tailscale encrypts it.
     pub tailscale: bool,
-    /// Phones on the home network, or on a VPN into it run by the router
-    /// (WireGuard on a GL.iNet, say), which puts them there too.
-    pub home: bool,
     /// A paired phone may type into agent panes, not only watch them.
     pub typing: bool,
     pub devices: Vec<PhoneDevice>,

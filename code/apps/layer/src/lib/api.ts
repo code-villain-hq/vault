@@ -551,8 +551,8 @@ export const api = {
 
   // phone (PHONE-*)
   phoneStatus: () => invoke<PhoneStatus>("phone_status"),
-  setPhoneAccess: (tailscale: boolean, home: boolean, typing: boolean) =>
-    invoke<PhoneStatus>("set_phone_access", { tailscale, home, typing }),
+  setPhoneAccess: (tailscale: boolean, typing: boolean) =>
+    invoke<PhoneStatus>("set_phone_access", { tailscale, typing }),
   phonePair: () => invoke<PhonePairing>("phone_pair"),
   phoneForget: (id: string) => invoke<void>("phone_forget", { id }),
 

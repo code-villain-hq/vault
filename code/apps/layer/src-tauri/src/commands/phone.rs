@@ -1,4 +1,4 @@
-//! Settings → Remote access (PHONE-*): the ways in, typing, pairing and forgetting.
+//! Settings → Remote access (PHONE-*): Tailscale, typing, pairing and forgetting.
 
 use tauri::{AppHandle, Emitter};
 
@@ -11,13 +11,12 @@ pub async fn phone_status(app: AppHandle) -> Result<PhoneStatus> {
     super::blocking(app, |state| Ok(phone::status(state))).await
 }
 
-/// Switch the ways in and typing, and start or stop the server to match.
+/// Switch Tailscale and typing, and start or stop the server to match.
 #[tauri::command]
-pub async fn set_phone_access(app: AppHandle, tailscale: bool, home: bool, typing: bool) -> Result<PhoneStatus> {
+pub async fn set_phone_access(app: AppHandle, tailscale: bool, typing: bool) -> Result<PhoneStatus> {
     super::blocking(app.clone(), move |state| {
         state.config.update(|c| {
             c.phone.tailscale = tailscale;
-            c.phone.home = home;
             c.phone.typing = typing;
         })
     })

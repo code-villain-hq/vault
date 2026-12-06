@@ -30,21 +30,19 @@ function usePhoneStatus(): [PhoneStatus | null, (s: PhoneStatus) => void, () => 
   return [status, setStatus, () => setAsked((n) => n + 1)];
 }
 
-const WAY = { tailscale: "Tailscale", home: "Home network" } as const;
-
-/** Settings → Remote access (PHONE-1..8). */
+/** Settings → Remote access (PHONE-1..9). */
 export function PhoneSettings() {
   const [status, setStatus, reload] = usePhoneStatus();
   const refreshSettings = useStore((s) => s.refreshSettings);
-  // A switch that could not be saved says so under its own list, pairing
+  // A switch that could not be saved says so under its own switch, pairing
   // and forgetting under the phones (NOTE-6).
-  const ways = useFailure();
+  const way = useFailure();
   const typing = useFailure();
   const phones = useFailure();
   const [busy, setBusy] = useState(false);
 
   async function save(
-    patch: Partial<Pick<PhoneStatus, "tailscale" | "home" | "typing">>,
+    patch: Partial<Pick<PhoneStatus, "tailscale" | "typing">>,
     where: ReturnType<typeof useFailure>,
   ) {
     if (!status) return;
@@ -52,8 +50,8 @@ export function PhoneSettings() {
     setBusy(true);
     where.clear();
     try {
-      setStatus(await api.setPhoneAccess(next.tailscale, next.home, next.typing));
-      // Keep awake reads whether a way is open (PHONE-8).
+      setStatus(await api.setPhoneAccess(next.tailscale, next.typing));
+      // Keep awake reads whether Tailscale is on (PHONE-8).
       await refreshSettings();
     } catch (e) {
       where.fail(e);
@@ -83,33 +81,26 @@ export function PhoneSettings() {
   }
 
   if (!status) return null;
-  const open = status.tailscale || status.home;
+  const open = status.tailscale;
   return (
     <>
       <p className="muted" style={{ marginTop: 0 }}>
         Follow your agents from a phone, and answer them, while this Mac does the work.
       </p>
       <Field
-        label="Ways in"
-        hint="The app answers on the network only while one of these is on, and only that way."
+        label="Remote access"
+        hint="The app answers on the network only while this is on, and only to Tailscale."
       >
         <div className="switch-list">
           <Switch
             label="Tailscale"
-            detail="From anywhere, with Tailscale on this Mac and the phone, signed in to one account."
+            detail="Needs Tailscale on this Mac and the phone, signed in to one account. It encrypts the connection."
             checked={status.tailscale}
             disabled={busy}
-            onChange={(v) => void save({ tailscale: v }, ways)}
-          />
-          <Switch
-            label="Home network and router VPN"
-            detail="On this Mac's Wi-Fi, or from anywhere through your router's own VPN."
-            checked={status.home}
-            disabled={busy}
-            onChange={(v) => void save({ home: v }, ways)}
+            onChange={(v) => void save({ tailscale: v }, way)}
           />
         </div>
-        <ErrorMessage>{ways.error}</ErrorMessage>
+        <ErrorMessage>{way.error}</ErrorMessage>
       </Field>
 
       {status.error && <div className="phone-error">{status.error}</div>}
@@ -121,17 +112,14 @@ export function PhoneSettings() {
         >
           {status.addresses.length === 0 ? (
             <div className="phone-hint">
-              This Mac has no address on{" "}
-              {status.tailscale && !status.home ? "Tailscale" : "these ways"} right now.
-              {status.tailscale && " Is Tailscale running and signed in?"}
+              This Mac has no address on Tailscale right now. Is Tailscale running and signed in?
             </div>
           ) : (
             <div className="phone-list">
               {status.addresses.map((a) => (
                 <div key={a.ip} className="row">
-                  <span className="ui-chip">{WAY[a.way]}</span>
                   <code>
-                    http://{a.ip}:{status.port}
+                    http://{a.ip.includes(":") ? `[${a.ip}]` : a.ip}:{status.port}
                   </code>
                   <span className="phone-hint">{a.interface}</span>
                 </div>
@@ -240,7 +228,7 @@ export function PhoneBadge() {
   const names = (ds: { name: string }[]) => ds.map((d) => d.name).join(", ");
   const title = connected.length
     ? `${names(connected)} ${connected.length === 1 ? "has" : "have"} the app open`
-    : !status.tailscale && !status.home
+    : !status.tailscale
       ? `Phone access is off. Paired: ${names(status.devices)}`
       : `No phone has the app open. Paired: ${names(status.devices)}`;
   return (

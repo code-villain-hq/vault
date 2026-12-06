@@ -419,7 +419,6 @@ async function frameOf(
 /** Settings → Remote access. Off, with one phone paired before. */
 const phone: PhoneStatus = {
   tailscale: false,
-  home: false,
   typing: false,
   port: 7421,
   listening: false,
@@ -430,12 +429,7 @@ const phone: PhoneStatus = {
 };
 
 function phoneAddresses(): PhoneStatus["addresses"] {
-  return [
-    ...(phone.tailscale
-      ? [{ way: "tailscale" as const, ip: "100.101.102.103", interface: "utun4" }]
-      : []),
-    ...(phone.home ? [{ way: "home" as const, ip: "192.168.8.23", interface: "en0" }] : []),
-  ];
+  return [...(phone.tailscale ? [{ ip: "100.101.102.103", interface: "utun4" }] : [])];
 }
 
 const answer: Record<string, Answer> = {
@@ -1419,17 +1413,15 @@ const answer: Record<string, Answer> = {
   phone_status: () => structuredClone(phone),
   set_phone_access: (a) => {
     phone.tailscale = a.tailscale as boolean;
-    phone.home = a.home as boolean;
     phone.typing = a.typing as boolean;
-    phone.listening = phone.tailscale || phone.home;
+    phone.listening = phone.tailscale;
     phone.addresses = phoneAddresses();
     if (!phone.listening) phone.pairing = null;
     world.settings.phone_open = phone.listening;
     return structuredClone(phone);
   },
   phone_pair: () => {
-    if (!phone.listening)
-      throw "Turn on Tailscale or the home network first, so the phone can reach the app.";
+    if (!phone.listening) throw "Turn on Tailscale first, so the phone can reach the app.";
     phone.pairing = { code: "482913", seconds_left: 120 };
     return structuredClone(phone.pairing);
   },
