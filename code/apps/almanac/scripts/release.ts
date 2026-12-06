@@ -5,10 +5,14 @@
  * what each Mac needs once).
  *
  *     bun run release           check, build, and draft the almanac-v<version>
- *                               release (Forgejo makes the tag on publish) with its .dmg
- *     bun run release:publish   publish that draft, put its .dmg on the
+ *                               release (Forgejo makes the tag on publish)
+ *                               with the .dmg's SHA-256
+ *     bun run release:publish   publish that draft, put the .dmg on the
  *                               GitHub mirror's release, and put it in
  *                               the Homebrew tap
+ *
+ * The .dmg is kept only on GitHub, as Layer's is: Forgejo shares its
+ * Uberspace account's 10 GB with everything else there.
  *
  * The draft is there to be read before anyone can download it. Apple silicon
  * only. Signed ad hoc, unless APPLE_SIGNING_IDENTITY, APPLE_ID,
@@ -105,7 +109,9 @@ async function api(method: string, path: string, body?: BodyInit, json = true): 
   if (body && json) headers["Content-Type"] = "application/json";
   const res = await fetch(`${FORGEJO}/api/v1/repos/${REPO}${path}`, { method, headers, body });
   if (!res.ok) fail(`Forgejo answered ${method} ${path} with ${res.status}: ${await res.text()}`);
-  return res.status === 204 ? null : res.json();
+  // Some answers are a 200 with no body (push_mirrors-sync).
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
 }
 
 /** The one .dmg of this version the build made. */
@@ -114,9 +120,14 @@ function builtDmg(): string {
   const built = readdirSync(dir).filter((f) => f.endsWith(".dmg") && f.includes(version));
   const [dmg] = built;
   if (built.length !== 1 || !dmg)
-    fail(`expected one ${version} .dmg in ${dir}, found ${built.length}.`);
+    fail(
+      `expected one ${version} .dmg in ${dir}, found ${built.length}. Publish where the release was built.`,
+    );
   return join(dir, dmg);
 }
+
+/** Where everyone downloads the .dmg, brew included. */
+const download = `https://github.com/${MIRROR}/releases/download/${tag}/${dmgName}`;
 
 // ---------------------------------------------------------------------------
 // bun run release
@@ -177,9 +188,10 @@ async function draft() {
     run(["spctl", "--assess", "--type", "execute", "--verbose=4", app]);
   }
 
+  // Only the SHA-256 goes to Forgejo; publish puts the .dmg on GitHub.
+  const sha = read(["shasum", "-a", "256", builtDmg()]).split(/\s+/)[0];
   const out = mkdtempSync(join(tmpdir(), "almanac-release-"));
-  copyFileSync(builtDmg(), join(out, dmgName));
-  writeFileSync(join(out, "SHA256SUMS.txt"), `${read(["shasum", "-a", "256", dmgName], out)}\n`);
+  writeFileSync(join(out, "SHA256SUMS.txt"), `${sha}  ${dmgName}\n`);
 
   const previous = read(["git", "tag", "--list", "almanac-v*", "--sort=-v:refname"])
     .split("\n")
@@ -188,7 +200,7 @@ async function draft() {
     ? read(["git", "log", "--format=- %s", `${previous}..HEAD`, "--", "."])
     : "";
   const notes = [
-    "For Macs with Apple silicon.",
+    `For Macs with Apple silicon: [${dmgName}](${download}).`,
     "",
     "Open the .dmg and drag Almanac to Applications. It keeps your topics on this Mac,",
     "in a database of its own, and answers with Claude Code as you're signed in to it,",
@@ -223,17 +235,10 @@ async function draft() {
     fail(
       `Forgejo published ${tag} instead of drafting it. Check it on Forgejo before anything else.`,
     );
-  for (const name of [dmgName, "SHA256SUMS.txt"]) {
-    const form = new FormData();
-    form.append("attachment", Bun.file(join(out, name)), name);
-    await api(
-      "POST",
-      `/releases/${release.id}/assets?name=${encodeURIComponent(name)}`,
-      form,
-      false,
-    );
-    console.log(`Uploaded ${name}.`);
-  }
+  const form = new FormData();
+  form.append("attachment", Bun.file(join(out, "SHA256SUMS.txt")), "SHA256SUMS.txt");
+  await api("POST", `/releases/${release.id}/assets?name=SHA256SUMS.txt`, form, false);
+  console.log("Uploaded SHA256SUMS.txt.");
 
   console.log(`\nDrafted Almanac ${version} (${signing}): ${FORGEJO}/${REPO}/releases`);
   console.log("Read it there, then run: bun run release:publish");
@@ -267,7 +272,7 @@ async function publish() {
     .find((line) => line.trim().endsWith(dmgName))
     ?.split(/\s+/)[0];
   if (!sha) fail(`${tag}'s SHA256SUMS.txt has no line for ${dmgName}.`);
-  mirror(sha);
+  await mirror(sha, release.body);
   const cask = readFileSync(`packaging/homebrew/${CASK}.rb`, "utf8")
     .replace("@VERSION@", version)
     .replace("@SHA256@", sha);
@@ -303,18 +308,31 @@ async function publish() {
   console.log(`The tap has Almanac ${version}.`);
 }
 
+const tagOnMirror = () =>
+  Bun.spawnSync(["gh", "api", `repos/${MIRROR}/git/refs/tags/${tag}`]).exitCode === 0;
+
 /**
- * Put the released .dmg on the same tag's release on GitHub's mirror, which
- * the cask downloads from: Uberspace's proxy cuts any transfer at about
- * 48 s, and the .dmg, with Postgres in it, takes longer. The file is the
- * one built here, checked against the SHA-256 that Forgejo's release lists.
+ * Put the released .dmg on the same tag's release on GitHub's mirror, the
+ * one place it is kept, and the cask downloads it from there. Uberspace's
+ * proxy also cuts any transfer at about 48 s, and the .dmg, with Postgres in
+ * it, takes longer. The file is the one built here, checked against the
+ * SHA-256 that Forgejo's release lists.
  */
-function mirror(sha: string) {
+async function mirror(sha: string, notes: string) {
   if (Bun.spawnSync(["gh", "release", "view", tag, "--repo", MIRROR]).exitCode === 0) {
     return console.log(`${MIRROR} already has ${tag}.`);
   }
-  if (Bun.spawnSync(["gh", "api", `repos/${MIRROR}/git/refs/tags/${tag}`]).exitCode !== 0) {
-    fail(`${tag} has not reached ${MIRROR} yet. Run this again once the mirror has synced.`);
+  if (!tagOnMirror()) {
+    // Forgejo pushes to the mirror through a queue, which stalled for a day
+    // when its account went over its quota (Dec 2026). Asking it to sync
+    // now pushes straight away.
+    console.log(`\n${tag} has not reached ${MIRROR} yet; asking Forgejo to sync the mirror.`);
+    await api("POST", "/push_mirrors-sync");
+    for (let waited = 0; !tagOnMirror(); waited += 5) {
+      if (waited >= 120)
+        fail(`${tag} has not reached ${MIRROR} after 2 minutes. Run this again once it has.`);
+      Bun.sleepSync(5000);
+    }
   }
   const dmg = builtDmg();
   if (read(["shasum", "-a", "256", dmg]).split(/\s+/)[0] !== sha) {
@@ -334,7 +352,7 @@ function mirror(sha: string) {
     "--title",
     `Almanac ${version}`,
     "--notes",
-    `The release, with its notes, is on Forgejo: ${FORGEJO}/${REPO}/releases/tag/${tag}. This copy of its .dmg is what Homebrew downloads.`,
+    `${notes}\n\nThe vault and its releases live on Forgejo: ${FORGEJO}/${REPO}/releases/tag/${tag}.`,
     join(out, dmgName),
     join(out, "SHA256SUMS.txt"),
   ]);

@@ -89,7 +89,7 @@ Updates: `brew upgrade --cask villain-layer`. Quit the app first, and run it fro
 
 ### Direct download
 
-Download the `.dmg` from the [latest release](https://git.codevillain.eu/code-villain/vault/releases). Runs on Macs with Apple silicon.
+Download the `.dmg` from the [latest release](https://github.com/code-villain-hq/vault/releases) on the vault's GitHub mirror (a `layer-v` tag). Runs on Macs with Apple silicon.
 
 Releases aren't notarized, so macOS blocks the first launch. It either says "Apple could not verify…" (then open System Settings → Privacy & Security → **Open Anyway**) or calls Layer "damaged" with no way past. In that case, clear the download flag in a terminal: `xattr -dr com.apple.quarantine /Applications/Layer.app`. The Homebrew cask does this for you.
 

@@ -38,9 +38,9 @@ As Layer, from main with nothing uncommitted ([Layer's
 releasing.md](../layer/docs/releasing.md) says what a Mac needs once):
 bump the version in `Cargo.toml` and `apps/desktop/src-tauri/tauri.conf.json`
 alike, commit and push, then `bun run release` drafts `almanac-v<version>`
-on Forgejo with its .dmg, and `bun run release:publish`, run where it was
-built, publishes it, puts the .dmg on the GitHub mirror and the cask
-(`packaging/homebrew/almanac.rb`) in the tap.
+on Forgejo with the .dmg's SHA-256, and `bun run release:publish`, run where
+it was built, publishes it, puts the .dmg on the GitHub mirror (the only
+place it is kept) and the cask (`packaging/homebrew/almanac.rb`) in the tap.
 
 ## Run it
 

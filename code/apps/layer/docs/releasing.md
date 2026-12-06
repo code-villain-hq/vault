@@ -5,15 +5,22 @@ A release is built on your Mac and published on the vault's Forgejo, at
 [`scripts/release.ts`](../scripts/release.ts) does it in two steps:
 
 - `bun run release` runs `bun run check`, builds the app for Apple silicon,
-  and puts `Layer-<version>-macos-arm64.dmg` with its SHA-256 on a **draft**
-  release for the commit. Nothing is public yet, not even the tag.
+  and makes a **draft** release for the commit with the notes and the
+  SHA-256 of `Layer-<version>-macos-arm64.dmg`. Nothing is public yet, not
+  even the tag.
 - `bun run release:publish` publishes the draft, which makes the tag
-  `layer-v<version>` on Forgejo, puts the same .dmg on that tag's release
-  on the GitHub mirror, and puts it in the Homebrew tap
+  `layer-v<version>` on Forgejo, puts the .dmg on that tag's release on the
+  GitHub mirror with the same notes, and puts it in the Homebrew tap
   ([below](#homebrew)). Run it where the release was built: the .dmg it
-  mirrors is the one in `target/`, checked against the release's SHA-256.
+  uploads is the one in `target/`, checked against the release's SHA-256.
   Forgejo publishes a release at once when its tag already exists, so the
   script never pushes the tag itself.
+
+The .dmg is kept only on GitHub; the release on Forgejo links to it.
+Forgejo shares its Uberspace account's 10 GB with everything else there,
+and each .dmg is near 100 MB: by Dec 6 2026 they were 1.6 GB of it, and the
+account went over its quota, which stopped Forgejo's mirror, mail and CI
+for a day.
 
 Tags carry the `layer-` prefix because the vault holds more than one app.
 Releases up to 0.8.0 were universal (Intel too) and are on the old GitHub
@@ -30,7 +37,8 @@ repository; from 0.9.0 they are Apple silicon only.
    that already exists.
 4. `bun run release`. It takes as long as `check` plus a release build.
 5. Open the draft under Releases on Forgejo, read the notes (the commits to
-   `code/apps/layer` since the last tag), and edit them there if needed.
+   `code/apps/layer` since the last tag), and edit them there if needed:
+   the GitHub release copies them as they are when you publish.
 6. `bun run release:publish`.
 
 A draft that is wrong can be deleted on Forgejo and cut again once the fix
@@ -56,13 +64,13 @@ release.
 ## Homebrew
 
 The cask downloads the .dmg from the release of the same tag on the
-vault's GitHub mirror, [code-villain-hq/vault](https://github.com/code-villain-hq/vault/releases),
-not from Forgejo. Uberspace's proxy cuts any transfer at about 48 seconds,
-and Layer's .dmg is near 100 MB since it bundles Postgres: at 1.4 MB/s,
-brew's download stopped at 70 MB every time. A browser download that is cut
-can be resumed. `release:publish` makes the mirror's release with `gh`,
-once the mirror has the tag; if it has not synced yet, it says so, and
-running it again carries on.
+vault's GitHub mirror, [code-villain-hq/vault](https://github.com/code-villain-hq/vault/releases).
+It never came from Forgejo: Uberspace's proxy cuts any transfer at about
+48 seconds, and Layer's .dmg is near 100 MB since it bundles Postgres: at
+1.4 MB/s, brew's download stopped at 70 MB every time. `release:publish`
+makes the mirror's release with `gh`, once the mirror has the tag. If it
+has not got there, the script asks Forgejo to sync the mirror and waits up
+to 2 minutes; past that it says so, and running it again carries on.
 
 The cask is written here, in
 [`packaging/homebrew/villain-layer.rb`](../packaging/homebrew/villain-layer.rb),
