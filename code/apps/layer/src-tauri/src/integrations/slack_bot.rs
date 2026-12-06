@@ -216,6 +216,15 @@ impl BotApi {
         Ok(str_at(&answer, "ts"))
     }
 
+    /// Post Block Kit `blocks` to `user` in the bot's direct message with
+    /// them. Returns that conversation and the message's timestamp, to change
+    /// it by: a change names the `D…` channel, not the member.
+    pub async fn post_direct(&self, user: &str, shown: &str, blocks: &Value) -> Result<(String, String)> {
+        let body = json!({ "channel": user, "text": shown, "blocks": blocks, "unfurl_links": false });
+        let answer = self.post("chat.postMessage", &body).await?;
+        Ok((str_at(&answer, "channel"), str_at(&answer, "ts")))
+    }
+
     /// Change a message the bot posted.
     pub async fn update_blocks(&self, channel: &str, ts: &str, shown: &str, blocks: &Value) -> Result<()> {
         let body = json!({ "channel": channel, "ts": ts, "text": shown, "blocks": blocks });

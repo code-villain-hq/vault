@@ -1849,9 +1849,10 @@ never hold credentials themselves.
   No answer in ten minutes is a refusal. Closing the dialog is a Deny. One
   dialog shows at a time and the rest queue; the same question from the
   same task is asked once. While the window is away the question is also a
-  banner (when "Agents waiting on you" is on) and a message in the message
-  center. What was allowed is kept in memory: a restart asks again, and a
-  finished or removed task keeps nothing. A caller no pane owns (MCP-9) is
+  banner (when "Agents waiting on you" is on), a message in the message
+  center, and, with the Slack bot on, a message to its owner in Slack that
+  answers it (BOT-19). What was allowed is kept in memory: a restart asks
+  again, and a finished or removed task keeps nothing. A caller no pane owns (MCP-9) is
   asked every time and never remembered; its Allow is for that call.
   A routine's run is never asked, as nobody is there: within one of its
   limits (ROUT-18) a call stands as the routine's own yes, and any other
@@ -4039,8 +4040,18 @@ mention sent while the app is closed is never seen.
   not the business of a channel's readers. A path inside a web address is
   left as it is.
 
+- **BOT-19** While the window is away, an agent's question for the person
+  (MCP-10) MUST also go to the owner as a direct message from the bot:
+  "<agent> in <task> wants to <what>", the call itself, and **Deny** and
+  **Allow for this task** (**Allow once** for a caller no pane owns). A
+  click answers it as the dialog would, and only the owner's click counts
+  (BOT-7). Once it is answered, from Slack or from the app, or nobody
+  answered in ten minutes, the message says how and loses its buttons.
+  Before, an agent driven from a phone stopped at a dialog in a window
+  nobody was at, and told the person to press a button in the app.
+
 Code: `slack_bot/` (the connection, what an event means, the relay from a
-chat to its thread, `idle.rs` for BOT-14), `integrations/slack_bot.rs` (Slack's Web API for the
+chat to its thread, `idle.rs` for BOT-14, `ask.rs` for BOT-19), `integrations/slack_bot.rs` (Slack's Web API for the
 bot), `commands/slack_bot.rs`, `commands/slack.rs` (notifications, BOT-15),
 `SlackSettings.tsx`.
 

@@ -319,6 +319,9 @@ pub(crate) async fn gate(
     if said.is_none() && new {
         book.withdraw(ask.id);
     }
+    if new {
+        state.slack_bot.settle_ask(ask.id, said);
+    }
     let _ = app.emit("approvals:changed", book.pending());
     match said {
         Some(true) => Ok(()),
@@ -355,6 +358,10 @@ fn tell_user(app: &AppHandle, state: &AppState, a: &Ask, info: Option<&PaneInfo>
         }],
     );
     let away = !app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false);
+    if away {
+        // The person may be nowhere near the Mac (BOT-19).
+        state.slack_bot.ask_owner(a.clone());
+    }
     if away && state.config.read().ui.notify_waiting_agents {
         let _ = super::banner(app, title, a.detail.clone(), target.unwrap_or_default());
     }

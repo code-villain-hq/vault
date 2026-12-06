@@ -66,7 +66,7 @@ pub async fn click(app: AppHandle, payload: Value) {
     let s = |path: &str| payload.pointer(path).and_then(Value::as_str).unwrap_or_default().to_string();
     let (user, channel) = (s("/user/id"), s("/channel/id"));
     let thread = Some(s("/container/thread_ts")).filter(|t| !t.is_empty()).unwrap_or_else(|| s("/message/thread_ts"));
-    let Some(click) = Click::read(&s("/actions/0/value")) else { return };
+    let value = s("/actions/0/value");
     let tell = |text: String| {
         let (api, channel, user, thread) = (api.clone(), channel.clone(), user.clone(), thread.clone());
         async move {
@@ -77,6 +77,15 @@ pub async fn click(app: AppHandle, payload: Value) {
         tell(format!("Only <@{}> can answer this.", cfg.owner)).await;
         return;
     }
+    // An agent's question for the person (BOT-19), answered as the dialog
+    // in the app would answer it.
+    if let Some(a) = super::ask::Answer::read(&value) {
+        if crate::commands::approvals_answer(app.clone(), a.id, a.allow).is_err() {
+            tell("That question was already answered, or nobody waits on it any more.".into()).await;
+        }
+        return;
+    }
+    let Some(click) = Click::read(&value) else { return };
     // A card the bot posted names a chat it handed a thread to; nothing else
     // is answered from Slack.
     if !state.config.with(|c| c.slack_threads.iter().any(|t| t.room == click.room)) {

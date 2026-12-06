@@ -9,6 +9,7 @@
 //! here is HTTP and waiting, on the async runtime; opening a chat goes
 //! through `commands::blocking`, as any command's does.
 
+mod ask;
 mod card;
 mod event;
 mod handle;
@@ -111,6 +112,9 @@ pub struct Bot {
     serial: tokio::sync::Mutex<()>,
     /// Who has been told no lately (BOT-2).
     refusals: refuse::Refusals,
+    /// Questions for the person asked in Slack (BOT-19), by id: the
+    /// question, and its message's conversation and timestamp.
+    asks: Mutex<HashMap<u64, (crate::commands::Ask, String, String)>>,
 }
 
 impl Bot {
