@@ -929,7 +929,10 @@ Known gaps:
 
 ## 8. Pull requests
 
-The Pull requests tab shows, per repo, the open PR, or an earlier one if
+The Pull requests tab's label counts the task's open and merged PRs, and
+shows no number while there are none (it once counted repositories, and
+read "Pull requests 7" over "Nothing has been opened yet"). The tab shows,
+per repo, the open PR, or an earlier one if
 none is open. It shows CI, the latest review per reviewer, the verdict, and
 how far behind the base it is. Each open PR has a read-only **Comments**
 section, separate from **Feedback → agent**. From here: push everything,

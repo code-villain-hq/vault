@@ -29,7 +29,14 @@ import { SidebarToggle } from "./components/ui";
 import { UpdateFromBase } from "./components/UpdateFromBase";
 import { UsageView } from "./components/UsageView";
 import { api } from "./lib/api";
-import { CHAT_TASK_ID, needsYou, repoTrouble, reviewCounts, taskTotals } from "./lib/derive";
+import {
+  CHAT_TASK_ID,
+  needsYou,
+  pullRequestCount,
+  repoTrouble,
+  reviewCounts,
+  taskTotals,
+} from "./lib/derive";
 import { goTo } from "./lib/goto";
 import { useLair } from "./lib/henchman-lair";
 import { chatAtWork, isHenchman, waitingCount } from "./lib/lair";
@@ -264,6 +271,7 @@ function TaskMain({ task }: { task: TaskView }) {
   // The Agents badge counts what is open now. The task's own count comes
   // from the task poll, which can be a minute behind a pane just opened.
   const paneCount = useStore((s) => s.panes.filter((p) => p.task_id === task.id).length);
+  const prCount = useStore((s) => pullRequestCount(s.prs[task.id], task.checkouts));
   const [updating, setUpdating] = useState(false);
   // The Spec tab's badge says how far the work is through its steps, or how
   // many requirements there are before it has any (SPEC-8), so the spec is
@@ -434,9 +442,7 @@ function TaskMain({ task }: { task: TaskView }) {
           onClick={() => setTab("pr")}
         >
           Pull requests
-          {task.checkouts.length > 1 && (
-            <span className="ui-tab-count">{task.checkouts.length}</span>
-          )}
+          {prCount > 0 && <span className="ui-tab-count">{prCount}</span>}
         </button>
       </div>
 

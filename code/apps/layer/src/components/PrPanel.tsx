@@ -2,6 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, failureText } from "../lib/api";
 import {
+  pullRequestCount,
   reviewComments,
   taskReview,
   TOKEN_NEEDS_SSO,
@@ -371,9 +372,7 @@ function ConnectedPrPanel({ task, onUpdateFromBase }: PrPanelProps) {
   const review = failed ? "none" : taskReview(rows);
   const said = reviewComments(rows);
 
-  // What the word beside it is about, merged ones too: a finished task's
-  // header read "Merged · 0 PRs".
-  const counted = rows.filter((r) => r.pr && (r.pr.state === "open" || r.pr.merged)).length;
+  const counted = pullRequestCount(rows, task.checkouts);
   const earlier = rows.flatMap((r) => [
     ...(r.pr && r.pr.state !== "open" ? [{ row: r, pr: r.pr }] : []),
     ...r.past.map((pr) => ({ row: r, pr })),

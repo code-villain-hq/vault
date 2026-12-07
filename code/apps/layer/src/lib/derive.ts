@@ -387,6 +387,26 @@ export function githubRefusal(
   return null;
 }
 
+/**
+ * How many pull requests a task has opened, merged ones too: the number on
+ * its Pull requests tab and in the panel's header, beside the word that says
+ * what they are about. Without merged ones, a finished task's header read
+ * "Merged · 0 PRs". The tab once counted the task's repositories instead, and
+ * read "Pull requests 7" over "Nothing has been opened yet". Rows of
+ * checkouts the task no longer has are left out.
+ */
+export function pullRequestCount(
+  rows: readonly CheckoutPr[] | undefined,
+  checkouts: readonly { id: string }[],
+): number {
+  return (rows ?? []).filter(
+    (r) =>
+      checkouts.some((c) => c.id === r.checkout_id) &&
+      r.pr &&
+      (r.pr.state === "open" || r.pr.merged),
+  ).length;
+}
+
 /** How many comments a task's PRs are carrying, conversation and inline both. */
 export function reviewComments(rows: CheckoutPr[]): number {
   return rows.reduce(
