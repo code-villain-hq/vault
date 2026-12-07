@@ -38,6 +38,8 @@ export interface ReviewFinding {
   check_note: string;
   dismissed: boolean;
   new: boolean;
+  /** New where nothing changed since the review before: that one missed it (REVW-28). */
+  missed_before: boolean;
   /** What an agent answered in this review. */
   answer: AgentAnswer | null;
   /** The agent's dispute in the review before, which this one's verifier weighed. */
@@ -188,3 +190,26 @@ export interface TheirReviewState {
 }
 
 export type TheirStart = "started" | "running" | "not_registered";
+
+/** What a lesson tells the reviewer (REVW-29). */
+export type LessonKind = "look_for" | "dont_flag" | "always_read";
+
+/** One lesson from a repository's reviews, as `commands/review_lessons.rs` keeps it. */
+export interface Lesson {
+  id: string;
+  kind: LessonKind;
+  text: string;
+  /** What it rests on, in a few words: "From 4 findings, fixed each time". */
+  evidence: string;
+  /** Proposed and not kept yet: no review reads it. */
+  proposed: boolean;
+}
+
+/** A repository's lessons, and the review history they are drawn from (REVW-28). */
+export interface RepoLessons {
+  lessons: Lesson[];
+  findings: number;
+  tasks: number;
+  /** Found or changed since the last proposal read the history. */
+  unread: number;
+}

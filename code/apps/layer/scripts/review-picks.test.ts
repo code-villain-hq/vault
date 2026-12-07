@@ -21,6 +21,7 @@ function finding(id: string, over: Partial<ReviewFinding> = {}): ReviewFinding {
     check_note: "",
     dismissed: false,
     new: false,
+    missed_before: false,
     answer: null,
     disputed_before: null,
     comment: "",

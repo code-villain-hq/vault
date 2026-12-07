@@ -1,0 +1,75 @@
+/* A repository's review lessons (REVW-29), in the Repos view. */
+.repo-line .ui-button.lessons-waiting {
+  color: var(--accent);
+}
+.lessons-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+}
+.lessons-title {
+  color: var(--fg);
+  font-weight: 600;
+}
+.lessons-sub,
+.lessons-written {
+  color: var(--muted);
+  font-size: var(--type-ui-small-size);
+  line-height: 1.5;
+  margin: 2px 0 6px;
+}
+.lessons-empty {
+  padding: 6px 0;
+}
+.repo-lesson {
+  display: grid;
+  grid-template-columns: 92px 1fr auto;
+  gap: 10px;
+  align-items: start;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.repo-lesson.proposed {
+  margin: 0 -12px;
+  padding: 8px 12px;
+  background: var(--panel);
+}
+.repo-lesson .note-text {
+  white-space: pre-wrap;
+  line-height: 1.5;
+  color: var(--fg);
+}
+.repo-lesson .note-meta {
+  display: flex;
+  gap: 4px 12px;
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: var(--type-ui-small-size);
+}
+.lesson-kind {
+  font-size: var(--type-ui-small-size);
+  line-height: 1.9;
+  font-weight: 600;
+}
+.lesson-look_for {
+  color: var(--accent);
+}
+.lesson-dont_flag {
+  color: var(--muted);
+}
+.lesson-always_read {
+  color: var(--status-warn-ink);
+}
+.lesson-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lesson-actions .lesson-delete {
+  color: var(--status-danger-ink);
+}
+.repo-note-edit .lesson-kind-pick {
+  width: auto;
+  align-self: flex-start;
+}

@@ -1,11 +1,32 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ReviewStarted, ReviewState, TheirReviewState, TheirStart } from "./types-review";
+import type {
+  Lesson,
+  RepoLessons,
+  ReviewStarted,
+  ReviewState,
+  TheirReviewState,
+  TheirStart,
+} from "./types-review";
 
 /**
  * Layer's review before push (§30), split from `api.ts` like `api-spec.ts`
  * and spread into `api`, so a call is still `api.taskReview`.
  */
 export const reviewApi = {
+  /** A repository's lessons from its reviews (REVW-29). */
+  reviewLessons: (projectId: string) => invoke<RepoLessons>("review_lessons", { projectId }),
+  /** Keep a lesson: a proposed one, an edit, or a new one (empty id). */
+  reviewLessonKeep: (projectId: string, lesson: Lesson) =>
+    invoke<RepoLessons>("review_lesson_keep", { projectId, lesson }),
+  reviewLessonDelete: (projectId: string, id: string) =>
+    invoke<RepoLessons>("review_lesson_delete", { projectId, id }),
+  /** Claude Code reads the repository's review history; takes a minute. */
+  reviewLessonsPropose: (projectId: string) =>
+    invoke<RepoLessons>("review_lessons_propose", { projectId }),
+  /** Writes them into the task's working copy; returns the file's path in it (REVW-30). */
+  reviewLessonsToRepo: (projectId: string, taskId: string) =>
+    invoke<string>("review_lessons_to_repo", { projectId, taskId }),
+
   taskReview: (taskId: string) => invoke<ReviewState>("task_review", { taskId }),
   /** Returns at once; `review:changed` follows each step. */
   taskReviewStart: (taskId: string) => invoke<ReviewStarted>("task_review_start", { taskId }),

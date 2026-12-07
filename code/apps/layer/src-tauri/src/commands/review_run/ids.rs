@@ -5,6 +5,8 @@ use std::collections::HashSet;
 
 use super::super::review::{self, ReviewFinding, ReviewRecord};
 use super::super::review_prompts::Found;
+use super::RepoInput;
+use crate::git;
 
 /// Ids for what a review found: the earlier one's for the same problem,
 /// else the next free `R<n>` (REVW-11).
@@ -27,6 +29,23 @@ pub(super) fn assign_ids(found: Vec<Found>, earlier: Option<&ReviewRecord>) -> V
             finding
         })
         .collect()
+}
+
+/// A new finding in a file no commit changed since the review before was
+/// there for that review to find: it missed it (REVW-28).
+pub(super) fn mark_missed(findings: &mut [ReviewFinding], repos: &[RepoInput], earlier: Option<&ReviewRecord>) {
+    let Some(earlier) = earlier else { return };
+    for f in findings.iter_mut().filter(|f| f.new && !f.file.is_empty()) {
+        let at = match (&f.repo, repos) {
+            (Some(name), _) => repos.iter().find(|r| &r.repo == name),
+            (None, [only]) => Some(only),
+            _ => None,
+        };
+        let Some(r) = at else { continue };
+        let Some(before) = earlier.repos.iter().find(|e| e.repo == r.repo) else { continue };
+        f.missed_before = git::changed_between(&r.dir, &before.to, &r.to, std::slice::from_ref(&f.file))
+            .is_ok_and(|changed| changed.is_empty());
+    }
 }
 
 /// An agent's dispute of a finding in the review before goes with the same

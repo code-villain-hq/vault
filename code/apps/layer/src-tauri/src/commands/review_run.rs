@@ -24,7 +24,7 @@ pub(super) mod guidance;
 mod ids;
 mod pull;
 pub(crate) use claude::with_claude;
-use ids::{assign_ids, carry_disputes};
+use ids::{assign_ids, carry_disputes, mark_missed};
 pub(crate) use pull::Pull;
 
 /// Which model a run asks.
@@ -157,7 +157,8 @@ pub(crate) fn gather(state: &AppState, task: &Task) -> Result<Inputs> {
         let touched = git::touched_between(&dir, &from, &to)?;
         let patch = cap(git::patch_between(&dir, &from, &to, NOT_IN_PATCH)?, PATCH_CAP, "patch");
         let repo = state.config.project(&checkout.project_id).map(|p| p.name).unwrap_or_else(|_| checkout.id.clone());
-        let guidance = guidance::read(&dir, &from, &touched);
+        let guidance =
+            super::review_lessons::with_guidance(state.config.folder(), &repo, guidance::read(&dir, &from, &touched));
         repos.push(RepoInput { checkout_id: checkout.id.clone(), repo, dir, from, to, touched, patch, guidance });
     }
     let mut ticket = super::agent_file_dir(state, task)
@@ -566,7 +567,8 @@ pub(crate) fn start(app: &AppHandle, task_id: &str, trigger: Trigger) -> Result<
         record.finished_ms = review::now_ms();
         record.trigger = trigger;
         record.auto_runs = auto_runs;
-        if let Err(e) = review::save(&dir, &task, &record) {
+        mark_missed(&mut record.findings, &inputs.repos, inputs.earlier.as_ref());
+        if let Err(e) = review::keep(&app.state::<AppState>(), &dir, &task, &record) {
             eprintln!("villain-layer: review of {id} could not be saved: {e}");
         }
         review::unmark_running(&dir);

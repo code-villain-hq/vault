@@ -63,6 +63,7 @@ import { approvalAnswers } from "./approvals";
 import { epicAnswers, seedEpic } from "./epic";
 import { henchmanAnswers } from "./henchman";
 import { detailsAnswers } from "./item-details";
+import { lessonsAnswers } from "./lessons";
 import { limitAnswers } from "./limits";
 import { loopAnswers, seedLoop } from "./loop";
 import { profileAnswers } from "./profiles";
@@ -810,6 +811,7 @@ const answer: Record<string, Answer> = {
   ...profileAnswers(),
   // Layer's review before push (§30).
   ...reviewAnswers(world.tasks, () => world.panes),
+  ...lessonsAnswers(world.projects),
   ...theirReviewAnswers(),
   // Signals (§31).
   ...signalAnswers(world, chatPane),

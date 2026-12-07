@@ -13,6 +13,7 @@ import { useNow, useStore } from "../store";
 import { AddRepos } from "./AddRepos";
 import { CleanUp } from "./CleanUp";
 import { ChevronIcon } from "./icons";
+import { LessonsButton, RepoLessons, useRepoLessons } from "./RepoLessons";
 import { RepoNotes } from "./RepoNotes";
 import { ReposElsewhere } from "./ReposElsewhere";
 import { CheckCommand, RepoSpecs, UpdateByPicker } from "./RepoSettings";
@@ -42,6 +43,8 @@ export function ReposView() {
   const [synced, setSynced] = useState<Record<string, Synced>>({});
   const [notes, setNotes] = useState<Record<string, RepoNote[]>>({});
   const [notesOpen, setNotesOpen] = useState<Set<string>>(new Set());
+  const [lessons, setLessons] = useRepoLessons(projects);
+  const [lessonsOpen, setLessonsOpen] = useState<string | null>(null);
   const [elsewhere, setElsewhere] = useState<Elsewhere[]>([]);
   // Where each repository's problems are is asked only once Grafana is there (SIG-3).
   const grafana = useStore((s) => s.settings?.grafana_connected);
@@ -421,6 +424,11 @@ export function ReposView() {
                           ? `${noted.length} note${noted.length === 1 ? "" : "s"}`
                           : "Notes"}
                       </button>
+                      <LessonsButton
+                        lessons={lessons[p.id]}
+                        open={lessonsOpen === p.id}
+                        onToggle={() => setLessonsOpen((o) => (o === p.id ? null : p.id))}
+                      />
                       <button
                         className="ui-button"
                         disabled={busy}
@@ -497,6 +505,13 @@ export function ReposView() {
                     )}
                     {failedAt === p.id && <ErrorMessage>{row.error}</ErrorMessage>}
                     {showNotes && <RepoNotes project={p} notes={noted} onChanged={loadNotes} />}
+                    {lessonsOpen === p.id && (
+                      <RepoLessons
+                        project={p}
+                        lessons={lessons[p.id]}
+                        onChanged={(l) => setLessons(p.id, l)}
+                      />
+                    )}
                   </div>
                 );
               })}

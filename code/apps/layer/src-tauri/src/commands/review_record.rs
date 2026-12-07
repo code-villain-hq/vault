@@ -164,6 +164,10 @@ pub struct ReviewFinding {
     /// Not found by the review before this one.
     #[serde(default)]
     pub new: bool,
+    /// New, where no commit changed its file since the review before: that
+    /// review missed it (REVW-28).
+    #[serde(default)]
+    pub missed_before: bool,
     /// What an agent answered about it in this review (REVW-23).
     #[serde(default)]
     pub answer: Option<AgentAnswer>,

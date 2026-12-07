@@ -337,6 +337,7 @@ fn gather(
             .map(|f| f.id.clone())
             .collect()
     });
+    let guidance = super::review_lessons::with_guidance(state.config.folder(), &project.name, guidance);
     let repo =
         RepoInput { checkout_id: String::new(), repo: project.name.clone(), dir, from, to, touched, patch, guidance };
     let diagram = state.config.with(|c| c.ui.review_diagram);

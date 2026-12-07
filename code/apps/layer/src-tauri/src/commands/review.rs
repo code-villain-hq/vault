@@ -75,6 +75,17 @@ pub(crate) fn save(dir: &Path, task: &Task, record: &ReviewRecord) -> Result<()>
     write("report.md", report_md(&task.name, record))
 }
 
+/// Save the record, and fold it into each repository's history (REVW-28).
+/// The history is what Layer learns from: a failure to write it is said,
+/// never the save's.
+pub(crate) fn keep(state: &AppState, dir: &Path, task: &Task, record: &ReviewRecord) -> Result<()> {
+    save(dir, task, record)?;
+    if let Err(e) = super::review_history::remember(state.config.folder(), &task.id, record) {
+        eprintln!("villain-layer: the review history of {} could not be written: {e}", task.id);
+    }
+    Ok(())
+}
+
 /// What the tab leads with (REVW-1, REVW-7, REVW-10).
 pub(crate) fn verdict(record: Option<&ReviewRecord>, stale: bool, running: bool) -> &'static str {
     if running {
@@ -355,7 +366,7 @@ pub async fn task_review_dismiss(app: AppHandle, task_id: String, finding_id: St
         if dismissed {
             record.dismissed.push(Dismissal { id: finding_id, tier });
         }
-        save(&dir, &task, &record)
+        keep(state, &dir, &task, &record)
     })
     .await?;
     changed(&app, &task_id);
@@ -409,7 +420,7 @@ pub async fn task_review_fix(
         let agent = state.ptys.info(&pane).map(|p| p.topic.unwrap_or(p.title)).unwrap_or_default();
         let ids: Vec<String> = chosen.iter().map(|f| f.id.clone()).collect();
         mark_sent(&mut record, &ids, &edits, &pane, &agent, now_ms());
-        save(&dir, &task, &record)?;
+        keep(state, &dir, &task, &record)?;
         Ok((prompt, true))
     })
     .await?;

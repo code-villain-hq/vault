@@ -5516,8 +5516,46 @@ what is posted.
   section is dropped; one Mermaid cannot draw shows as the text it is.
   The pull request's section folds it under the findings ("How it
   flows"), where GitHub draws it; `report.md` has it as a Mermaid block.
+- **REVW-28** Layer MUST keep what its reviews of each repository came
+  to, so it can later learn what a repository gets wrong and what its
+  people wave away. Every finding of a task's reviews is kept, per
+  repository, in the config folder (`review-history/<repo>.json`), where
+  it outlasts the task, its worktrees and its `.reviews/`: its tier, what
+  the verifier said, its title, file, category and requirement, the start
+  of its text, whether it was dismissed, whether its fix was sent, what
+  the agent answered and why, and whether a later review of the task no
+  longer found it. A finding new in a review, in a file no commit changed
+  since the review before, is marked missed before: that review could
+  have found it. A finding across several repositories belongs to none.
+  Each repository keeps its latest 2,000. It never leaves this Mac; the
+  Repos view shows how many findings and tasks it holds (REVW-29).
+- **REVW-29** Each repository in the Repos view MUST have Lessons, beside
+  its Notes: what its reviews taught, each a kind (Look for, Don't flag,
+  Always read), at most 400 characters, and what it rests on in a few
+  words. Propose lessons asks Claude Code (Sonnet, no tools) to read the
+  newest 400 outcomes of its history and the lessons already kept, and
+  propose at most five, each resting on at least two findings; the
+  proposals not yet kept are replaced. A proposal reaches no review until
+  you Keep it; Drop removes it. A kept lesson can be edited (it saves when
+  you leave it or press ⌘Enter, Esc puts it back) or deleted after a
+  confirmation. Every later review of the repository, and its verifiers,
+  get the kept lessons with the repository's guidance (REVW-25), as words
+  on what to look for, never on how to answer; one the guidance already
+  holds is not said twice. The section says how many findings and tasks
+  the history holds and how many changed since the last proposal. Kept in
+  the config folder (`review-lessons/<repo>.json`), at most 30 per
+  repository, never synced.
+- **REVW-30** Put in the repo MUST write the kept lessons into a task's
+  working copy of the repository, as
+  `.github/instructions/review-lessons.instructions.md`: Copilot's
+  instructions format, for every file and for its code review, not its
+  coding agent. It is not committed: it goes in with that task's commits.
+  With one task on the repository it is written there; with several, you
+  pick one; with none, or no kept lesson, the button is off and says why.
+  Once merged, every review reads it at its branch point (REVW-25).
 
-Code: `commands/review.rs` (record, verdict, risk), `commands/review_run.rs`
+Code: `commands/review.rs` (record, verdict, risk), `commands/review_history.rs`
+(each repository's outcomes), `commands/review_lessons.rs` (its lessons), `commands/review_run.rs`
 (stages, verifiers; `review_run/guidance.rs`, other tools' review guidance), `commands/review_progress.rs` (what a running review
 says), `commands/review_pr.rs` (description section, commit
 status), `commands/review_tool.rs` (`request_review`, `answer_review`), `git/review.rs`
@@ -5537,6 +5575,10 @@ Known gaps:
 - A push made outside Layer (an agent's own `git push`) starts no review;
   the tab shows the review out of date.
 - The PR's screenshots (PR-4) are not part of the review.
+- Lessons (REVW-29) are proposed only when you ask. Findings the
+  verifiers disproved are counted, not kept, so lessons do not learn from
+  them; a dismissal has no reason to learn from. Lessons are this Mac's,
+  not the workspace's: a teammate gets them only through Put in the repo.
 
 ---
 

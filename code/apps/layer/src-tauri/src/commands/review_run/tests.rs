@@ -400,4 +400,33 @@ mod cases {
         answers.sort();
         assert_eq!(answers, ["checked 0 Confirmed", "checked 1 Confirmed", "checked 2 Rejected"]);
     }
+
+    #[test]
+    fn a_new_finding_in_a_file_nothing_changed_since_the_last_review_was_missed_by_it() {
+        let mut r = repo("api");
+        // The review before saw `to`; then a commit changed only refund.ts.
+        let before = ReviewRecord {
+            repos: vec![ReviewedRepo { repo: "api".into(), to: r.to.clone(), ..Default::default() }],
+            ..Default::default()
+        };
+        std::fs::write(r.dir.join("src/refund.ts"), "export const r = Math.round(2.5);\n").unwrap();
+        git(&r.dir, &["commit", "-qam", "round"]);
+        r.to = head(&r.dir);
+        let found = |id: &str, file: &str, new: bool| ReviewFinding {
+            id: id.into(),
+            repo: Some("api".into()),
+            file: file.into(),
+            new,
+            ..Default::default()
+        };
+        let mut findings =
+            vec![found("R1", "src/old.ts", true), found("R2", "src/refund.ts", true), found("R3", "src/old.ts", false)];
+        mark_missed(&mut findings, std::slice::from_ref(&r), Some(&before));
+        let missed: Vec<bool> = findings.iter().map(|f| f.missed_before).collect();
+        assert_eq!(missed, [true, false, false], "only the new one in the untouched file was missed");
+        // A first review has nothing it could have missed.
+        let mut first = vec![found("R1", "src/old.ts", true)];
+        mark_missed(&mut first, std::slice::from_ref(&r), None);
+        assert!(!first[0].missed_before);
+    }
 }

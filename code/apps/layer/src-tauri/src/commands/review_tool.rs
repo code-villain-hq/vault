@@ -148,7 +148,7 @@ pub async fn answer_call(app: &AppHandle, args: Value, caller: Option<&str>) -> 
         let reviewed = record.repos.clone();
         let moved = |repo: Option<&str>| moved_since(state, &task.id, &reviewed, repo);
         put_answer(&mut record, &finding_id, answer, &why, moved, said_by)?;
-        review::save(&dir, &task, &record)?;
+        review::keep(state, &dir, &task, &record)?;
         let f = record.findings.iter().find(|f| f.id == finding_id);
         Ok(match f.and_then(|f| f.answer.as_ref()) {
             Some(AgentAnswer { commit: Some(c), .. }) => format!("Answered: {finding_id} fixed in {c}."),

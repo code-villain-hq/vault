@@ -46,6 +46,7 @@ export function finding(
     check_note: "",
     dismissed: false,
     new: false,
+    missed_before: false,
     answer: null,
     disputed_before: null,
     sent: null,
