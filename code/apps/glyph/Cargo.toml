@@ -54,6 +54,16 @@ glyph-llm = { path = "crates/llm" }
 glyph-server = { path = "crates/server" }
 glyph-sync = { path = "crates/sync" }
 
+# Local debug builds: line numbers for backtraces and panics, without full
+# debug info (variables for a debugger), and none at all for crates.io
+# dependencies. Full debug info made one app's target folder reach 50 GB in
+# two days. To debug the app's own crates, build with CARGO_PROFILE_DEV_DEBUG=true.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
