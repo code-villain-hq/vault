@@ -252,7 +252,7 @@ pub(crate) fn scope_of(info: &PaneInfo) -> String {
 
 /// The tool's own words, cut: the first thing in it a person can check.
 fn detail_of(tool: &str, args: &Value) -> String {
-    let said = ["title", "key", "text", "task_id", "links", "summary"]
+    let said = ["title", "key", "text", "task_id", "links", "summary", "sub_task", "sub_tasks"]
         .iter()
         .find_map(|k| args.get(*k).filter(|v| !v.is_null()))
         .map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()))
@@ -508,6 +508,11 @@ mod tests {
     fn the_question_says_what_the_call_is() {
         assert_eq!(detail_of("open_prs", &json!({ "task_id": "t1", "title": "Fix login" })), "open_prs: Fix login");
         assert_eq!(detail_of("slack_cleanup", &json!({})), "slack_cleanup");
+        assert_eq!(
+            detail_of("subtasks_file", &json!({ "sub_tasks": ["DT-22125", "DT-22114"] })),
+            r#"subtasks_file: ["DT-22125","DT-22114"]"#,
+            "the person sees which sub-tasks, not every one in the plan"
+        );
         assert!(detail_of("slack_post", &json!({ "text": "x".repeat(500) })).len() < 200);
     }
 }

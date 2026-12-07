@@ -304,7 +304,7 @@ export function epicAnswers(world: World, spawn: (a: Args, taskId: string) => Pa
         PLAN[i] = { ...PLAN[i], key: PLAN[i].key ?? `ACME-${170 + i}` };
         world.tasks.push(subTask(`t-sub-${i}`, i));
       }
-      return { epic: view(epicId), failed: [] };
+      return { epic: view(epicId), failed: [], done: [] };
     },
     start_sub_task: (a: Args) => ({ pane: spawn(a, a.taskId as string), moved: "In Progress" }),
   };

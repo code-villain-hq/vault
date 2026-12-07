@@ -38,9 +38,17 @@ export interface SubTaskFailure {
   error: string;
 }
 
+/** A sub-task whose ticket is already done: filing leaves it out. */
+export interface SubTaskDone {
+  title: string;
+  key: string;
+  status: string;
+}
+
 export interface Filed {
   epic: EpicView;
   failed: SubTaskFailure[];
+  done: SubTaskDone[];
 }
 
 export interface StartedSubTask {

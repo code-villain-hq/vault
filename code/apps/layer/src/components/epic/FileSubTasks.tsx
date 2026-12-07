@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { useEpicViews } from "../../lib/epicState";
-import type { SubTaskFailure, TaskView } from "../../lib/types";
+import type { SubTaskDone, SubTaskFailure, TaskView } from "../../lib/types";
 import { useStore } from "../../store";
 import { IssueTypeIcon, typeMap } from "../IssueType";
 import { creatableTypes, preferredCreatable } from "../task-forms/creatable";
@@ -29,6 +29,7 @@ export function FileSubTasks({
   const failure = useFailure();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<SubTaskFailure[]>([]);
+  const [done, setDone] = useState<SubTaskDone[]>([]);
 
   // With no ticket there is nothing to file in Jira: only tasks are made.
   const project = epic.issue_key?.split("-")[0] ?? "";
@@ -61,8 +62,10 @@ export function FileSubTasks({
       );
       put(epic.id, filed.epic);
       await Promise.all([refreshTasks(), refreshIssues()]);
-      if (filed.failed.length === 0) onClose();
+      // Left out as done is worth a look before the dialog goes.
+      if (filed.failed.length === 0 && filed.done.length === 0) onClose();
       setFailed(filed.failed);
+      setDone(filed.done);
     } catch (e) {
       failure.fail(e);
     } finally {
@@ -78,20 +81,23 @@ export function FileSubTasks({
       footer={
         <>
           <button className="ui-button" onClick={onClose}>
-            {failed.length > 0 ? "Close" : "Cancel"}
+            {failed.length > 0 || done.length > 0 ? "Close" : "Cancel"}
           </button>
-          <button
-            className="ui-button ui-button-primary"
-            disabled={blocked}
-            title={
-              rf.missing.length > 0
-                ? `${rf.missing.map((f) => f.name).join(", ")} required by this project`
-                : undefined
-            }
-            onClick={() => void file()}
-          >
-            {busy ? "Filing…" : failed.length > 0 ? "File the rest" : "File"}
-          </button>
+          {/* Nothing is left to file once the rest were done already. */}
+          {(failed.length > 0 || done.length === 0) && (
+            <button
+              className="ui-button ui-button-primary"
+              disabled={blocked}
+              title={
+                rf.missing.length > 0
+                  ? `${rf.missing.map((f) => f.name).join(", ")} required by this project`
+                  : undefined
+              }
+              onClick={() => void file()}
+            >
+              {busy ? "Filing…" : failed.length > 0 ? "File the rest" : "File"}
+            </button>
+          )}
         </>
       }
     >
@@ -121,6 +127,18 @@ export function FileSubTasks({
             refused="the sub-tasks — file them by hand and name each key in its heading"
           />
         </>
+      )}
+      {done.length > 0 && (
+        <div className="confirm-detail" style={{ marginBottom: 12 }}>
+          Left out, already done:
+          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+            {done.map((d) => (
+              <li key={d.title}>
+                <b>{d.title}</b>: {d.key} is {d.status}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {failed.length > 0 && (
         <div className="confirm-detail" style={{ marginBottom: 12 }}>

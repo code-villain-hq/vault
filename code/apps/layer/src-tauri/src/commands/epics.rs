@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde::Serialize;
-use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
 use crate::config::{SubTaskOf, Task};
@@ -15,7 +14,7 @@ use crate::error::{Error, Result};
 use crate::pty::PaneInfo;
 use crate::spec::owned::{own_part, owned_steps};
 use crate::spec::{self, glob, Requirement, SubTask};
-use crate::tickets::{NewTicket, Ticket, TicketPage, Tracker};
+use crate::tickets::TicketPage;
 
 use super::panes::{agent_file_dir, start_agent, Resume};
 use super::spec_commit::repositories;
@@ -23,9 +22,7 @@ use super::spec_copy::{list_files, not_text, read_file, spec_dir, toolset_of};
 use super::spec_old::DRAFTS;
 use super::spec_view::step_texts;
 use super::spec_work::write_spec;
-use super::task_context::{entry_file, keep_ticket, write_task_context};
-use super::tasks::{new_task, NewTask};
-use super::tickets::{default_ticket_type, tracker};
+use super::task_context::entry_file;
 use super::AppState;
 
 /// Under the epic's `DRAFTS`: tickets filed for sub-tasks, by title, so a
@@ -68,7 +65,7 @@ fn title_of(epic: &Task) -> String {
     }
 }
 
-fn an_epic(state: &AppState, epic_id: &str) -> Result<Task> {
+pub(super) fn an_epic(state: &AppState, epic_id: &str) -> Result<Task> {
     let epic = state.config.task(epic_id)?;
     if !epic.epic {
         return Err(Error::Other(format!("{} is not an epic", epic.name)));
@@ -96,7 +93,7 @@ pub(crate) fn plan(state: &AppState, epic: &Task) -> (bool, Vec<SubTask>) {
 }
 
 /// The requirements the epic's spec names, from its entry file.
-fn requirements_of(state: &AppState, epic: &Task) -> Vec<Requirement> {
+pub(super) fn requirements_of(state: &AppState, epic: &Task) -> Vec<Requirement> {
     entry_file(&toolset_of(state, epic), &spec_dir(state, epic))
         .map(|(_, text)| spec::requirements(&text))
         .unwrap_or_default()
@@ -117,7 +114,7 @@ pub(crate) fn filed_of(state: &AppState, epic_id: &str) -> Vec<Task> {
         .with(|c| c.tasks.iter().filter(|t| t.sub_task.as_ref().is_some_and(|s| s.epic == epic_id)).cloned().collect())
 }
 
-fn is(task: &Task, title: &str) -> bool {
+pub(super) fn is(task: &Task, title: &str) -> bool {
     task.sub_task.as_ref().is_some_and(|s| s.title.eq_ignore_ascii_case(title))
 }
 
@@ -170,7 +167,7 @@ pub(crate) fn view(state: &AppState, epic: &Task) -> EpicView {
     EpicView { planned, sub_tasks: out }
 }
 
-fn folder(path: &str) -> Option<String> {
+pub(super) fn folder(path: &str) -> Option<String> {
     Some(PathBuf::from(path).file_name()?.to_string_lossy().to_string())
 }
 
@@ -251,14 +248,14 @@ fn filed_file(state: &AppState, epic: &Task) -> Option<PathBuf> {
 }
 
 /// Tickets filed for sub-tasks, by lowercased title.
-fn remembered(state: &AppState, epic: &Task) -> HashMap<String, String> {
+pub(super) fn remembered(state: &AppState, epic: &Task) -> HashMap<String, String> {
     filed_file(state, epic)
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default()
 }
 
-fn remember(state: &AppState, epic: &Task, title: &str, key: &str) -> Result<()> {
+pub(super) fn remember(state: &AppState, epic: &Task, title: &str, key: &str) -> Result<()> {
     let Some(path) = filed_file(state, epic) else { return Ok(()) };
     let mut all = remembered(state, epic);
     all.insert(title.to_lowercase(), key.to_string());
@@ -269,200 +266,11 @@ fn remember(state: &AppState, epic: &Task, title: &str, key: &str) -> Result<()>
     Ok(())
 }
 
-/// What filing did: the tab as it is now, and each sub-task that could not
-/// be filed, with why.
-#[derive(Debug, Serialize)]
-pub struct Filed {
-    pub epic: EpicView,
-    pub failed: Vec<SubTaskFailure>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct SubTaskFailure {
-    pub title: String,
-    pub error: String,
-}
-
-/// One sub-task to file, with what filing needs from the epic.
-struct ToFile {
-    sub: SubTask,
-    description: String,
-    project_ids: Vec<String>,
-    remembered: Option<String>,
-}
-
-/// File the sub-tasks not filed yet (EPIC-7): a ticket under the epic, a
-/// task, and its share of the spec. No agent starts and no ticket
-/// moves.
-#[tauri::command]
-pub async fn file_sub_tasks(
-    app: AppHandle,
-    epic_id: String,
-    issue_type: Option<String>,
-    fields: Option<Value>,
-) -> Result<Filed> {
-    let state = app.state::<AppState>();
-    let epic = an_epic(&state, &epic_id)?;
-    let e = epic.clone();
-    let (planned, todo) = super::blocking(app.clone(), move |state| Ok(to_file(state, &e))).await?;
-    if !planned {
-        return Err(Error::Other("write the epic's tasks first: they say what its sub-tasks are".into()));
-    }
-    let tracker = if epic.issue_key.is_some() {
-        Some(super::tickets::linked_tracker(&state, &epic)?)
-    } else {
-        tracker(&state).ok()
-    };
-    let issue_type = match (&tracker, epic.issue_key.is_some(), issue_type.filter(|t| !t.trim().is_empty())) {
-        (Some(_), true, Some(t)) => t,
-        (Some(_), true, None) => default_ticket_type(&state).await?,
-        _ => String::new(),
-    };
-    let fields = fields.unwrap_or(Value::Null);
-    let mut failed = Vec::new();
-    for one in todo {
-        let title = one.sub.title.clone();
-        if let Err(e) = file_one(&app, &epic, one, tracker.as_ref(), &issue_type, &fields).await {
-            failed.push(SubTaskFailure { title, error: e.to_string() });
-        }
-    }
-    let epic = super::blocking(app, move |state| Ok(view(state, &an_epic(state, &epic_id)?))).await?;
-    Ok(Filed { epic, failed })
-}
-
-fn to_file(state: &AppState, epic: &Task) -> (bool, Vec<ToFile>) {
-    let (planned, subs) = plan(state, epic);
-    let filed = filed_of(state, &epic.id);
-    let requirements = requirements_of(state, epic);
-    let checkouts = state.config.checkouts_of(&epic.id);
-    let remembered = remembered(state, epic);
-    let todo = subs
-        .into_iter()
-        .filter(|sub| !filed.iter().any(|t| is(t, &sub.title)))
-        .map(|sub| {
-            let mut d = format!("Part of {}.\n", epic.name);
-            let serves = sub.serves();
-            if !serves.is_empty() {
-                d.push_str("\nRequirements:\n");
-                for r in requirements.iter().filter(|r| serves.contains(&r.id)) {
-                    d.push_str(&format!("- {}: {}\n", r.id, r.text));
-                }
-            }
-            for repo in &sub.repos {
-                d.push_str(&format!("\nSteps in {}:\n", repo.folder));
-                for s in &repo.steps {
-                    d.push_str(&format!("- {}. {}\n", s.number, s.text));
-                }
-            }
-            let project_ids = sub
-                .repos
-                .iter()
-                .filter_map(|r| {
-                    checkouts
-                        .iter()
-                        .find(|c| folder(&c.path).as_deref() == Some(r.folder.as_str()))
-                        .map(|c| c.project_id.clone())
-                })
-                .collect();
-            let remembered = remembered.get(&sub.title.to_lowercase()).cloned();
-            ToFile { sub, description: d, project_ids, remembered }
-        })
-        .collect();
-    (planned, todo)
-}
-
-async fn file_one(
-    app: &AppHandle,
-    epic: &Task,
-    one: ToFile,
-    tracker: Option<&Tracker>,
-    issue_type: &str,
-    fields: &Value,
-) -> Result<()> {
-    let state = app.state::<AppState>();
-    let ToFile { sub, description, project_ids, remembered } = one;
-    if project_ids.is_empty() {
-        return Err(Error::Other("none of its repositories is in the epic".into()));
-    }
-    let issue: Option<Ticket> = match (tracker, sub.key.clone().or(remembered), epic.issue_key.as_deref()) {
-        (Some(client), Some(key), parent) => {
-            if let (Some(parent), Some(_)) = (parent, &sub.key) {
-                client
-                    .put_under(&key, parent)
-                    .await
-                    .map_err(|e| Error::Other(format!("{key} could not be moved under the epic: {e}")))?;
-            }
-            Some(client.ticket(&key).await?)
-        }
-        (Some(client), None, Some(parent)) => {
-            let new = NewTicket {
-                summary: sub.title.clone(),
-                description: description.clone(),
-                issue_type: issue_type.to_string(),
-                project_key: None,
-                parent_key: Some(parent.to_string()),
-                fields: Some(fields.clone()),
-            };
-            let key = client.file(&new).await?;
-            let (e, t, k) = (epic.clone(), sub.title.clone(), key.clone());
-            super::blocking(app.clone(), move |state| remember(state, &e, &t, &k)).await?;
-            Some(client.ticket(&key).await?)
-        }
-        _ => None,
-    };
-
-    let (key, url) = (issue.as_ref().map(|i| i.key.clone()), issue.as_ref().map(|i| i.url.clone()));
-    // A ticket that already has a task is that task: a second would check
-    // the same branch out twice.
-    let had = key
-        .as_deref()
-        .and_then(|k| state.config.with(|c| c.tasks.iter().find(|t| t.issue_key.as_deref() == Some(k)).cloned()));
-    let of = SubTaskOf { epic: epic.id.clone(), title: sub.title.clone() };
-    if let Some(task) = had {
-        let id = task.id.clone();
-        state.config.update(move |c| {
-            if let Some(t) = c.tasks.iter_mut().find(|t| t.id == id) {
-                t.sub_task = Some(of);
-            }
-        })?;
-        return Ok(());
-    }
-
-    let new = NewTask {
-        name: match &key {
-            Some(k) => format!("{k} {}", sub.title),
-            None => sub.title.clone(),
-        },
-        project_ids,
-        branch: None,
-        branch_suffix: None,
-        base: None,
-        issue_key: key,
-        issue_url: url,
-        epic_key: epic.issue_key.clone(),
-        epic: false,
-        sub_task: Some(of),
-        toolset: None,
-    };
-    let epic = epic.clone();
-    let task = super::blocking(app.clone(), move |state| {
-        let task = new_task(state, new)?;
-        seed_sub_task(state, &epic, &task, &sub)?;
-        write_task_context(state, &task)?;
-        Ok(task)
-    })
-    .await?;
-    if let Some(issue) = issue {
-        keep_ticket(app.clone(), task, issue).await;
-    }
-    Ok(())
-}
-
 /// Give a sub-task its share of the epic's spec (EPIC-7): the epic's files
 /// that are not steps (requirements, design), whole, and its steps, in the
 /// epic's first step file, a `# <folder>` section for each repository it works
 /// in. Nothing is committed: that is Commit spec's, when the user wants it.
-fn seed_sub_task(state: &AppState, epic: &Task, task: &Task, sub: &SubTask) -> Result<()> {
+pub(super) fn seed_sub_task(state: &AppState, epic: &Task, task: &Task, sub: &SubTask) -> Result<()> {
     let (t, dir) = (toolset_of(state, epic), spec_dir(state, epic));
     let holds = |rel: &str| t.steps.iter().any(|g| glob::matches(g, rel));
     let files = list_files(&dir, &t)?;

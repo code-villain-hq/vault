@@ -1744,7 +1744,7 @@ never hold credentials themselves.
 | `spec_commit` | Commit spec: put the spec into the task's repositories and commit it there (SPEC-35, SPEC-13) | confirm |
 | `spec_propose` | gone (SPEC-24): listed for one release so agents that still have it in context are told where the spec's folder is and to write with `spec_write` | |
 | `epic_subtasks` | an epic's sub-tasks: ticket, task, steps ticked, what each waits for, its agents (EPIC-12); the tickets under it that are none yet (EPIC-14) | |
-| `subtasks_file` | file the epic's sub-tasks not filed yet, as File does (EPIC-7) | asks |
+| `subtasks_file` | file the epic's sub-tasks not filed yet, or only those named, as File does (EPIC-7, EPIC-12) | asks |
 | `subtask_start` | start a sub-task's agent on its spec, and move its ticket (EPIC-8) | asks |
 | `subtask_tell` | send one message to a sub-task's running agents (EPIC-12) | |
 | `work_overview` | the Henchman's: every task sorted by what it needs, the open chats, the running processes (HEN-4) | |
@@ -4394,9 +4394,11 @@ paper.
      `after` on another sub-task's step is left out: waiting for it is the
      epic's job (EPIC-5).
 
-  No agent starts and no ticket moves. A sub-task that could not be filed
-  is named with why, the others are kept, and filing again makes only
-  what is missing. Before, the plan stayed in one `tasks.md` and every
+  No agent starts and no ticket moves. A sub-task whose existing ticket is
+  already done (status category `done`) is left out and named as done:
+  it gets no task, and its ticket is not moved under the epic. A sub-task
+  that could not be filed is named with why, the others are kept, and
+  filing again makes only what is missing. Before, the plan stayed in one `tasks.md` and every
   ticket under the epic was filed and given its part by hand.
 - **EPIC-8** Each filed sub-task's row on the Sub-tasks tab MUST show its
   ticket key, its steps ticked of the total, and its state (EPIC-10), and
@@ -4452,13 +4454,16 @@ paper.
   total, what it waits for, and its agents, running and needing you; then
   the tickets under the epic's that are no sub-task here yet, EPIC-14),
   `subtasks_file` (as File, EPIC-7, with the ticket type and required
-  fields as arguments; Layer asks the person, MCP-10), `subtask_start` (as
+  fields as arguments, and optionally the sub-tasks to file, by title or
+  ticket key, refused whole when one names none still to file; Layer asks
+  the person, MCP-10, showing which), `subtask_start` (as
   Start, EPIC-8; Layer asks the person, MCP-10, and refused for one that
   waits until what it waits for is merged), and `subtask_tell` (one
   message to the sub-task's running agents, typed into a terminal or sent
   as a prompt over ACP, as TASK-6 tells them). Before, the chat could not
   file, and told the person to click File in the window, even when they
-  were driving it from their phone.
+  were driving it from their phone; then it could file only the whole
+  plan, tickets already Done too, when asked to start two sub-tasks.
 
 ### Tasks from before
 
