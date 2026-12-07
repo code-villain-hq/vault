@@ -5,7 +5,7 @@ import type { Every, Routine, RoutinePatch, RoutineRun } from "../../lib/types-r
 import { useStore } from "../../store";
 import { AgentAndModel } from "../AgentAndModel";
 import { BusyLabel, Confirm, ErrorMessage, Field, Switch, useFailure } from "../ui";
-import { StartsField, TicketFields } from "./RoutineTickets";
+import { LimitsField, StartsField, TicketFields } from "./RoutineTickets";
 
 const EVERY: [Every, string][] = [
   ["hourly", "Hourly"],
@@ -251,6 +251,8 @@ export function RoutinePage({ routine: r, runs }: { routine: Routine; runs: Rout
           </div>
         </Field>
       )}
+
+      {!onTicket && <LimitsField r={r} save={save} only={["slack"]} />}
 
       <AgentAndModel
         agentId={r.agent.agent_id}

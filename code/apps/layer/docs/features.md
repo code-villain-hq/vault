@@ -4992,7 +4992,8 @@ routines on a ticket (ROUT-12 to ROUT-16, ROUT-18, ROUT-20 to ROUT-22).
 Routines on a signal (ROUT-17), a task of its own for a routine on a
 schedule (ROUT-19) and the line under a routine's task's title (ROUT-16)
 are the plan, not the app yet; so is On a signal in ROUT-1, ROUT-5,
-ROUT-7 and ROUT-12. The limits (ROUT-18) hold runs on a ticket so far.
+ROUT-7 and ROUT-12. The limits (ROUT-18) hold runs on a ticket so far,
+and the Slack posts limit runs on a schedule too.
 
 - **ROUT-1** Routines MUST be their own view, the tab after Chat in the
   top bar, named Routines. The list of routines is down the left, each
@@ -5147,11 +5148,14 @@ ROUT-7 and ROUT-12. The limits (ROUT-18) hold runs on a ticket so far.
     `jira_create_issue`, `github_create_issue` and Forge's.
   - **comments, each run** (on a ticket 3, on its own ticket only;
     else 0 by default): `jira_comment`, `github_comment`.
+  - **Slack posts, each run** (0 by default): `slack_post`, to the
+    channel set in Settings → Slack. The only limit a routine on a
+    schedule shows, since its run has no task.
   Layer's MCP server knows which run a pane belongs to and counts each
   call there. A call within a limit is made without the person being
   asked (MCP-10); one past it, or a tool a routine's run is never given
-  without the user (`slack_post`, and any other kind of change that task
-  was not allowed), is refused at once with a message saying the limit and
+  without the user (`slack_delete`, `slack_cleanup`, and any other kind
+  of change that task was not allowed), is refused at once with a message saying the limit and
   to tell the user with `routine_needs_you` (ROUT-23). A run never waits
   on a question nobody sees, and a `confirm` it passes changes nothing.
   A limit is a number from 0 to 20; raising one through an agent needs

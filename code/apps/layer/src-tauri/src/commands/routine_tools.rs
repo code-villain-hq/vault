@@ -57,7 +57,8 @@ pub fn routine_listed() -> Vec<Value> {
                         "properties": {
                             "at_once": { "type": "integer" }, "per_day": { "type": "integer" },
                             "prs": { "type": "integer" }, "tickets": { "type": "integer" },
-                            "comments": { "type": "integer" } } },
+                            "comments": { "type": "integer" },
+                            "slack": { "type": "integer", "description": "slack_post calls, each run, to the channel set in the app; the only limit a routine on a schedule uses" } } },
             "quiet": bool_prop("Only when it needs me: finished runs, and the agents of tasks its runs \
                                  made, tell nobody; they call routine_needs_you when they need the user"),
             "confirm": confirm_prop()

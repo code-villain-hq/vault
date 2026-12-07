@@ -14,6 +14,8 @@ export interface Limits {
   prs: number;
   tickets: number;
   comments: number;
+  /** `slack_post` calls, each run, to the channel set in Settings → Slack. */
+  slack: number;
 }
 
 /** A ticket a routine's page lists: held for Start them, or waiting for room. */
@@ -74,6 +76,7 @@ export interface Used {
   prs: number;
   tickets: number;
   comments: number;
+  slack: number;
 }
 
 /** One run of a routine (ROUT-8). `Run` in `routines.rs`. */

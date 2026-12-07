@@ -21,7 +21,7 @@ const onSchedule = () =>
     project: "",
     label: "",
     does: "plan",
-    limits: { at_once: 2, per_day: 6, prs: 1, tickets: 0, comments: 3 },
+    limits: { at_once: 2, per_day: 6, prs: 1, tickets: 0, comments: 3, slack: 0 },
     started: [],
     held: [],
     waiting: [],
@@ -123,7 +123,7 @@ export function routineAnswers(seeded: boolean, spawn: Spawn) {
     task_id: null,
     plan: false,
     went_on: false,
-    used: { prs: 0, tickets: 0, comments: 0 },
+    used: { prs: 0, tickets: 0, comments: 0, slack: 0 },
     ...r,
   });
   const runs: RoutineRun[] = seeded

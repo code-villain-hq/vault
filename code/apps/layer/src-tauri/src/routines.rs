@@ -70,6 +70,8 @@ pub struct Limits {
     pub tickets: u32,
     /// Comments, each run, on its own ticket and pull requests.
     pub comments: u32,
+    /// `slack_post` calls, each run, to the channel set in Settings → Slack.
+    pub slack: u32,
 }
 
 /// The highest any limit goes (ROUT-18).
@@ -78,13 +80,13 @@ pub const LIMIT_MAX: u32 = 20;
 impl Default for Limits {
     /// A routine on a ticket's.
     fn default() -> Self {
-        Self { at_once: 2, per_day: 6, prs: 1, tickets: 0, comments: 3 }
+        Self { at_once: 2, per_day: 6, prs: 1, tickets: 0, comments: 3, slack: 0 }
     }
 }
 
 impl Limits {
     pub fn within(&self) -> bool {
-        [self.at_once, self.per_day, self.prs, self.tickets, self.comments].iter().all(|n| *n <= LIMIT_MAX)
+        [self.at_once, self.per_day, self.prs, self.tickets, self.comments, self.slack].iter().all(|n| *n <= LIMIT_MAX)
     }
 
     /// Whether any is higher than in `was`: through an agent, that needs
@@ -95,6 +97,7 @@ impl Limits {
             || self.prs > was.prs
             || self.tickets > was.tickets
             || self.comments > was.comments
+            || self.slack > was.slack
     }
 }
 
@@ -273,6 +276,7 @@ pub struct Used {
     pub prs: u32,
     pub tickets: u32,
     pub comments: u32,
+    pub slack: u32,
 }
 
 /// What `routines.json` holds.

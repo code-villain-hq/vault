@@ -17,8 +17,9 @@ enum Step {
     Prs,
     Tickets,
     Comments,
-    /// Never without the user, however the limits stand.
-    Asks,
+    /// Posts to the channel set in Settings → Slack; a run on a schedule
+    /// has no task, and may post all the same.
+    Slack,
 }
 
 fn step(tool: &str) -> Option<Step> {
@@ -26,7 +27,7 @@ fn step(tool: &str) -> Option<Step> {
         "open_prs" => Some(Step::Prs),
         "jira_create_issue" | "github_create_issue" => Some(Step::Tickets),
         "jira_comment" | "github_comment" => Some(Step::Comments),
-        "slack_post" => Some(Step::Asks),
+        "slack_post" => Some(Step::Slack),
         _ => None,
     }
 }
@@ -60,14 +61,15 @@ pub fn routine_hold(app: &AppHandle, tool: &str, args: Value, caller: Option<&st
             return (Ok((args, Standing::Person)), false);
         };
         let held = Standing::Routine { within_limits: false };
-        let (Some(step), Some(routine), true) =
-            (step(tool), all.routines.iter().find(|r| r.id == run.routine_id), run.task_id.is_some())
-        else {
+        let (Some(step), Some(routine)) = (step(tool), all.routines.iter().find(|r| r.id == run.routine_id)) else {
             return (Ok((args, held)), false);
         };
+        if step != Step::Slack && run.task_id.is_none() {
+            return (Ok((args, held)), false);
+        }
         let (name, limits, run_id) = (routine.name.clone(), routine.limits, run.id.clone());
-        let out = allow(&name, &limits, run, tool, step, args);
-        let counted = out.is_ok() && step != Step::Asks;
+        let out = allow(&name, &limits, run, step, args);
+        let counted = out.is_ok();
         if counted {
             if let Some(run) = all.run_mut(&run_id) {
                 count(&mut run.used, step);
@@ -79,7 +81,7 @@ pub fn routine_hold(app: &AppHandle, tool: &str, args: Value, caller: Option<&st
 
 /// Whether `run` may make this call on its own, and the call as it is
 /// then made.
-fn allow(routine: &str, limits: &Limits, run: &Run, tool: &str, step: Step, mut args: Value) -> Result<Value> {
+fn allow(routine: &str, limits: &Limits, run: &Run, step: Step, mut args: Value) -> Result<Value> {
     let refuse = |what: String| {
         Err(Error::Other(format!(
             "{what} Tell the user with routine_needs_you what you wanted to do. \
@@ -90,7 +92,7 @@ fn allow(routine: &str, limits: &Limits, run: &Run, tool: &str, step: Step, mut 
         Step::Prs => (run.used.prs, limits.prs, "open_prs calls"),
         Step::Tickets => (run.used.tickets, limits.tickets, "tickets filed"),
         Step::Comments => (run.used.comments, limits.comments, "comments"),
-        Step::Asks => return refuse(format!("{tool} is never made by a routine's run without the user.")),
+        Step::Slack => (run.used.slack, limits.slack, "Slack posts"),
     };
     let arg = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).unwrap_or_default().to_string();
     match step {
@@ -118,7 +120,7 @@ fn count(used: &mut Used, step: Step) {
         Step::Prs => used.prs += 1,
         Step::Tickets => used.tickets += 1,
         Step::Comments => used.comments += 1,
-        Step::Asks => {}
+        Step::Slack => used.slack += 1,
     }
 }
 
@@ -134,7 +136,7 @@ mod tests {
     #[test]
     fn a_pull_request_within_the_limit_is_opened_as_a_draft() {
         let args = json!({ "task_id": "t1", "title": "Fix", "draft": false });
-        let out = allow("Ready", &Limits::default(), &run(), "open_prs", Step::Prs, args).unwrap();
+        let out = allow("Ready", &Limits::default(), &run(), Step::Prs, args).unwrap();
         assert_eq!(out["draft"], true, "a run's pull requests are drafts (ROUT-15)");
     }
 
@@ -142,9 +144,7 @@ mod tests {
     fn past_the_limit_the_call_is_refused_saying_to_tell_the_user() {
         let mut r = run();
         r.used.prs = 1;
-        let e = allow("Ready", &Limits::default(), &r, "open_prs", Step::Prs, json!({ "task_id": "t1" }))
-            .unwrap_err()
-            .to_string();
+        let e = allow("Ready", &Limits::default(), &r, Step::Prs, json!({ "task_id": "t1" })).unwrap_err().to_string();
         assert!(e.contains("1 of its 1 open_prs calls"), "{e}");
         assert!(e.contains("routine_needs_you"), "{e}");
     }
@@ -152,16 +152,27 @@ mod tests {
     #[test]
     fn a_run_comments_only_on_its_own_ticket_and_opens_prs_only_for_its_task() {
         let limits = Limits::default();
-        assert!(allow("R", &limits, &run(), "jira_comment", Step::Comments, json!({ "key": "acme-7" })).is_ok());
-        assert!(allow("R", &limits, &run(), "jira_comment", Step::Comments, json!({ "key": "ACME-8" })).is_err());
-        assert!(allow("R", &limits, &run(), "open_prs", Step::Prs, json!({ "task_id": "t2" })).is_err());
+        assert!(allow("R", &limits, &run(), Step::Comments, json!({ "key": "acme-7" })).is_ok());
+        assert!(allow("R", &limits, &run(), Step::Comments, json!({ "key": "ACME-8" })).is_err());
+        assert!(allow("R", &limits, &run(), Step::Prs, json!({ "task_id": "t2" })).is_err());
     }
 
     #[test]
-    fn filing_a_ticket_is_refused_while_its_limit_is_zero_and_slack_always_asks() {
+    fn filing_a_ticket_or_posting_to_slack_is_refused_while_its_limit_is_zero() {
         let limits = Limits::default();
-        assert!(allow("R", &limits, &run(), "jira_create_issue", Step::Tickets, json!({})).is_err());
-        assert!(allow("R", &limits, &run(), "slack_post", Step::Asks, json!({})).is_err());
+        assert!(allow("R", &limits, &run(), Step::Tickets, json!({})).is_err());
+        let e = allow("R", &limits, &run(), Step::Slack, json!({})).unwrap_err().to_string();
+        assert!(e.contains("0 of its 0 Slack posts"), "{e}");
+    }
+
+    #[test]
+    fn a_run_on_a_schedule_posts_to_slack_within_its_limit() {
+        let limits = Limits { slack: 1, ..Default::default() };
+        let mut r = Run { task_id: None, ticket: None, ..run() };
+        assert!(allow("Weekly", &limits, &r, Step::Slack, json!({ "text": "hi" })).is_ok());
+        count(&mut r.used, Step::Slack);
+        let e = allow("Weekly", &limits, &r, Step::Slack, json!({})).unwrap_err().to_string();
+        assert!(e.contains("1 of its 1 Slack posts"), "{e}");
     }
 
     #[test]
@@ -170,7 +181,7 @@ mod tests {
         assert_eq!(step("list_tasks"), None);
         let mut used = Used::default();
         count(&mut used, Step::Comments);
-        count(&mut used, Step::Asks);
-        assert_eq!((used.comments, used.prs), (1, 0));
+        count(&mut used, Step::Slack);
+        assert_eq!((used.comments, used.prs, used.slack), (1, 0, 1));
     }
 }

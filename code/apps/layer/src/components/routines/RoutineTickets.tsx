@@ -24,7 +24,52 @@ const LIMITS: [keyof Limits, string, string][] = [
   ["prs", "Pull requests, each run", "Drafts, without asking you."],
   ["comments", "Comments, each run", "On its own ticket only."],
   ["tickets", "Tickets it files, each run", "Past it, the run asks you."],
+  ["slack", "Slack posts, each run", "To the channel set in Settings → Slack."],
 ];
+
+/**
+ * A routine's limits (ROUT-18), each saved when it loses focus. A routine
+ * on a schedule has no task, so it is shown only `only`.
+ */
+export function LimitsField({
+  r,
+  save,
+  only,
+}: {
+  r: Routine;
+  save: Save;
+  only?: (keyof Limits)[];
+}) {
+  function limit(key: keyof Limits, value: string) {
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n) || n === r.limits[key]) return;
+    void save({ limits: { ...r.limits, [key]: n } });
+  }
+
+  return (
+    <Field label="Limits" hint="What its runs do without asking you, 0 to 20 each.">
+      <div className="routine-limits">
+        {LIMITS.filter(([key]) => !only || only.includes(key)).map(([key, text, past]) => (
+          <label key={key} className="routine-limit" title={past}>
+            <input
+              key={`${key}-${r.limits[key]}`}
+              className="ui-field routine-time"
+              type="number"
+              min={0}
+              max={20}
+              defaultValue={r.limits[key]}
+              onBlur={(e) => limit(key, e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+              }}
+            />
+            <span>{text}</span>
+          </label>
+        ))}
+      </div>
+    </Field>
+  );
+}
 
 /**
  * What starts a routine (ROUT-12). On a ticket is offered while the
@@ -68,12 +113,6 @@ export function StartsField({ r, save }: { r: Routine; save: Save }) {
 export function TicketFields({ r, save }: { r: Routine; save: Save }) {
   const [project, setProject] = useState(r.project);
   const [label, setLabel] = useState(r.label);
-
-  function limit(key: keyof Limits, value: string) {
-    const n = Math.round(Number(value));
-    if (!Number.isFinite(n) || n === r.limits[key]) return;
-    void save({ limits: { ...r.limits, [key]: n } });
-  }
 
   return (
     <>
@@ -131,27 +170,7 @@ export function TicketFields({ r, save }: { r: Routine; save: Save }) {
         </div>
       </Field>
 
-      <Field label="Limits" hint="What its runs do without asking you, 0 to 20 each.">
-        <div className="routine-limits">
-          {LIMITS.map(([key, text, past]) => (
-            <label key={key} className="routine-limit" title={past}>
-              <input
-                key={`${key}-${r.limits[key]}`}
-                className="ui-field routine-time"
-                type="number"
-                min={0}
-                max={20}
-                defaultValue={r.limits[key]}
-                onBlur={(e) => limit(key, e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
-                }}
-              />
-              <span>{text}</span>
-            </label>
-          ))}
-        </div>
-      </Field>
+      <LimitsField r={r} save={save} />
     </>
   );
 }
