@@ -157,8 +157,7 @@ pub(crate) fn gather(state: &AppState, task: &Task) -> Result<Inputs> {
         let touched = git::touched_between(&dir, &from, &to)?;
         let patch = cap(git::patch_between(&dir, &from, &to, NOT_IN_PATCH)?, PATCH_CAP, "patch");
         let repo = state.config.project(&checkout.project_id).map(|p| p.name).unwrap_or_else(|_| checkout.id.clone());
-        let guidance =
-            super::review_lessons::with_guidance(state.config.folder(), &repo, guidance::read(&dir, &from, &touched));
+        let guidance = guidance::read(&dir, &from, &touched);
         repos.push(RepoInput { checkout_id: checkout.id.clone(), repo, dir, from, to, touched, patch, guidance });
     }
     let mut ticket = super::agent_file_dir(state, task)
@@ -571,6 +570,7 @@ pub(crate) fn start(app: &AppHandle, task_id: &str, trigger: Trigger) -> Result<
         if let Err(e) = review::keep(&app.state::<AppState>(), &dir, &task, &record) {
             eprintln!("villain-layer: review of {id} could not be saved: {e}");
         }
+        super::review_lessons::after_review(&app, &record);
         review::unmark_running(&dir);
         let pushed = review::end(&id);
         review::changed(&app, &id);

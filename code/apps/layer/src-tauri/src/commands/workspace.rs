@@ -43,11 +43,14 @@ pub struct Applied {
 #[tauri::command]
 pub async fn apply_setup(app: AppHandle, snapshot: Snapshot) -> Result<Applied> {
     let applied = super::blocking(app.clone(), move |state| crate::workspace::apply(state, snapshot)).await?;
-    let Some((setup, notes)) = applied else { return Ok(Applied { applied: false, setup: false }) };
-    if notes {
+    let Some(applied) = applied else { return Ok(Applied { applied: false, setup: false }) };
+    if applied.notes {
         crate::notes::changed(&app);
     }
-    Ok(Applied { applied: true, setup })
+    if applied.lessons {
+        crate::lessons::changed(&app);
+    }
+    Ok(Applied { applied: true, setup: applied.setup })
 }
 
 /// How the server at `address` signs people in (PROF-15).

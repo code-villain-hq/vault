@@ -1,4 +1,4 @@
-/* A repository's review lessons (REVW-29), in the Repos view. */
+/* A repository's lessons (§32), in the Repos view. */
 .repo-line .ui-button.lessons-waiting {
   color: var(--accent);
 }
@@ -22,44 +22,32 @@
 .lessons-empty {
   padding: 6px 0;
 }
-.repo-lesson {
+.repo-lesson,
+.lessons-task {
   display: grid;
-  grid-template-columns: 92px 1fr auto;
+  grid-template-columns: 1fr auto;
   gap: 10px;
   align-items: start;
   padding: 8px 0;
   border-top: 1px solid var(--line);
 }
-.repo-lesson.proposed {
+.lessons-task {
   margin: 0 -12px;
   padding: 8px 12px;
   background: var(--panel);
 }
-.repo-lesson .note-text {
+.repo-lessons .note-text {
   white-space: pre-wrap;
   line-height: 1.5;
   color: var(--fg);
 }
-.repo-lesson .note-meta {
+.repo-lessons .note-meta {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px 12px;
   margin-top: 2px;
   color: var(--faint);
   font-size: var(--type-ui-small-size);
-}
-.lesson-kind {
-  font-size: var(--type-ui-small-size);
-  line-height: 1.9;
-  font-weight: 600;
-}
-.lesson-look_for {
-  color: var(--accent);
-}
-.lesson-dont_flag {
-  color: var(--muted);
-}
-.lesson-always_read {
-  color: var(--status-warn-ink);
 }
 .lesson-actions {
   display: flex;
@@ -69,7 +57,6 @@
 .lesson-actions .lesson-delete {
   color: var(--status-danger-ink);
 }
-.repo-note-edit .lesson-kind-pick {
-  width: auto;
-  align-self: flex-start;
+.lessons-more {
+  margin-top: 4px;
 }

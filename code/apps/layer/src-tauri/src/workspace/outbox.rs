@@ -54,12 +54,14 @@ pub fn read(state: &AppState) -> Result<Vec<Write>> {
     state.config.mirror(|c| identify(&mut c.shared.outbox))?;
     let mut queued = state.config.with(|c| writes(&c.shared.outbox))?;
     queued.extend(state.notes.read_writes()?);
+    queued.extend(state.lessons.read_writes()?);
     Ok(queued)
 }
 
 pub fn ack(state: &AppState, ids: &[String]) -> Result<()> {
     state.config.mirror(|c| acknowledge(&mut c.shared.outbox, ids))?;
-    state.notes.ack_writes(ids)
+    state.notes.ack_writes(ids)?;
+    state.lessons.ack_writes(ids)
 }
 
 #[cfg(test)]

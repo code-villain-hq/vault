@@ -293,6 +293,10 @@ pub(crate) fn remove_project_inner(state: &AppState, id: &str) -> Result<()> {
         (gone, dropped)
     })?;
     state.status_cache.lock().retain(|cid, _| !gone.contains(cid));
+    // A Lessons task that went with its repository took no lessons with it (LESN-7).
+    for task in &dropped {
+        let _ = state.lessons.end(task, false);
+    }
     // A task that is gone has nowhere to show its terminals. Its agents ran
     // on out of sight, holding places under the pane cap. The folders stay,
     // as the removal promises; only the processes the app started go.

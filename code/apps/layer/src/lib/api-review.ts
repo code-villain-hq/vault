@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Task } from "./types";
 import type {
-  Lesson,
   RepoLessons,
   ReviewStarted,
   ReviewState,
@@ -13,19 +13,19 @@ import type {
  * and spread into `api`, so a call is still `api.taskReview`.
  */
 export const reviewApi = {
-  /** A repository's lessons from its reviews (REVW-29). */
-  reviewLessons: (projectId: string) => invoke<RepoLessons>("review_lessons", { projectId }),
-  /** Keep a lesson: a proposed one, an edit, or a new one (empty id). */
-  reviewLessonKeep: (projectId: string, lesson: Lesson) =>
-    invoke<RepoLessons>("review_lesson_keep", { projectId, lesson }),
-  reviewLessonDelete: (projectId: string, id: string) =>
-    invoke<RepoLessons>("review_lesson_delete", { projectId, id }),
-  /** Claude Code reads the repository's review history; takes a minute. */
-  reviewLessonsPropose: (projectId: string) =>
-    invoke<RepoLessons>("review_lessons_propose", { projectId }),
-  /** Writes them into the task's working copy; returns the file's path in it (REVW-30). */
-  reviewLessonsToRepo: (projectId: string, taskId: string) =>
-    invoke<string>("review_lessons_to_repo", { projectId, taskId }),
+  /** Every repository's lessons, by project id (§32). */
+  lessonsAll: () => invoke<Record<string, RepoLessons>>("lessons_all"),
+  lessonAdd: (projectId: string, text: string) =>
+    invoke<RepoLessons>("lesson_add", { projectId, text }),
+  lessonEdit: (projectId: string, id: string, text: string) =>
+    invoke<RepoLessons>("lesson_edit", { projectId, id, text }),
+  lessonDelete: (projectId: string, id: string) =>
+    invoke<RepoLessons>("lesson_delete", { projectId, id }),
+  /** Claude Code reads the review history; takes a minute. Returns how many it added. */
+  lessonsFromReviews: (projectId: string) => invoke<number>("lessons_from_reviews", { projectId }),
+  /** Work on lessons (LESN-6): returns the task it started. */
+  lessonsWork: (projectId: string, agentId: string) =>
+    invoke<Task>("lessons_work", { projectId, agentId }),
 
   taskReview: (taskId: string) => invoke<ReviewState>("task_review", { taskId }),
   /** Returns at once; `review:changed` follows each step. */

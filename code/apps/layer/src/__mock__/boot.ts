@@ -811,7 +811,7 @@ const answer: Record<string, Answer> = {
   ...profileAnswers(),
   // Layer's review before push (§30).
   ...reviewAnswers(world.tasks, () => world.panes),
-  ...lessonsAnswers(world.projects),
+  ...lessonsAnswers(world.projects, () => world.tasks),
   ...theirReviewAnswers(),
   // Signals (§31).
   ...signalAnswers(world, chatPane),

@@ -76,12 +76,15 @@ fn forget(state: &AppState) -> crate::error::Result<()> {
         }
         true
     })?;
-    state.notes.unshare()
+    state.notes.unshare()?;
+    state.lessons.unshare()
 }
 
 pub(super) fn move_in(state: &AppState, workspace: Uuid) -> crate::error::Result<()> {
     let notes = state.config.folder().join("notes.json");
     keep_aside(&notes, &state.config.folder().join("notes.json.v2"));
+    let lessons = state.config.folder().join("lessons.json");
+    keep_aside(&lessons, &state.config.folder().join("lessons.json.v2"));
 
     // A repository is shared by where it fetches from; one added before
     // this build has none recorded yet.
@@ -102,7 +105,8 @@ pub(super) fn move_in(state: &AppState, workspace: Uuid) -> crate::error::Result
         c.shared.workspace =
             Some(WorkspaceAt { place: THIS_MAC.into(), id: workspace.to_string(), user_id: None, admin: false });
     })?;
-    state.notes.share()
+    state.notes.share()?;
+    state.lessons.share()
 }
 
 fn keep_aside(file: &Path, kept: &Path) {
@@ -188,6 +192,7 @@ pub(super) mod tests {
             news: Default::default(),
             messages: crate::messages::Messages::for_tests(root.join("messages.json")),
             notes: crate::notes::Notes::load(root),
+            lessons: crate::lessons::Lessons::load(root),
             browser: Default::default(),
             loops: Default::default(),
             runs: crate::runs::Runs::for_tests(root.join("runs.json")),

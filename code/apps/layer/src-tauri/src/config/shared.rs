@@ -20,6 +20,7 @@ pub const CONNECTION: &str = "Connection";
 pub const LOG_SOURCE: &str = "LogSource";
 pub const AGENT_MODEL: &str = "AgentModel";
 pub const NOTE: &str = "Note";
+pub const LESSON: &str = "Lesson";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Shared {
@@ -451,6 +452,7 @@ fn describe(model: &str) -> &'static str {
         CONNECTION => "The connection",
         LOG_SOURCE => "The log source",
         AGENT_MODEL => "The models of",
+        LESSON => "The lesson",
         _ => "The note",
     }
 }
@@ -472,6 +474,7 @@ fn patch_keys(model: &str) -> &'static [&'static str] {
         LOG_SOURCE => &["name", "region", "bucket", "prefix", "athena"],
         AGENT_MODEL => &["models"],
         NOTE => &["text", "paths", "checked_at", "checked_commit"],
+        LESSON => &["text", "evidence", "taken_by", "taken_name"],
         _ => &[],
     }
 }

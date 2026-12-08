@@ -819,9 +819,14 @@ pub async fn finish_task(
                     Some((c.id, p.name, home, c.base))
                 })
                 .collect();
-            let repos = delete_task_inner(state, task_id, false, true)?;
+            let repos = delete_task_inner(state, task_id.clone(), false, true)?;
             if repos.iter().any(|r| !r.ok) {
                 return Ok((repos, Vec::new()));
+            }
+            // A Lessons task's lessons are done once its pull request merged,
+            // and open again if it closed without (LESN-7).
+            if let Err(e) = state.lessons.end(&task_id, !landed.is_empty()) {
+                eprintln!("villain-layer: the lessons of {task_id} could not be ended: {e}");
             }
             let branches = homes
                 .into_iter()
@@ -861,6 +866,7 @@ pub async fn finish_task(
     };
 
     crate::runs::changed(&app);
+    crate::lessons::changed(&app);
     let mut finished = Finished { repos, branches, ticket_moved: false, ticket_error: None };
     if finished.repos.iter().any(|r| !r.ok) {
         return Ok(finished);
@@ -894,6 +900,7 @@ pub async fn delete_task(app: AppHandle, id: String, force: bool) -> Result<Vec<
     // keep the window painting — so the UI looks crashed until they finish.
     let done = super::blocking(app.clone(), move |state| delete_task_inner(state, id, force, false)).await;
     crate::runs::changed(&app);
+    crate::lessons::changed(&app);
     done
 }
 
@@ -992,6 +999,13 @@ fn delete_task_inner(state: &AppState, id: String, force: bool, finished: bool) 
     if let Some(done) = done {
         state.runs.record_task(done);
     }
+    // Deleted, not finished: its lessons wait for the next Lessons task
+    // (LESN-7). Finish says itself whether its pull request merged.
+    if !finished {
+        if let Err(e) = state.lessons.end(&id, false) {
+            eprintln!("villain-layer: the lessons of {id} could not be opened again: {e}");
+        }
+    }
     // Stale status for a deleted checkout would otherwise linger until TTL.
     state.status_cache.lock().retain(|cid, _| !results.iter().any(|r| r.checkout_id == *cid));
     Ok(results)
@@ -1067,6 +1081,7 @@ mod tests {
             news: Default::default(),
             messages: crate::messages::Messages::for_tests(root.join("messages.json")),
             notes: crate::notes::Notes::load(root),
+            lessons: crate::lessons::Lessons::load(root),
             browser: Default::default(),
             loops: Default::default(),
             runs: crate::runs::Runs::for_tests(std::env::temp_dir().join("vl-test-runs.json")),

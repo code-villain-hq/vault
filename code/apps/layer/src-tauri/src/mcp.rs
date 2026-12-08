@@ -271,6 +271,7 @@ async fn dispatch(app: &AppHandle, method: &str, params: Value, caller: Option<&
                     .chain(commands::base_tools())
                     .chain(commands::task_tools())
                     .chain(commands::review_tools())
+                    .chain(commands::lesson_tools())
                     .chain(details::tools())
                     .chain(commands::epic_tools())
                     .chain(commands::henchman_tools(app, caller))
@@ -355,7 +356,7 @@ pub(crate) fn bool_prop(desc: &str) -> Value {
 /// What changes Jira, GitHub or Slack, or pushes, is the person's to answer
 /// for instead, not the agent's word (MCP-10, `commands/approvals.rs`).
 const DANGER: &[&str] =
-    &["forget_repo", "task_link_ticket", "remember", "forget_note", "spec_commit", "delete_routine"];
+    &["forget_repo", "task_link_ticket", "remember", "forget_note", "add_lesson", "spec_commit", "delete_routine"];
 
 pub(crate) fn confirm_prop() -> Value {
     bool_prop(
@@ -763,6 +764,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
         "set_base" => commands::base_call(app, args).await,
         "request_review" => commands::review_call(app, args).await,
         "answer_review" => commands::answer_call(app, args, caller).await,
+        n if commands::lesson_owns(n) => commands::lesson_call(app, n, args).await,
         n if commands::epic_owns(n) => commands::epic_call(app, n, args, caller).await,
         n if commands::henchman_owns(n) => commands::henchman_call(app, n, args, caller).await,
         n if commands::routine_owns(n) => commands::routine_call(app, n, args, caller).await,
@@ -967,6 +969,7 @@ mod tests {
                 .chain(commands::base_tools())
                 .chain(commands::task_tools())
                 .chain(commands::review_tools())
+                .chain(commands::lesson_tools())
                 .chain(details::tools())
                 .chain(commands::epic_tools())
                 .chain(commands::routine_listed())

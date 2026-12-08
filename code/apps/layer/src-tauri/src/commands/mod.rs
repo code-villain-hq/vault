@@ -32,6 +32,8 @@ pub struct AppState {
     pub messages: crate::messages::Messages,
     /// What agents learned about each repository (MEM-1).
     pub notes: crate::notes::Notes,
+    /// What working on each repository taught, until it is worked on (§32).
+    pub lessons: crate::lessons::Lessons,
     /// The browser agents use, a tab per task (§18).
     pub browser: crate::browser::Browser,
     /// Agents on a loop (§21).
@@ -145,6 +147,7 @@ mod henchman_work;
 pub(crate) mod item_details;
 mod jira;
 mod landed;
+mod lessons;
 mod limits;
 mod loops;
 mod messages;
@@ -241,6 +244,7 @@ pub use henchman_tools::*;
 pub use henchman_watch::spawn_henchman_watch;
 pub use jira::*;
 pub(crate) use landed::{advance, branch_landed, landed};
+pub use lessons::*;
 pub use limits::*;
 pub use loops::*;
 pub use messages::*;
@@ -264,7 +268,7 @@ pub use push_watch::spawn_push_watch;
 pub use repo_rebase::*;
 pub use repos::*;
 pub use review::*;
-pub use review_lessons::*;
+pub(crate) use review_lessons::move_old_lessons;
 pub use review_pr::after_restart as review_after_restart;
 pub use review_run::Start;
 pub use review_tool::*;
@@ -674,6 +678,7 @@ mod tests {
             news: Default::default(),
             messages: crate::messages::Messages::for_tests(std::env::temp_dir().join("vl-test-messages.json")),
             notes: crate::notes::Notes::load(&root),
+            lessons: crate::lessons::Lessons::load(&root),
             browser: Default::default(),
             loops: Default::default(),
             runs: crate::runs::Runs::for_tests(std::env::temp_dir().join("vl-test-runs.json")),

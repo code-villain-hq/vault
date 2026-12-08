@@ -191,25 +191,40 @@ export interface TheirReviewState {
 
 export type TheirStart = "started" | "running" | "not_registered";
 
-/** What a lesson tells the reviewer (REVW-29). */
-export type LessonKind = "look_for" | "dont_flag" | "always_read";
-
-/** One lesson from a repository's reviews, as `commands/review_lessons.rs` keeps it. */
+/** One lesson (§32), as `lessons.rs` keeps it. */
 export interface Lesson {
   id: string;
-  kind: LessonKind;
+  /** The repository, as its remote key. */
+  repo: string;
+  /** What went wrong and what would prevent it. */
   text: string;
-  /** What it rests on, in a few words: "From 4 findings, fixed each time". */
+  /** What it rests on: "PR #93, 4 review comments". */
   evidence: string;
-  /** Proposed and not kept yet: no review reads it. */
-  proposed: boolean;
+  /** "Claude Code in DT-21532 …", "reviews" or "you". */
+  source: string;
+  /** Unix milliseconds. */
+  written_at: number;
+  taken_by: string | null;
+  taken_name: string | null;
 }
 
-/** A repository's lessons, and the review history they are drawn from (REVW-28). */
+/** The task working on a repository's lessons (LESN-7). */
+export interface LessonsTask {
+  id: string;
+  name: string;
+  /** It runs on this Mac. */
+  here: boolean;
+  lessons: number;
+}
+
+/** What the Lessons panel shows for one repository (`commands/lessons.rs`). */
 export interface RepoLessons {
+  /** Open lessons, newest first. */
   lessons: Lesson[];
-  findings: number;
-  tasks: number;
-  /** Found or changed since the last proposal read the history. */
-  unread: number;
+  /** From how many open lessons Work on lessons leads (LESN-5). */
+  enough: number;
+  task: LessonsTask | null;
+  /** The review history lessons from reviews are drawn from (LESN-3). */
+  reviews: { findings: number; tasks: number; unread: number };
+  proposing: boolean;
 }

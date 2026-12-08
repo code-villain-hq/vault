@@ -8,6 +8,7 @@ mod config;
 mod error;
 mod git;
 mod integrations;
+mod lessons;
 mod limits;
 mod loops;
 mod mcp;
@@ -150,6 +151,7 @@ pub fn run() {
             let config = ConfigStore::load(profile)?;
             let (log, dirty) = messages::Messages::load(config.folder());
             let notes = notes::Notes::load(config.folder());
+            let lessons = lessons::Lessons::load(config.folder());
             let (runs, runs_dirty) = runs::Runs::load(config.folder());
             let state = AppState {
                 config,
@@ -163,6 +165,7 @@ pub fn run() {
                 news: Default::default(),
                 messages: log,
                 notes,
+                lessons,
                 browser: Default::default(),
                 loops: Default::default(),
                 runs,
@@ -187,6 +190,7 @@ pub fn run() {
                 handle.deep_link().on_open_url(|event| workspace::server::arrived(&event.urls()));
             }
             profiles::show_identity(handle);
+            commands::move_old_lessons(handle.clone());
             // The profiles that were open with this one last time (PROF-7).
             if !others.is_empty() {
                 std::thread::spawn(move || {
@@ -498,11 +502,12 @@ pub fn run() {
             commands::edit_repo_note,
             commands::check_repo_note,
             commands::delete_repo_note,
-            commands::review_lessons,
-            commands::review_lesson_keep,
-            commands::review_lesson_delete,
-            commands::review_lessons_propose,
-            commands::review_lessons_to_repo,
+            commands::lessons_all,
+            commands::lesson_add,
+            commands::lesson_edit,
+            commands::lesson_delete,
+            commands::lessons_from_reviews,
+            commands::lessons_work,
             commands::set_worktree_root,
             commands::set_spec_first,
             commands::set_default_toolset,

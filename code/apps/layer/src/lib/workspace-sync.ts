@@ -173,6 +173,7 @@ export async function startWorkspaceSync(hooks: {
           log_sources: client.query("LogSource"),
           agent_models: client.query("AgentModel"),
           notes: client.query("Note"),
+          lessons: client.query("Lesson"),
           users: client.query("User"),
         };
         const lists = Object.values(snapshot);

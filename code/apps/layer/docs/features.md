@@ -1744,6 +1744,8 @@ never hold credentials themselves.
 | `remember` | keep a lasting fact about a repository, after asking the user (MEM-1) | confirm |
 | `check_note` | say a note still holds, as of now | |
 | `forget_note` | remove a note that no longer holds, with a reason for the message center | confirm |
+| `repo_lessons` | a repository's open lessons, so the same one is not added twice (LESN-2) | |
+| `add_lesson` | add lessons to a repository, after quoting them to the user (LESN-2) | confirm |
 | `spec_read` | list the task's spec files with steps ticked and total, or read one file (SPEC-13) | |
 | `spec_write` | write one file of the task's spec, whole text, in the task's `spec/` folder, if its toolset lists the file (SPEC-13) | |
 | `spec_task` | tick (or untick) a step of the spec by file and position (SPEC-13) | |
@@ -1808,7 +1810,7 @@ never hold credentials themselves.
   a separate token that can do nothing but set a pane's state.
 - **MCP-3** A tool that changes state that is hard to undo and stays on this
   Mac or in Layer (`forget_repo`, `task_link_ticket`, `remember`,
-  `forget_note`, `spec_commit`, `delete_routine`) MUST need `confirm: true`,
+  `forget_note`, `add_lesson`, `spec_commit`, `delete_routine`) MUST need `confirm: true`,
   and says so in its schema. What changes Jira, GitHub or Slack, or pushes,
   is MCP-10's: there `confirm` is accepted and means nothing.
 - **MCP-4** Reading other panes' output MUST be off by default.
@@ -5554,31 +5556,14 @@ what is posted.
   since the review before, is marked missed before: that review could
   have found it. A finding across several repositories belongs to none.
   Each repository keeps its latest 2,000. It never leaves this Mac; the
-  Repos view shows how many findings and tasks it holds (REVW-29).
-- **REVW-29** Each repository in the Repos view MUST have Lessons, beside
-  its Notes: what its reviews taught, each a kind (Look for, Don't flag,
-  Always read), at most 400 characters, and what it rests on in a few
-  words. Propose lessons asks Claude Code (Sonnet, no tools) to read the
-  newest 400 outcomes of its history and the lessons already kept, and
-  propose at most five, each resting on at least two findings; the
-  proposals not yet kept are replaced. A proposal reaches no review until
-  you Keep it; Drop removes it. A kept lesson can be edited (it saves when
-  you leave it or press ⌘Enter, Esc puts it back) or deleted after a
-  confirmation. Every later review of the repository, and its verifiers,
-  get the kept lessons with the repository's guidance (REVW-25), as words
-  on what to look for, never on how to answer; one the guidance already
-  holds is not said twice. The section says how many findings and tasks
-  the history holds and how many changed since the last proposal. Kept in
-  the config folder (`review-lessons/<repo>.json`), at most 30 per
-  repository, never synced.
-- **REVW-30** Put in the repo MUST write the kept lessons into a task's
-  working copy of the repository, as
-  `.github/instructions/review-lessons.instructions.md`: Copilot's
-  instructions format, for every file and for its code review, not its
-  coding agent. It is not committed: it goes in with that task's commits.
-  With one task on the repository it is written there; with several, you
-  pick one; with none, or no kept lesson, the button is off and says why.
-  Once merged, every review reads it at its branch point (REVW-25).
+  Lessons panel shows how many findings and tasks it holds (LESN-4).
+- **REVW-29** What a repository's reviews teach MUST become its lessons
+  (§32, LESN-3): Layer reads the review history (REVW-28) and adds
+  lessons from it. Reviews do not read lessons from Layer; what Work on
+  lessons merges into the repository reaches them as its guidance
+  (REVW-25).
+- **REVW-30** (Removed: Put in the repo wrote the kept lessons as Copilot
+  review instructions. Work on lessons, LESN-6, replaced it.)
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_history.rs`
 (each repository's outcomes), `commands/review_lessons.rs` (its lessons), `commands/review_run.rs`
@@ -5601,10 +5586,8 @@ Known gaps:
 - A push made outside Layer (an agent's own `git push`) starts no review;
   the tab shows the review out of date.
 - The PR's screenshots (PR-4) are not part of the review.
-- Lessons (REVW-29) are proposed only when you ask. Findings the
-  verifiers disproved are counted, not kept, so lessons do not learn from
-  them; a dismissal has no reason to learn from. Lessons are this Mac's,
-  not the workspace's: a teammate gets them only through Put in the repo.
+- Findings the verifiers disproved are counted, not kept, so lessons do
+  not learn from them; a dismissal has no reason to learn from.
 
 ---
 
@@ -5791,6 +5774,92 @@ Known gaps:
 - Metrics (response times, saturation) are not signals; only errors are.
 - Problems are read by each Mac on its own; the workspace shares where
   they are, not their states, so a teammate's Dismiss is not yours.
+
+---
+
+## 32. Lessons
+
+What working on a repository taught, kept until there are enough to make
+the repository better. A note (§16) is a fact that every later task reads.
+A lesson is different: no task reads it. It is raw material, such as a
+habit that cost a review round, a check that failed for a reason seen
+before, or a correction you had to give twice. When a repository has
+enough lessons, Work on lessons starts a task that turns them into real
+changes in the repository: its `AGENTS.md` or `CLAUDE.md`, a pull request
+template, review instructions, a lint rule or a test. It opens a pull
+request with them. When the pull request is merged, every agent and every
+person who clones the repository gets the changes.
+
+- **LESN-1** A lesson MUST say what went wrong and what would prevent it,
+  in at most 500 characters. It MUST record when it was written, where it
+  came from (a task and its agent, the repository's reviews, or you), and
+  what it rests on, in a few words ("PR #93, 4 review comments").
+- **LESN-2** Agents MUST be able to add lessons to a repository with
+  `add_lesson`, and read its open lessons with `repo_lessons`, so that they
+  do not add the same lesson twice. An agent adds lessons when you ask it
+  ("add this as lessons to the repo"). It offers a lesson when a review
+  comment, a failed check or your correction shows a habit to change. It
+  quotes each lesson and asks you first. `confirm: true` is set only
+  after you agree. One request can add several lessons. A lesson is not
+  given to any task, so the agent does not have to ask whether it holds
+  for every change.
+- **LESN-3** Reviews MUST add lessons by themselves. When the review
+  history of a repository (REVW-28) has 10 findings that no proposal read,
+  Layer asks Claude Code (Sonnet, no tools) to read the history with the
+  open lessons. Claude Code adds at most five lessons, and each lesson
+  rests on at least two findings: what to look for, what not to flag, or
+  what to always read. "From reviews" in the Lessons panel does the same
+  at once.
+- **LESN-4** Each repository in the Repos view MUST have a Lessons panel
+  beside its Notes. The panel shows the open lessons, newest first, each
+  with where it came from and what it rests on. You can add a lesson by
+  hand, edit a lesson, or delete it. The Lessons button shows how many
+  lessons are open.
+- **LESN-5** When a repository has 5 or more open lessons, Work on lessons
+  MUST be the panel's main action, and the repository's line says
+  "5 lessons". With fewer lessons, the button is still there, but it is
+  not the main action.
+- **LESN-6** Work on lessons MUST start a task on the repository, named
+  "Lessons for <repo>", on a new branch from its default branch, with the
+  agent that new tasks start with. Its first prompt gives the open lessons
+  as data, and tells the agent to:
+  - group the lessons that say the same thing;
+  - put each one where it is read when it matters: what agents must do in
+    the instructions file that the repository uses (`AGENTS.md` or
+    `CLAUDE.md`; it makes one only if there is none), what reviewers must
+    check in the pull request template or review instructions, and what a
+    tool can check as a lint rule or a test;
+  - keep those files short, edit what they already say instead of adding
+    beside it, and change no product code;
+  - leave out a lesson that does not hold, and say why;
+  - commit, then open a pull request that lists each lesson and what
+    became of it.
+  You review the pull request like any other.
+- **LESN-7** The lessons that a task works on MUST be marked as taken by
+  that task, and leave the open list. When the task is finished after its
+  pull request merged, they are done and are removed. When the task is
+  deleted, or finished without a merged pull request, they become open
+  again. A repository has at most one Lessons task at a
+  time; while it runs, the panel shows that task instead of the button,
+  and new lessons wait for the next one.
+- **LESN-8** Lessons MUST be kept in the workspace (PROF-11), like notes
+  (MEM-7): by where the repository fetches from, with this Mac's copy in
+  `lessons.json`, at most 100 per repository. A repository
+  with no `origin` keeps them on this Mac only.
+- **LESN-9** The lessons kept before (`review-lessons/<repo>.json`) MUST
+  become open lessons, once, the first time Layer starts with this.
+  Proposed lessons that you did not keep are dropped. Reviews no longer
+  read lessons from Layer: what the merged pull request puts in the
+  repository reaches them as its guidance (REVW-25). Put in the repo, and
+  its Copilot instructions file, are removed.
+
+Code: `lessons.rs`, `commands/lessons.rs`, `commands/review_lessons.rs`
+(proposals from reviews), `mcp.rs`, `components/RepoLessons.tsx`.
+
+Known gaps:
+- A lesson is not checked against the code until Work on lessons reads it.
+- A teammate's agent can add lessons to the same repository at the same
+  time; the Lessons task takes the lessons that are open when it starts.
 
 ---
 

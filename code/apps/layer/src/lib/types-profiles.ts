@@ -58,6 +58,7 @@ export interface SetupSnapshot {
   log_sources: Schema["LogSource"]["record"][];
   agent_models: Schema["AgentModel"]["record"][];
   notes: Schema["Note"]["record"][];
+  lessons: Schema["Lesson"]["record"][];
   users: Schema["User"]["record"][];
 }
 
