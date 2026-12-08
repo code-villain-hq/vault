@@ -116,8 +116,12 @@ pub(crate) const SHARED_MAC: &str = "## This Mac is shared\n\n\
      Several agents work on this Mac at once, and they share its memory and cores. Run tests and \
      builds with at most two workers: Playwright `--workers=2`, Vitest and Jest `--maxWorkers=2`, \
      pytest `-n 2`, Cargo `-j 2`, and the like for any other runner, whatever its config says. \
-     Run the tests for what you changed rather than every suite, one run at a time, and stop the \
-     dev servers and watchers you started once you are done with them.\n\n";
+     Run the tests for what you changed rather than every suite, one run at a time.\n\n\
+     Dev servers and watchers you started: stop them only when the whole task is finished (your \
+     final summary, or the user says they are done), not after each test run or check. While the \
+     task goes on, the user may be looking at a server in their own browser, so do not stop or \
+     restart one without telling them first. Use a port that is free (check with \
+     `lsof -nP -iTCP:<port> -sTCP:LISTEN`), and never stop a server you did not start.\n\n";
 
 #[cfg(test)]
 mod tests {
@@ -151,5 +155,14 @@ mod tests {
         let _ = child.kill();
         let _ = child.wait();
         assert_eq!(nice, AGENT_NICE);
+    }
+
+    #[test]
+    fn agents_stop_their_dev_servers_only_when_the_whole_task_is_finished() {
+        // "Once you are done with them" was read as after each check, and
+        // the server the user was looking at went away (PANE-22).
+        assert!(SHARED_MAC.contains("only when the whole task is finished"));
+        assert!(SHARED_MAC.contains("without telling them first"));
+        assert!(!SHARED_MAC.contains("once you are done with them"));
     }
 }

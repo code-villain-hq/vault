@@ -594,10 +594,15 @@ Each of them can also run as a conversation the app draws, over ACP (§20).
   context file, that the Mac is shared: tests and builds with at most two
   workers (Playwright `--workers=2`, Vitest and Jest `--maxWorkers=2`,
   pytest `-n 2`, Cargo `-j 2`), only the tests for what changed, one run
-  at a time, and its dev servers and watchers stopped when done. The test
-  runners read no worker count from the environment, so the app cannot
-  set it for them; and one agent's runner started as many node workers as
-  the Mac has cores.
+  at a time. Its dev servers and watchers are stopped only when the whole
+  task is finished (its final summary, or the user saying it is done), not
+  after each test run or check; while the task goes on, one is stopped or
+  restarted only after telling the user, it takes a free port, and it never
+  stops a server it did not start. The test runners read no worker count
+  from the environment, so the app cannot set it for them; and one agent's
+  runner started as many node workers as the Mac has cores. "Stop them once
+  you are done with them" was read as after each check, and an agent
+  stopped the dev server the user was still looking at.
 - **PANE-23** A click on a link an agent prints in a terminal MUST open it
   in the browser, without asking, when it is a web or mail link. Any other
   link (`file://`, a custom scheme) is not opened, and the user is told to
