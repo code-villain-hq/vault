@@ -575,6 +575,12 @@ sets `GIT_OPTIONAL_LOCKS=0` (the status poll must not take `index.lock`
 while an agent commits) and `GIT_TERMINAL_PROMPT=0`. It also uses the login
 shell's PATH, so hooks find `node`.
 
+A command that talks to a remote has a time limit (`git/deadline.rs`):
+two minutes for fetch, push, ls-remote and pull, twenty for clone. Past it,
+git and its ssh are killed as one process group and the error says so
+(`git::stopped` tells it apart). Nothing in git or ssh times out a key
+agent that has stopped answering.
+
 The user's own git config applies to every git the app runs, so anything
 the app relies on is spelled out:
 

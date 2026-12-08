@@ -374,17 +374,30 @@ fn update_from_base_inner(state: &AppState, task_id: String, picks: Vec<UpdatePi
         }
     })?;
     // Every repository at once, but base then branch within each: two
-    // fetches at once in one repository race for its FETCH_HEAD.
-    std::thread::scope(|scope| {
-        for (c, by) in &checkouts {
-            let (dir, branch) = (PathBuf::from(&c.path), &task.branch);
-            scope.spawn(move || {
-                git::fetch_bases(&[(dir.clone(), c.base.clone())]);
-                if *by == git::UpdateBy::Rebase {
-                    git::fetch_branch(&dir, branch);
-                }
-            });
-        }
+    // fetches at once in one repository race for its FETCH_HEAD. A fetch
+    // the remote gave no answer to is that repository's error (UPD-9).
+    let stopped: Vec<(String, String)> = std::thread::scope(|scope| {
+        let fetches: Vec<_> = checkouts
+            .iter()
+            .map(|(c, by)| {
+                let (dir, branch) = (PathBuf::from(&c.path), &task.branch);
+                scope.spawn(move || {
+                    git::fetch_base_for_update(&dir, &c.base)?;
+                    if *by == git::UpdateBy::Rebase {
+                        git::fetch_branch(&dir, branch);
+                    }
+                    Ok::<_, crate::error::Error>(())
+                })
+            })
+            .collect();
+        checkouts
+            .iter()
+            .zip(fetches)
+            .filter_map(|((c, _), h)| match h.join() {
+                Ok(Err(e)) => Some((c.id.clone(), e.to_string())),
+                _ => None,
+            })
+            .collect()
     });
 
     let mut out = Vec::new();
@@ -399,6 +412,11 @@ fn update_from_base_inner(state: &AppState, task_id: String, picks: Vec<UpdatePi
             conflicts: Vec::new(),
             detail: String::new(),
         };
+        if let Some((_, why)) = stopped.iter().find(|(id, _)| *id == checkout.id) {
+            row.detail = why.clone();
+            out.push(row);
+            continue;
+        }
         let dir = PathBuf::from(&checkout.path);
         // Read before the rebase: afterwards the local branch no longer
         // follows on from it, and it is the one commit a push may replace.

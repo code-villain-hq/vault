@@ -918,8 +918,14 @@ each repo its own team's way.
   merge base). Only the Open pull request dialog had the field, and that is
   shut once every repo has a PR: a stacked base merged and deleted upstream
   could not be moved off.
+- **UPD-9** A repo whose base fetch gets no answer within two minutes MUST
+  be stopped and not updated, and its row says why: the remote, or the SSH
+  key agent, stopped answering. An agent hung after four days of uptime
+  left six fetches waiting for 40 minutes, and the dialog said "Fetching
+  and updating…" until the app was quit. Updated against the base as last
+  fetched, it would have said "already up to date" when it may not be.
 
-Code: `commands/diff.rs` (`update_from_base`), `git.rs`,
+Code: `commands/diff.rs` (`update_from_base`), `git.rs`, `git/deadline.rs` (UPD-9),
 `git/upkeep.rs` (`update_style`), `commands/landed.rs` and `git/landed.rs` (UPD-6 after a merge), `UpdateFromBase.tsx`.
 
 Known gaps:

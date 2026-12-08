@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 
+pub use deadline::stopped;
+
+mod deadline;
 mod landed;
 mod no_push;
 mod only;
@@ -73,7 +76,7 @@ fn command(dir: &Path, args: &[&str]) -> Command {
 /// Private on purpose: a hand-written argument list elsewhere skips the flags
 /// this file adds against the user's own git config. Add a named function.
 fn run(dir: &Path, args: &[&str]) -> Result<String> {
-    let out = command(dir, args).output().map_err(|e| {
+    let out = output(dir, args).map_err(|e| {
         // The common cause is a missing working directory, not a missing
         // git. Saying "failed to run git: No such file or directory" sends
         // people looking for the wrong problem.
@@ -84,6 +87,9 @@ fn run(dir: &Path, args: &[&str]) -> Result<String> {
         }
     })?;
 
+    let Some(out) = out else {
+        return Err(Error::Git(deadline::message(args, deadline::limit(args).unwrap_or_default())));
+    };
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
         return Err(Error::Git(if stderr.is_empty() {
@@ -93,6 +99,15 @@ fn run(dir: &Path, args: &[&str]) -> Result<String> {
         }));
     }
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+/// `command(dir, args).output()`, stopped when one that talks to a remote
+/// runs past its limit (`git/deadline.rs`): `None` then.
+fn output(dir: &Path, args: &[&str]) -> std::io::Result<Option<std::process::Output>> {
+    match deadline::limit(args) {
+        Some(limit) => deadline::output_within(command(dir, args), limit),
+        None => command(dir, args).output().map(Some),
+    }
 }
 
 /// What to do about a failure its message does not explain.
@@ -281,9 +296,8 @@ pub fn fetch_branch(dir: &Path, branch: &str) {
     if branch.trim().is_empty() || branch.starts_with('-') || fetch_tracking(dir, branch).is_ok() {
         return;
     }
-    let gone = command(dir, &["ls-remote", "--exit-code", "--heads", "origin", &format!("refs/heads/{branch}")])
-        .output()
-        .is_ok_and(|o| o.status.code() == Some(2));
+    let gone = output(dir, &["ls-remote", "--exit-code", "--heads", "origin", &format!("refs/heads/{branch}")])
+        .is_ok_and(|o| o.is_some_and(|o| o.status.code() == Some(2)));
     if gone {
         let _ = run(dir, &["update-ref", "-d", &format!("refs/remotes/origin/{branch}")]);
     }
@@ -300,6 +314,16 @@ fn check_names(branch: &str, base: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The base fetch before Update from base (UPD-9): an error only when the
+/// remote gave no answer in time. Any other failure is what `fetch_base`
+/// lets pass: offline, or no `origin`.
+pub fn fetch_base_for_update(repo: &Path, base: &str) -> Result<()> {
+    match fetch_tracking(repo, base) {
+        Err(e) if stopped(&e) => Err(e),
+        _ => Ok(()),
+    }
 }
 
 /// `fetch_base` for several repositories at once.
