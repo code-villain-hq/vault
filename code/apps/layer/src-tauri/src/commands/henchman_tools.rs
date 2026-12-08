@@ -4,7 +4,6 @@
 //! HEN-8); a restart for an agent that exited by itself (HEN-10). Listed
 //! for, and answered to, the Henchman alone.
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
@@ -21,7 +20,8 @@ use crate::pty::{Activity, PaneInfo, PaneKind};
 
 use super::github::CheckoutPr;
 use super::henchman::{is_caller, is_henchman};
-use super::panes::{hand_over, open_chat, typeable, Resume, CHAT_TASK_ID};
+use super::pane_tell::tell_from;
+use super::panes::{open_chat, Resume, CHAT_TASK_ID};
 use super::AppState;
 
 /// Where a message too long to type is left for a terminal agent.
@@ -536,32 +536,7 @@ fn read(state: &AppState, pane_id: &str, lines: usize) -> Result<Value> {
 }
 
 pub(crate) fn tell(state: &AppState, pane_id: &str, text: &str) -> Result<Value> {
-    let info = state.ptys.info(pane_id)?;
-    if is_henchman(&info) {
-        return Err(Error::Other("that pane is you".into()));
-    }
-    if info.kind != PaneKind::Agent {
-        return Err(Error::Other("that is a shell: pane_tell is for agents and chats".into()));
-    }
-    if !info.running {
-        return Err(Error::Other(format!("{} has exited", pane_name(&info))));
-    }
-    // Typed into a permission question, a message picks one of its answers.
-    if !info.acp && info.activity == Activity::Asking {
-        return Err(Error::Other(format!(
-            "{} is at a permission question, which only the user answers: tell them",
-            pane_name(&info)
-        )));
-    }
-    let text = format!("[villain-layer · from the Henchman] {text}");
-    if info.task_id == CHAT_TASK_ID {
-        let typed = if info.acp { text } else { typeable(Some(Path::new(&info.cwd)), MESSAGE_FILE, &text)? };
-        state.ptys.submit(pane_id, &typed)?;
-    } else {
-        let task = state.config.task(&info.task_id)?;
-        hand_over(state, &task, pane_id, MESSAGE_FILE, &text)?;
-    }
-    Ok(json!({ "told": pane_name(&info) }))
+    tell_from(state, pane_id, text, "the Henchman", MESSAGE_FILE)
 }
 
 /// Restart an agent that exited by itself (HEN-10), but not one the

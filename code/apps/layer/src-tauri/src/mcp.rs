@@ -276,6 +276,7 @@ async fn dispatch(app: &AppHandle, method: &str, params: Value, caller: Option<&
                     .chain(commands::epic_tools())
                     .chain(commands::henchman_tools(app, caller))
                     .chain(commands::routine_tools(app, caller))
+                    .chain(commands::chat_tell_tools(app, caller))
                     .chain(commands::tracker_tools(uses)),
             );
             Ok(json!({ "tools": all }))
@@ -768,6 +769,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
         n if commands::epic_owns(n) => commands::epic_call(app, n, args, caller).await,
         n if commands::henchman_owns(n) => commands::henchman_call(app, n, args, caller).await,
         n if commands::routine_owns(n) => commands::routine_call(app, n, args, caller).await,
+        n if commands::chat_tell_owns(n) => commands::chat_tell_call(app, args, caller).await,
 
         "slack_delete" => {
             let links: Vec<String> = args
@@ -973,6 +975,7 @@ mod tests {
                 .chain(details::tools())
                 .chain(commands::epic_tools())
                 .chain(commands::routine_listed())
+                .chain(commands::chat_tell_listed())
                 .chain(commands::routine_needs::needs_tools()),
         );
         all.extend(
@@ -1203,6 +1206,10 @@ mod tests {
         // A CLI run by hand sends no pane, or one the app never started.
         assert_eq!(caller_chat(&ptys, None), None);
         assert_eq!(caller_chat(&ptys, Some("no-such-pane")), None);
+        // Only a chat passes a message to a task's agents (CHAT-9).
+        assert!(commands::chat_tell_offered(&ptys, Some(&chat)));
+        assert!(!commands::chat_tell_offered(&ptys, Some(&in_task)));
+        assert!(!commands::chat_tell_offered(&ptys, None));
         for id in [chat, in_task] {
             let _ = ptys.close(&id);
         }

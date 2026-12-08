@@ -816,6 +816,7 @@ for (const file of [
   "src-tauri/src/commands/signals.rs",
   "src-tauri/src/commands/finish_tool.rs",
   "src-tauri/src/commands/epic_tools.rs",
+  "src-tauri/src/commands/chat_tell.rs",
   "src-tauri/src/commands/lessons.rs",
   "src-tauri/src/commands/henchman_tools.rs",
   "src-tauri/src/commands/tracker_tools.rs",

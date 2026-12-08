@@ -755,6 +755,15 @@ integrations, the app's tools, the repos and the tasks in flight.
   ordinary chat or explicitly forgetting a waiting chat removes its
   details. A close while still linked to a Slack thread retains them.
   Details MUST NOT change pins, their order, or Slack thread links.
+- **CHAT-9** A chat's agent MUST be able to pass one message to the
+  running agents of a task with `task_tell`, naming the task by its ticket
+  key, task id or name. Each is told as `pane_tell` tells one (HEN-4):
+  typed into its terminal or sent as a prompt over ACP, marked as from a
+  chat. One at a permission question is left out, with why. With no agent
+  running in the task, nothing is sent and the chat is told so, to tell
+  the user. Only chats get it; the Henchman has `pane_tell`. The Slack
+  bot's chat heard, in its thread, a clue for the agent working on a
+  ticket, and could only leave it as a comment the agent might never read.
 
 ### Local item details (Chat and Work)
 
@@ -1765,6 +1774,7 @@ never hold credentials themselves.
 | `order_remove` | the Henchman's: drop a standing order (HEN-7) | |
 | `leave_alone` | the Henchman's: hear nothing of a task or chat until handed back (HEN-8) | |
 | `need_you` | the Henchman's: reach the user, a banner and a count on the dock, for what really needs them (HEN-13) | |
+| `task_tell` | a chat's: one message to a task's running agents, by ticket key, task id or name (CHAT-9) | |
 | `list_routines` | a chat's: the routines on this Mac, when each runs next, and its newest runs (ROUT-11) | |
 | `create_routine` | a chat's: make a routine, its prompt, what starts it, its agent and limits (ROUT-11, ROUT-12, ROUT-18); made off when it starts on a ticket or a signal | |
 | `update_routine` | a chat's: change a routine; a field left out stays (ROUT-11) | confirm, to turn on one that starts on a ticket or a signal, or raise a limit |
