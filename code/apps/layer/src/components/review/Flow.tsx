@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Modal } from "../ui";
 import { useUiPrefs } from "../useUiPrefs";
 import "./flow.css";
 
@@ -56,8 +57,10 @@ function useDrawnTheme(): string {
 export function Flow({ source }: { source: string }) {
   const id = `rv-flow-${useId().replace(/[^\w-]/g, "")}`;
   const theme = useDrawnTheme();
-  const box = useRef<HTMLDivElement>(null);
+  const [svg, setSvg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [large, setLarge] = useState(false);
+  const open = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     let gone = false;
@@ -71,8 +74,8 @@ export function Flow({ source }: { source: string }) {
           themeVariables: colours(),
           sequence: { useMaxWidth: true, mirrorActors: false },
         });
-        const { svg } = await m.render(id, source);
-        if (!gone && box.current) box.current.innerHTML = svg;
+        const drawn = await m.render(id, source);
+        if (!gone) setSvg(drawn.svg);
       })
       .catch(() => {
         // Mermaid leaves its error drawing in the page under the id.
@@ -84,6 +87,11 @@ export function Flow({ source }: { source: string }) {
     };
   }, [id, source, theme]);
 
+  // Mermaid's strict mode has stripped scripts and links from it.
+  useLayoutEffect(() => {
+    if (open.current) open.current.innerHTML = svg ?? "";
+  }, [svg]);
+
   if (failed) {
     return (
       <div className="rv-flow">
@@ -92,7 +100,169 @@ export function Flow({ source }: { source: string }) {
       </div>
     );
   }
-  return <div className="rv-flow" ref={box} aria-label="How the change flows" role="img" />;
+  return (
+    <>
+      <button
+        ref={open}
+        type="button"
+        className="rv-flow rv-flow-open"
+        aria-label="How the change flows. Open it large"
+        title="Open large"
+        disabled={!svg}
+        onClick={() => setLarge(true)}
+      />
+      {large && svg && <LargeFlow svg={svg} onClose={() => setLarge(false)} />}
+    </>
+  );
+}
+
+const STEPS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5, 3, 4];
+
+/**
+ * The diagram over the window, to read and zoom (REVW-27): − and + or ⌘ and
+ * the wheel or a pinch zoom, the wheel or a drag moves it, Fit shows it whole.
+ */
+function LargeFlow({ svg, onClose }: { svg: string; onClose: () => void }) {
+  const view = useRef<HTMLDivElement>(null);
+  const size = useRef({ width: 0, height: 0 });
+  const [zoom, setZoom] = useState<number | null>(null);
+
+  const fit = useCallback(() => {
+    const box = view.current;
+    const { width, height } = size.current;
+    if (!box || !width || !height) return 1;
+    return Math.min(4, (box.clientWidth - 32) / width, (box.clientHeight - 32) / height);
+  }, []);
+
+  // The drawing's own size, from its viewBox: Mermaid sizes it to its box.
+  useLayoutEffect(() => {
+    if (!view.current) return;
+    view.current.innerHTML = svg;
+    const drawing = view.current.querySelector("svg");
+    const vb = drawing?.viewBox.baseVal;
+    if (!drawing || !vb) return;
+    size.current = { width: vb.width, height: vb.height };
+    drawing.removeAttribute("width");
+    drawing.removeAttribute("height");
+    drawing.style.maxWidth = "none";
+    setZoom(fit());
+  }, [svg, fit]);
+
+  useLayoutEffect(() => {
+    const drawing = view.current?.querySelector("svg");
+    if (!drawing || zoom === null) return;
+    drawing.style.width = `${size.current.width * zoom}px`;
+    drawing.style.height = `${size.current.height * zoom}px`;
+  }, [zoom]);
+
+  const step = useCallback((by: 1 | -1) => {
+    setZoom((z) => {
+      const now = z ?? 1;
+      const next =
+        by > 0
+          ? STEPS.find((s) => s > now + 0.001)
+          : [...STEPS].reverse().find((s) => s < now - 0.001);
+      return next ?? now;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "+" || e.key === "=") step(1);
+      else if (e.key === "-") step(-1);
+      else if (e.key === "0") setZoom(fit());
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [step, fit]);
+
+  // ⌘ or Ctrl with the wheel, and a trackpad pinch (which WebKit sends as
+  // the wheel with Ctrl), zoom; passive: false, so the page does not zoom.
+  useEffect(() => {
+    const box = view.current;
+    if (!box) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom((z) => Math.min(4, Math.max(0.25, (z ?? 1) * Math.exp(-e.deltaY / 200))));
+    };
+    box.addEventListener("wheel", onWheel, { passive: false });
+    return () => box.removeEventListener("wheel", onWheel);
+  }, []);
+
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = view.current;
+    if (!box || e.button !== 0) return;
+    drag.current = { x: e.clientX, y: e.clientY, left: box.scrollLeft, top: box.scrollTop };
+    box.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = view.current;
+    const from = drag.current;
+    if (!box || !from) return;
+    box.scrollLeft = from.left - (e.clientX - from.x);
+    box.scrollTop = from.top - (e.clientY - from.y);
+  };
+  const onPointerUp = () => {
+    drag.current = null;
+  };
+
+  return (
+    <Modal
+      title="How it flows"
+      className="rv-flow-large"
+      onClose={onClose}
+      toolbar={
+        <div className="rv-flow-zoom">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => step(-1)}
+            title="Smaller (−)"
+            aria-label="Smaller"
+          >
+            −
+          </button>
+          <span className="rv-flow-zoom-at">
+            {zoom === null ? "" : `${Math.round(zoom * 100)}%`}
+          </span>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => step(1)}
+            title="Larger (+)"
+            aria-label="Larger"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => setZoom(fit())}
+            title="Show it whole (0)"
+          >
+            Fit
+          </button>
+          <span className="rv-flow-zoom-hint">⌘ and scroll or pinch to zoom, drag to move</span>
+        </div>
+      }
+    >
+      <div
+        ref={view}
+        className="rv-flow-view"
+        role="img"
+        aria-label="How the change flows"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      />
+    </Modal>
+  );
 }
 
 /**

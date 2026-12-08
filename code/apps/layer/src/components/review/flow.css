@@ -24,6 +24,60 @@
   height: auto;
   margin: 0 auto;
 }
+/* The diagram is a button: a click opens it large. */
+.rv-flow-open {
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: zoom-in;
+}
+.rv-flow-open:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+.rv-flow-large.modal {
+  max-width: 94vw;
+  width: 94vw;
+  height: 90vh;
+}
+.rv-flow-large .modal-body {
+  padding: 0;
+  display: flex;
+  overflow: hidden;
+}
+.rv-flow-view {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  cursor: grab;
+  user-select: none;
+  background: var(--panel);
+}
+.rv-flow-view:active {
+  cursor: grabbing;
+}
+.rv-flow-view svg {
+  display: block;
+  margin: 0 auto;
+}
+.rv-flow-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rv-flow-zoom-at {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: var(--type-ui-small-size);
+}
+.rv-flow-zoom-hint {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: var(--type-ui-small-size);
+}
 .rv-flow-note {
   margin: 0 0 6px;
   font-size: var(--read-small);

@@ -5523,7 +5523,9 @@ what is posted.
   none when the change has no flow to show, like a rename. The summary shows it under its
   repository's row as "How it flows", in the theme's colours, redrawn
   when the theme changes; it is the reviewer's text, drawn without
-  scripts or links. One that is not a sequence diagram or flowchart,
+  scripts or links. A click opens it large over the window, to zoom
+  (− and +, ⌘ and the wheel, a pinch; Fit shows it whole) and to move
+  by dragging. One that is not a sequence diagram or flowchart,
   longer than 6,000 characters, or that would break the pull request's
   section is dropped; one Mermaid cannot draw shows as the text it is.
   The pull request's section folds it under the findings ("How it
