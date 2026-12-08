@@ -7,6 +7,7 @@ pub use code_villain_sync::{Actor, GuestView, ValidationError, Write};
 
 use crate::agent_model::{AgentModelCreate, AgentModelPatch};
 use crate::connection::{ConnectionCreate, ConnectionPatch};
+use crate::lesson::{LessonCreate, LessonPatch};
 use crate::log_source::{LogSourceCreate, LogSourcePatch};
 use crate::note::{NoteCreate, NotePatch};
 use crate::repository::{RepositoryCreate, RepositoryPatch};
@@ -24,6 +25,7 @@ pub enum ModelKind {
     LogSource,
     AgentModel,
     Note,
+    Lesson,
     User,
 }
 
@@ -34,6 +36,7 @@ impl ModelKind {
         ModelKind::LogSource,
         ModelKind::AgentModel,
         ModelKind::Note,
+        ModelKind::Lesson,
         ModelKind::User,
     ];
 
@@ -45,6 +48,7 @@ impl ModelKind {
             ModelKind::LogSource => "log_sources",
             ModelKind::AgentModel => "agent_models",
             ModelKind::Note => "notes",
+            ModelKind::Lesson => "lessons",
             ModelKind::User => "workspace_users",
         }
     }
@@ -57,6 +61,7 @@ impl ModelKind {
             ModelKind::LogSource => "LogSource",
             ModelKind::AgentModel => "AgentModel",
             ModelKind::Note => "Note",
+            ModelKind::Lesson => "Lesson",
             ModelKind::User => "User",
         }
     }
@@ -78,7 +83,7 @@ impl ModelKind {
     }
 
     /// What a guest syncs: the repositories they've been added to and their
-    /// notes; the connections and the agents' models, so their agents work
+    /// notes and lessons; the connections and the agents' models, so their agents work
     /// there; no log sources; and the admins, the members, and the guests
     /// who share a repository with them.
     pub fn guest_view(self) -> GuestView {
@@ -86,7 +91,7 @@ impl ModelKind {
             ModelKind::Repository => GuestView::Where(
                 "t.id IN (SELECT repository_id FROM repository_access WHERE user_id = $viewer)",
             ),
-            ModelKind::Note => GuestView::Where(
+            ModelKind::Note | ModelKind::Lesson => GuestView::Where(
                 "t.repo IN (SELECT r.remote_key FROM repositories r \
                  JOIN repository_access a ON a.repository_id = r.id \
                  WHERE r.workspace_id = t.workspace_id AND a.user_id = $viewer)",
@@ -109,6 +114,7 @@ impl ModelKind {
             ModelKind::LogSource => check::<LogSourceCreate>(data),
             ModelKind::AgentModel => check::<AgentModelCreate>(data),
             ModelKind::Note => check::<NoteCreate>(data),
+            ModelKind::Lesson => check::<LessonCreate>(data),
             ModelKind::User => Err(ValidationError("users are read-only".into())),
         }
     }
@@ -121,6 +127,7 @@ impl ModelKind {
             ModelKind::LogSource => check::<LogSourcePatch>(data),
             ModelKind::AgentModel => check::<AgentModelPatch>(data),
             ModelKind::Note => check::<NotePatch>(data),
+            ModelKind::Lesson => check::<LessonPatch>(data),
             ModelKind::User => Err(ValidationError("users are read-only".into())),
         }
     }

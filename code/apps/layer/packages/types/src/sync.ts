@@ -8,6 +8,9 @@ import type { AgentModelPatch } from "./generated/AgentModelPatch";
 import type { Connection } from "./generated/Connection";
 import type { ConnectionCreate } from "./generated/ConnectionCreate";
 import type { ConnectionPatch } from "./generated/ConnectionPatch";
+import type { Lesson } from "./generated/Lesson";
+import type { LessonCreate } from "./generated/LessonCreate";
+import type { LessonPatch } from "./generated/LessonPatch";
 import type { LogSource } from "./generated/LogSource";
 import type { LogSourceCreate } from "./generated/LogSourceCreate";
 import type { LogSourcePatch } from "./generated/LogSourcePatch";
@@ -37,5 +40,6 @@ export type Schema = {
   LogSource: { record: LogSource; create: LogSourceCreate; patch: LogSourcePatch };
   AgentModel: { record: AgentModel; create: AgentModelCreate; patch: AgentModelPatch };
   Note: { record: Note; create: NoteCreate; patch: NotePatch };
+  Lesson: { record: Lesson; create: LessonCreate; patch: LessonPatch };
   User: { record: User; create: never; patch: never };
 };

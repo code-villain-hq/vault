@@ -694,3 +694,86 @@ async fn an_older_layers_specs_in_app_is_taken_as_spec_commit_and_its_false_chan
     let read = app.records(&ada, &workspace, "Repository").await;
     assert_eq!(read[0]["spec_commit"], "own");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn lessons_wait_in_the_workspace_and_a_guest_adds_them_only_where_they_work(pool: PgPool) {
+    let app = App::new(pool);
+    let (ada, workspace) = app.signup("Ada", "Code Villain").await;
+    for remote in ["github.com/code-villain/api", "github.com/code-villain/web"] {
+        let added = create(&app, &ada, &workspace, "Repository", repository(remote)).await;
+        assert_eq!(added.status, StatusCode::OK, "{}", added.body);
+    }
+    let lesson = |repo: &str| json!({ "repo": repo, "text": "After a bulk replace, check git diff.", "evidence": "PR #93" });
+    let added = create(
+        &app,
+        &ada,
+        &workspace,
+        "Lesson",
+        lesson("github.com/code-villain/api"),
+    )
+    .await;
+    assert_eq!(added.status, StatusCode::OK, "{}", added.body);
+    let id = app.records(&ada, &workspace, "Lesson").await[0]["id"].clone();
+
+    // Taken by a Lessons task, then open again when it goes (LESN-7).
+    for taken in [json!("task-1"), Value::Null] {
+        let changed = app
+            .sync(
+                &ada,
+                &workspace,
+                json!([{ "action": "update", "model": "Lesson", "id": id,
+                         "data": { "taken_by": taken, "taken_name": taken } }]),
+            )
+            .await;
+        assert_eq!(changed.status, StatusCode::OK, "{}", changed.body);
+        assert_eq!(
+            app.records(&ada, &workspace, "Lesson").await[0]["taken_by"],
+            taken
+        );
+    }
+
+    let api = app
+        .records(&ada, &workspace, "Repository")
+        .await
+        .into_iter()
+        .find(|r| r["remote_key"] == "github.com/code-villain/api")
+        .unwrap()["id"]
+        .clone();
+    let token = app.invite(&ada, &workspace, "guest").await;
+    let gus = app.join("Gus", &token).await;
+    let gus_id: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE email = 'gus@example.com'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert!(app.records(&gus, &workspace, "Lesson").await.is_empty());
+    let access = format!("/api/w/{workspace}/members/{gus_id}/access");
+    let given = app
+        .call("PUT", &access, Some(&ada), Some(json!({ "items": [api] })))
+        .await;
+    assert_eq!(given.status, StatusCode::NO_CONTENT, "{}", given.body);
+    assert_eq!(app.records(&gus, &workspace, "Lesson").await.len(), 1);
+
+    let theirs = create(
+        &app,
+        &gus,
+        &workspace,
+        "Lesson",
+        lesson("github.com/code-villain/api"),
+    )
+    .await;
+    assert_eq!(theirs.status, StatusCode::OK, "{}", theirs.body);
+    let elsewhere = create(
+        &app,
+        &gus,
+        &workspace,
+        "Lesson",
+        lesson("github.com/code-villain/web"),
+    )
+    .await;
+    assert_eq!(
+        elsewhere.status,
+        StatusCode::FORBIDDEN,
+        "{}",
+        elsewhere.body
+    );
+}

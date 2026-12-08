@@ -7,4 +7,4 @@
  * create and patch types; the compiler points at every `match` to extend.
  * See "Adding a synced model" in AGENTS.md.
  */
-export type ModelKind = "Repository" | "Connection" | "LogSource" | "AgentModel" | "Note" | "User";
+export type ModelKind = "Repository" | "Connection" | "LogSource" | "AgentModel" | "Note" | "Lesson" | "User";

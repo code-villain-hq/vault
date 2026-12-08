@@ -5,7 +5,8 @@
 
 use code_villain_sync::Rules;
 use layer_domain::{
-    Actor, ConnectionKind, ModelKind, NOTES_PER_REPO, Operation, remote_key, specs_in_app,
+    Actor, ConnectionKind, LESSONS_PER_REPO, ModelKind, NOTES_PER_REPO, Operation, remote_key,
+    specs_in_app,
 };
 use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
@@ -84,6 +85,15 @@ impl Rules for Layer {
                     )));
                 }
             }
+            ModelKind::Lesson => {
+                let repo = row.get("repo").and_then(Value::as_str).unwrap_or_default();
+                if lesson_count(db, actor, repo).await? >= LESSONS_PER_REPO as i64 {
+                    return Err(SyncError::Invalid(format!(
+                        "This repository already has {LESSONS_PER_REPO} lessons; work on them \
+                         before adding more."
+                    )));
+                }
+            }
             ModelKind::Connection => {
                 if let (Some(kind), Some(settings)) = (kind_of(row), row.get("settings")) {
                     check_github_hosts(db, actor, kind, settings).await?;
@@ -143,7 +153,8 @@ impl Rules for Layer {
             ModelKind::Connection
             | ModelKind::LogSource
             | ModelKind::AgentModel
-            | ModelKind::Note => Ok(Vec::new()),
+            | ModelKind::Note
+            | ModelKind::Lesson => Ok(Vec::new()),
             ModelKind::User => Err(SyncError::Invalid(format!(
                 "{} records can't be deleted this way",
                 model.name()
@@ -198,6 +209,16 @@ async fn is_admin(db: &mut PgConnection, actor: Actor) -> Result<bool, SyncError
 async fn note_count(db: &mut PgConnection, actor: Actor, repo: &str) -> Result<i64, SyncError> {
     Ok(
         sqlx::query_scalar("SELECT count(*) FROM notes WHERE workspace_id = $1 AND repo = $2")
+            .bind(actor.workspace_id)
+            .bind(repo)
+            .fetch_one(&mut *db)
+            .await?,
+    )
+}
+
+async fn lesson_count(db: &mut PgConnection, actor: Actor, repo: &str) -> Result<i64, SyncError> {
+    Ok(
+        sqlx::query_scalar("SELECT count(*) FROM lessons WHERE workspace_id = $1 AND repo = $2")
             .bind(actor.workspace_id)
             .bind(repo)
             .fetch_one(&mut *db)

@@ -55,6 +55,15 @@ export function createSyncClient(options: {
           ...timestamps(),
         };
       },
+      Lesson: () => ({
+        workspace_id,
+        evidence: "",
+        source: "",
+        written_at: new Date().toISOString(),
+        taken_by: null,
+        taken_name: null,
+        ...timestamps(),
+      }),
     },
     onReject: (_transaction, error) => options.onRefused(error.message),
   });

@@ -5,7 +5,7 @@
 //!
 //! Only what a team sets up together syncs: the repositories it works on,
 //! the connections to Jira, GitHub, Slack and Grafana, the log sources
-//! agents read, the models each agent offers, and repo notes. Tasks, panes,
+//! agents read, the models each agent offers, repo notes and lessons. Tasks, panes,
 //! runs and messages stay on the Mac that has them. So does everything that
 //! is one person's own: tokens, the Jira email, Slack's notify switches, an
 //! AWS profile, and where each clone is on disk.
@@ -15,6 +15,7 @@
 mod account;
 mod agent_model;
 mod connection;
+mod lesson;
 mod log_source;
 mod model;
 mod note;
@@ -32,6 +33,7 @@ pub use connection::{
     GithubSettings, GithubSourcesSettings, GrafanaSettings, JiraSettings, SlackSettings, StartTo,
     TicketFlow, TrackerKind, TrackerSettings, github_address, github_host,
 };
+pub use lesson::{LESSON_MAX, LESSONS_PER_REPO, Lesson, LessonCreate, LessonPatch};
 pub use log_source::{AthenaTable, LogSource, LogSourceCreate, LogSourcePatch};
 pub use model::{Actor, ModelKind, Validate, ValidationError, Write};
 pub use note::{NOTE_MAX, NOTES_PER_REPO, Note, NoteCreate, NotePatch};
