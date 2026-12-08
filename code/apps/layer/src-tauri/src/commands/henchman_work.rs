@@ -105,6 +105,14 @@ pub(crate) fn task_work(
     if state.config.with(|c| c.henchman.left_alone.contains(&task.id)) {
         return Err(Error::Other(format!("the user left {key} alone: tell them instead")));
     }
+    // Its epic's chat drives it (HEN-8): only the user's own word moves it.
+    if !asked {
+        let all = state.ptys.list(None);
+        let panes: Vec<&PaneInfo> = all.iter().collect();
+        if state.config.with(|c| super::henchman_orders::driven_by_epic_chats(&c.tasks, &panes).contains(&task.id)) {
+            return Err(Error::Other(format!("{key}'s epic chat is driving it: tell the user instead")));
+        }
+    }
     let agents: Vec<PaneInfo> =
         state.ptys.list(Some(&task.id)).into_iter().filter(|p| p.kind == PaneKind::Agent).collect();
     let open_pr = state

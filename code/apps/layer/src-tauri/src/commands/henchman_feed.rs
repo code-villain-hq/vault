@@ -19,7 +19,7 @@ use crate::config::StandingOrder;
 use crate::pty::{Activity, PaneInfo, PaneKind};
 
 use super::henchman::is_henchman;
-use super::henchman_orders::key_of;
+use super::henchman_orders::{driven_by_epic_chats, key_of};
 use super::henchman_tools::{cut, last_turn, pane_name};
 use super::panes::CHAT_TASK_ID;
 use super::AppState;
@@ -135,8 +135,9 @@ pub struct HenchmanFeed {
 }
 
 /// Whose turns the Henchman hears of while it runs: every agent and chat
-/// but itself and those the user left alone. Attention keeps quiet about the
-/// same ones (HEN-13).
+/// but itself, those the user left alone, and an epic's and its sub-tasks'
+/// while the epic's chat runs (HEN-8). Attention keeps quiet about the same
+/// ones (HEN-13).
 pub(crate) struct Heard {
     on: bool,
     alone: Vec<String>,
@@ -144,10 +145,13 @@ pub(crate) struct Heard {
 }
 
 impl Heard {
-    pub(crate) fn new(state: &AppState, henchman: bool) -> Self {
+    pub(crate) fn new(state: &AppState, henchman: bool, panes: &[(PaneInfo, bool)]) -> Self {
+        let panes: Vec<&PaneInfo> = panes.iter().map(|(p, _)| p).collect();
         let (alone, threads) = state.config.with(|c| {
             let threads: HashSet<String> = c.slack_threads.iter().map(|t| t.room.clone()).collect();
-            (c.henchman.left_alone.clone(), threads)
+            let mut alone = c.henchman.left_alone.clone();
+            alone.extend(driven_by_epic_chats(&c.tasks, &panes));
+            (alone, threads)
         });
         Heard { on: henchman, alone, threads }
     }
@@ -164,7 +168,7 @@ impl Heard {
 impl HenchmanFeed {
     pub fn pass(&mut self, state: &AppState, panes: &[(PaneInfo, bool)]) {
         let henchman = panes.iter().map(|(p, _)| p).find(|p| p.running && is_henchman(p));
-        let ears = Heard::new(state, henchman.is_some());
+        let ears = Heard::new(state, henchman.is_some(), panes);
         let heard = |p: &PaneInfo| ears.hears(p);
         let back = take_interrupted(henchman.is_some());
         let exited = self.newly_exited(panes, heard);

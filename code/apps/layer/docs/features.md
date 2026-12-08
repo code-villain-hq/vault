@@ -4786,6 +4786,11 @@ Slack come later.
   back. A chat is known by its room, so it stays left alone across
   restarts. A chat that answers a Slack thread (§24) is never heard: its
   thread is who it answers to.
+  While an epic's chat runs (EPIC-11), the epic and each of its
+  sub-tasks are left alone the same way, without being listed: the chat
+  brings their questions to the user, and their agents ping as if no
+  Henchman ran (HEN-13). Before, the Henchman answered the sub-tasks'
+  agents itself while the user was steering them from the epic's chat.
 - **HEN-9** The Henchman MUST be told when an agent or chat finishes a
   turn: running, done, at no permission question and with no notice
   (out of budget), the user not yet having looked at it. What finishes
@@ -4835,7 +4840,8 @@ Slack come later.
   a new agent starts on the task with the message as its first prompt,
   the task's last CLI or else the Henchman's, over ACP where it speaks
   it. It is refused while the task's agent works (the Henchman hears
-  when it finishes) or asks the user, for a task left alone (HEN-8), and
+  when it finishes) or asks the user, for a task left alone (HEN-8), for one an
+  epic's running chat drives (HEN-8) unless the user asked, and
   for a task with no agent and no open pull request unless the user
   asked the Henchman to start it (`asked: true`): starting a ticket is
   the user's, and their word is enough, or a routine's the user set up

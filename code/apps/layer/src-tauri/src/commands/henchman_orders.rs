@@ -100,6 +100,30 @@ pub(crate) fn key_of(p: &PaneInfo) -> &str {
     }
 }
 
+/// The tasks an epic's running chat drives (EPIC-11): the epic and each of
+/// its sub-tasks. The Henchman leaves them alone while it runs (HEN-8): the
+/// chat brings their questions to the user, and the Henchman answering them
+/// first took the user's calls away from the chat they were steering.
+pub(crate) fn driven_by_epic_chats(tasks: &[crate::config::Task], panes: &[&PaneInfo]) -> Vec<String> {
+    let chatting: std::collections::HashSet<&str> = panes
+        .iter()
+        .filter(|p| p.running && p.kind == crate::pty::PaneKind::Agent)
+        .map(|p| p.task_id.as_str())
+        .collect();
+    tasks
+        .iter()
+        .filter(|t| {
+            (t.epic && chatting.contains(t.id.as_str()))
+                || t.sub_task.as_ref().is_some_and(|s| chatting.contains(s.epic.as_str()) && is_epic(tasks, &s.epic))
+        })
+        .map(|t| t.id.clone())
+        .collect()
+}
+
+fn is_epic(tasks: &[crate::config::Task], id: &str) -> bool {
+    tasks.iter().any(|t| t.id == id && t.epic)
+}
+
 pub(crate) fn add(app: &AppHandle, state: &AppState, text: &str) -> Result<StandingOrder> {
     let text = text.trim();
     if text.is_empty() {
@@ -309,5 +333,59 @@ mod tests {
         assert!(c.henchman.orders.is_empty());
         let c: AppConfig = serde_json::from_str(r#"{"henchman":{}}"#).unwrap();
         assert!(c.henchman.left_alone.is_empty());
+    }
+
+    fn task(id: &str, epic: bool, of: Option<&str>) -> crate::config::Task {
+        let sub_task = of.map(|e| serde_json::json!({ "epic": e, "title": id }));
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "root": "/tmp", "branch": id, "created_at": chrono::Utc::now(),
+            "epic": epic, "sub_task": sub_task,
+        }))
+        .unwrap()
+    }
+
+    fn agent(task_id: &str, running: bool) -> PaneInfo {
+        let now = chrono::Utc::now();
+        PaneInfo {
+            id: format!("pane-{task_id}"),
+            task_id: task_id.into(),
+            checkout_id: None,
+            kind: crate::pty::PaneKind::Agent,
+            title: "Claude Code".into(),
+            agent_id: Some("claude".into()),
+            cwd: "/tmp".into(),
+            running,
+            exit_code: None,
+            started_at: now,
+            last_output_at: now,
+            notice: None,
+            activity: crate::pty::Activity::Done,
+            activity_since: now,
+            topic: None,
+            acp: true,
+            loop_said: None,
+        }
+    }
+
+    #[test]
+    fn an_epics_running_chat_keeps_the_henchman_off_the_epic_and_its_sub_tasks() {
+        let tasks = [
+            task("epic", true, None),
+            task("sub-1", false, Some("epic")),
+            task("sub-2", false, Some("epic")),
+            task("other-epic", true, None),
+            task("other-sub", false, Some("other-epic")),
+            task("plain", false, None),
+        ];
+        let chat = agent("epic", true);
+        let sub_agent = agent("sub-1", true);
+        let mut driven = driven_by_epic_chats(&tasks, &[&chat, &sub_agent]);
+        driven.sort();
+        assert_eq!(driven, ["epic", "sub-1", "sub-2"]);
+
+        let closed = agent("epic", false);
+        assert!(driven_by_epic_chats(&tasks, &[&closed, &sub_agent]).is_empty(), "a closed chat drives nothing");
+        let on_plain = agent("plain", true);
+        assert!(driven_by_epic_chats(&tasks, &[&on_plain]).is_empty(), "only an epic's chat counts");
     }
 }

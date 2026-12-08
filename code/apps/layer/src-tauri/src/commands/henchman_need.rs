@@ -207,7 +207,7 @@ pub fn henchman_quiet<'a>(state: &AppState, panes: &'a [(PaneInfo, bool)]) -> Co
     if !panes.iter().any(|(p, _)| p.running && is_henchman(p)) {
         return Cow::Borrowed(panes);
     }
-    let heard = Heard::new(state, true);
+    let heard = Heard::new(state, true, panes);
     Cow::Owned(
         panes
             .iter()
