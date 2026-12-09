@@ -1751,7 +1751,7 @@ never hold credentials themselves.
 | `task_set_color` | set or clear a local item color (MCP-6) | |
 | `open_prs` | push and open PRs for a task | asks |
 | `finish_task` | finish a landed task: agents, worktrees, covered branches, ticket to done (TASK-18) | asks |
-| `request_review` | start Layer's review of a task's committed work; the result is on its Review tab (REVW-13) | |
+| `request_review` | start Layer's review of a task's work, committed or not; the result is on its Review tab (REVW-13) | |
 | `answer_review` | answer a finding you were sent: fixed (after a commit) or disputes, with why; shown on the Review tab (REVW-23) | |
 | `pr_images` | offer image files for a repo's open PR, shown there in a section the app owns once the user adds them (PR-13) | |
 | `repo_notes` | a repository's notes, with what changed since each was checked (MEM-5) | |
@@ -5320,11 +5320,19 @@ what is posted.
   (REVW-24).
   Every finished review offers Review again beside its action. Its count is
   the must-fix findings still open, with the live dot while a review runs.
-- **REVW-2** A review MUST be of committed work only: per repository, the
-  commits since the branch point (`git::baseline`) up to its HEAD when the
-  review starts. A repository with no commits is left out. Uncommitted
-  changes are not reviewed, and the tab says how many files have them, as
-  a push does not send them either.
+- **REVW-2** A review MUST be of the work as it stands when it starts,
+  committed or not, so it can be read before anything is committed or
+  pushed: per repository, from the branch point (`git::baseline`) to its
+  HEAD with every uncommitted change on top, staged or not, and new files
+  `.gitignore` lets in. Layer writes that work as a commit on no branch,
+  through a copy of the index, so the worktree, its index and an agent
+  committing beside it are left alone. A repository with nothing since its
+  branch point is left out. A review stays current while the work holds
+  the same files: work reviewed uncommitted and then committed (and pushed)
+  as it was needs no second review, and any edit after it, committed or
+  not, makes it out of date (REVW-10). The tab says how many files are
+  uncommitted, as a push does not send them, and a reviewed repository
+  shows its commit "+ uncommitted".
 - **REVW-3** A review MUST run in three stages, in Lennard's terms: S-1,
   the ticket's requirements (`TICKET.md` and the spec's requirements, so
   a missing requirement is a finding); S-2, each repository on its own,
@@ -5380,8 +5388,10 @@ what is posted.
   the button says so. A finished review never types anything by itself.
   What it sends is what the findings' boxes say (REVW-21).
 - **REVW-10** A review MUST say when it is out of date: when a
-  repository's HEAD is no longer the commit it reviewed, the verdict is
-  "Out of date: N commits since <sha>", and Review runs it again.
+  repository's work no longer holds the files it reviewed (REVW-2), the
+  verdict is "Out of date: N commits since <sha>", or "Out of date:
+  changed since <sha>" for an edit not committed (the sha with
+  "+ uncommitted" when that is what it read), and Review runs it again.
 - **REVW-11** A review MUST build on the one before. The reviewer is given
   the earlier findings with their ids and keeps an id for the same
   problem, so a dismissal holds and the tab can say what is new, fixed or

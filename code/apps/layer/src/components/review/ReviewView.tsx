@@ -44,7 +44,7 @@ function plural(n: number, one: string, many = `${one}s`) {
 function heading(s: ReviewState): string {
   switch (s.verdict) {
     case "none":
-      return s.unreviewed.length > 0 ? "Not reviewed yet" : "Nothing committed to review";
+      return s.unreviewed.length > 0 ? "Not reviewed yet" : "Nothing to review";
     case "reviewing":
       return "Reviewing";
     case "failed":
@@ -52,7 +52,9 @@ function heading(s: ReviewState): string {
     case "stale": {
       const first = s.stale[0];
       if (!first) return "Out of date: a repository has commits the review left out";
-      return `Out of date: ${plural(first.commits_since, "commit")} since ${first.reviewed}`;
+      return first.commits_since > 0
+        ? `Out of date: ${plural(first.commits_since, "commit")} since ${first.reviewed}`
+        : `Out of date: changed since ${first.reviewed}`;
     }
     case "blocked":
       return `${s.must_fix} to fix before you push`;
@@ -200,7 +202,8 @@ export function ReviewView({ task }: { task: TaskView }) {
     setBusy(true);
     try {
       const started = await api.taskReviewStart(task.id);
-      if (started === "nothing") toast("info", "Nothing to review: commit the work first.");
+      if (started === "nothing")
+        toast("info", "Nothing to review: nothing has changed since the branch point.");
       await load(task.id);
     } catch (e) {
       fail(e);
@@ -426,7 +429,7 @@ export function ReviewView({ task }: { task: TaskView }) {
               <span key={r.checkout_id}>
                 {i > 0 && " · "}
                 <b>
-                  {r.repo} {short(r.to)}
+                  {r.repo} {r.uncommitted ? `${short(r.head)} + uncommitted` : short(r.to)}
                 </b>
               </span>
             ))}{" "}
@@ -434,9 +437,9 @@ export function ReviewView({ task }: { task: TaskView }) {
             {record.risk_why.length > 0 && ` · risk: ${record.risk_why.join(", ")}`}
           </>
         ) : state.unreviewed.length > 0 ? (
-          `Commits in ${state.unreviewed.join(" and ")}. Layer reads them against the ticket, and a verifier checks each finding.`
+          `Work in ${state.unreviewed.join(" and ")}, committed or not. Layer reads it against the ticket, and a verifier checks each finding.`
         ) : (
-          "Commit the work, then review it here before you push."
+          "Nothing has changed since the branch point yet."
         )}
       </p>
 
@@ -476,14 +479,17 @@ export function ReviewView({ task }: { task: TaskView }) {
       {state.stale.length > 1 && (
         <p className="rv-meta">
           {state.stale
-            .map((s) => `${s.repo}: ${plural(s.commits_since, "commit")} since ${s.reviewed}`)
+            .map(
+              (s) =>
+                `${s.repo}: ${s.commits_since > 0 ? plural(s.commits_since, "commit") : "changed"} since ${s.reviewed}`,
+            )
             .join(" · ")}
         </p>
       )}
       {state.uncommitted > 0 && (
         <p className="rv-meta">
-          {plural(state.uncommitted, "file has", "files have")} uncommitted changes. A review
-          doesn't see them, and a push doesn't send them.
+          {plural(state.uncommitted, "file has", "files have")} uncommitted changes. Review reads
+          them, but a push doesn't send them until they're committed.
         </p>
       )}
 

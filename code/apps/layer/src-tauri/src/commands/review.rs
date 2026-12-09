@@ -220,7 +220,7 @@ pub(crate) fn report_md(task: &str, r: &ReviewRecord) -> String {
             repo.files,
             repo.added,
             repo.removed,
-            short(&repo.to)
+            repo.at()
         ));
     }
     out.push_str(&format!("\nRisk: {:?}", r.risk).to_lowercase());
@@ -285,8 +285,17 @@ pub(crate) fn short(sha: &str) -> String {
     sha.chars().take(7).collect()
 }
 
+/// Whether the work in `dir` is still what `r` reviewed: the same tree, so
+/// uncommitted work that was reviewed and then committed as it was stays
+/// reviewed, and an edit after the review, committed or not, does not.
+pub(crate) fn still_reviewed(dir: &Path, r: &ReviewedRepo, dirty: bool) -> bool {
+    let now =
+        if dirty { git::work_tree(dir).ok() } else { git::head_commit(dir).ok().and_then(|h| git::tree_of(dir, &h)) };
+    now.is_some() && now == git::tree_of(dir, &r.to)
+}
+
 /// The tab's state for `task`: the record, whether it is still of each
-/// repository's HEAD, and what is running.
+/// repository's work, and what is running.
 pub(crate) fn state_of(state: &AppState, task: &Task) -> ReviewState {
     let record = load(&reviews_dir(state, task));
     let progress = progress_of(&task.id);
@@ -296,20 +305,21 @@ pub(crate) fn state_of(state: &AppState, task: &Task) -> ReviewState {
     for checkout in state.config.checkouts_of(&task.id) {
         let dir = Path::new(&checkout.path);
         let Ok(head) = git::head_commit(dir) else { continue };
-        uncommitted += git::status(dir).map(|s| s.dirty_files).unwrap_or(0);
+        let dirty = git::status(dir).map(|s| s.dirty_files).unwrap_or(0);
+        uncommitted += dirty;
         let reviewed = record.as_ref().and_then(|r| r.repos.iter().find(|x| x.checkout_id == checkout.id));
         let name = state.config.project(&checkout.project_id).map(|p| p.name).unwrap_or_default();
         match reviewed {
-            Some(r) if r.to != head => stale.push(Stale {
+            Some(r) if !still_reviewed(dir, r, dirty > 0) => stale.push(Stale {
                 checkout_id: checkout.id.clone(),
                 repo: name,
-                reviewed: short(&r.to),
+                reviewed: r.at(),
                 commits_since: git::commits_between(dir, &r.to, &head),
             }),
             Some(_) => {}
             None => {
                 let point = git::baseline(dir, &checkout.base, checkout.base_commit.as_deref());
-                if git::commits_between(dir, &point, &head) > 0 {
+                if dirty > 0 || git::commits_between(dir, &point, &head) > 0 {
                     unreviewed.push(name);
                 }
             }
@@ -339,7 +349,7 @@ pub async fn task_review(app: AppHandle, task_id: String) -> Result<ReviewState>
     .await
 }
 
-/// Start a review of the task's committed work (Review on the tab). Returns
+/// Start a review of the task's work, committed or not (Review on the tab). Returns
 /// at once; `review:changed` says when it moves on.
 #[tauri::command]
 pub async fn task_review_start(app: AppHandle, task_id: String) -> Result<super::Start> {
@@ -670,5 +680,31 @@ mod tests {
         unmark_running(&dir);
         assert!(!take_interrupted(&dir), "a review that finished leaves nothing");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn reviewed_uncommitted_work_stays_reviewed_when_committed_as_it_was_and_not_after_an_edit() {
+        let dir = std::env::temp_dir().join(format!("vl-fresh-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let git = |args: &[&str]| git::run_for_tests(&dir, args).unwrap();
+        git(&["init", "-q", "-b", "main"]);
+        std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+        git(&["add", "-A"]);
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]);
+        let head = git::head_commit(&dir).unwrap();
+
+        std::fs::write(dir.join("a.txt"), "two\n").unwrap();
+        let (to, uncommitted) = git::work_commit(&dir).unwrap();
+        let r = ReviewedRepo { to, head: head.clone(), uncommitted, ..Default::default() };
+        assert_eq!(r.at(), format!("{} + uncommitted", short(&head)));
+        assert!(still_reviewed(&dir, &r, true), "nothing changed since the review");
+
+        std::fs::write(dir.join("a.txt"), "three\n").unwrap();
+        assert!(!still_reviewed(&dir, &r, true), "an edit after the review");
+
+        std::fs::write(dir.join("a.txt"), "two\n").unwrap();
+        git(&["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "two"]);
+        assert!(still_reviewed(&dir, &r, false), "committed as it was reviewed");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

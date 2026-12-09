@@ -33,7 +33,8 @@ pub use remote::{
     GithubOrigin,
 };
 pub use review::{
-    commits_between, export_tree, fetch_pull, files_at, patch_between, text_at, touched_between, Touched,
+    commits_between, export_tree, fetch_pull, files_at, patch_between, text_at, touched_between, tree_of, work_commit,
+    work_tree, Touched,
 };
 pub use snapshot::fingerprint;
 pub use store::{

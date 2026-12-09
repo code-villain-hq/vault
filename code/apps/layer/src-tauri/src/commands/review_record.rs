@@ -222,14 +222,32 @@ pub struct ReviewedRepo {
     pub repo: String,
     /// The branch point.
     pub from: String,
-    /// The commit reviewed.
+    /// The commit reviewed: HEAD, or with `uncommitted` a commit of the
+    /// uncommitted work on top of HEAD that is on no branch (REVW-2).
     pub to: String,
+    /// HEAD when the review started; empty in an older record.
+    #[serde(default)]
+    pub head: String,
+    #[serde(default)]
+    pub uncommitted: bool,
     #[serde(default)]
     pub files: u32,
     #[serde(default)]
     pub added: u32,
     #[serde(default)]
     pub removed: u32,
+}
+
+impl ReviewedRepo {
+    /// Where the review read it, as a person says it: a short commit, with
+    /// "+ uncommitted" when it read work not committed yet (REVW-2).
+    pub fn at(&self) -> String {
+        if self.uncommitted && !self.head.is_empty() {
+            format!("{} + uncommitted", super::review::short(&self.head))
+        } else {
+            super::review::short(&self.to)
+        }
+    }
 }
 
 /// A finding the user dismissed, at the tier it had (REVW-8).

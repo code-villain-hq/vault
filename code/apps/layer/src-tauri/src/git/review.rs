@@ -112,6 +112,70 @@ pub fn commits_between(dir: &Path, from: &str, to: &str) -> u32 {
     run(dir, &["rev-list", "--count", &format!("{from}..{to}")]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
 }
 
+/// The tree the work in `dir` stands at now: HEAD's, with every uncommitted
+/// change in it, staged or not, and every new file `.gitignore` lets in.
+/// Written through a copy of the index, so the worktree's own index, and an
+/// agent committing beside it, never see it.
+pub fn work_tree(dir: &Path) -> Result<String> {
+    let index = run(dir, &["rev-parse", "--path-format=absolute", "--git-path", "index"])?;
+    let index = Path::new(index.trim());
+    let copy = std::env::temp_dir().join(format!("villain-layer-review-index-{}", uuid::Uuid::new_v4()));
+    // The copy keeps the index's stat cache, so `add` hashes only what changed.
+    if index.is_file() {
+        std::fs::copy(index, &copy)?;
+    }
+    let with_copy = |args: &[&str]| -> Result<String> {
+        let out = command(dir, args)
+            .env("GIT_INDEX_FILE", &copy)
+            .output()
+            .map_err(|e| Error::Git(format!("failed to run git in {}: {e}", dir.display())))?;
+        if !out.status.success() {
+            return Err(Error::Git(String::from_utf8_lossy(&out.stderr).trim().to_string()));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    };
+    let tree = with_copy(&["add", "-A", "--", "."]).and_then(|_| with_copy(&["write-tree"]));
+    let _ = std::fs::remove_file(&copy);
+    tree
+}
+
+/// The tree `commit` holds; None when it is not a commit here.
+pub fn tree_of(dir: &Path, commit: &str) -> Option<String> {
+    let commit = commit_id(commit).ok()?;
+    run(dir, &["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("{commit}^{{tree}}")])
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+/// The commit a review reads in `dir` (REVW-2): HEAD when nothing is
+/// uncommitted, otherwise a commit of `work_tree` on top of HEAD, kept on no
+/// branch, so the review sees what is there before it is committed. The
+/// second value says which.
+pub fn work_commit(dir: &Path) -> Result<(String, bool)> {
+    let head = run(dir, &["rev-parse", "--verify", "HEAD^{commit}"])?.trim().to_string();
+    let tree = work_tree(dir)?;
+    if tree_of(dir, &head).as_deref() == Some(tree.as_str()) {
+        return Ok((head, false));
+    }
+    let commit = run(
+        dir,
+        &[
+            "-c",
+            "user.name=Layer",
+            "-c",
+            "user.email=review@villain-layer.local",
+            "commit-tree",
+            &tree,
+            "-p",
+            &head,
+            "-m",
+            "Uncommitted changes, as Layer's review read them",
+        ],
+    )?;
+    Ok((commit.trim().to_string(), true))
+}
+
 /// Someone else's pull request in the app's copy of its repository
 /// (REV-15): its head as `refs/layer/pull/<n>`, from `refs/pull/<n>/head`,
 /// which GitHub keeps on the base repository for a fork's too, and its base
@@ -241,5 +305,36 @@ mod tests {
         let touched = touched_between(&copy, &from, &to).unwrap();
         assert_eq!(touched, vec![Touched { path: "a.txt".into(), added: 1, removed: 0 }], "not main's later file");
         assert!(fetch_pull(&copy, 7, "--upload-pack=x").is_err());
+    }
+
+    #[test]
+    fn uncommitted_work_is_reviewed_as_a_commit_on_head_and_the_index_is_left_alone() {
+        let dir = repo();
+        let head_sha = head(&dir);
+        assert_eq!(work_commit(&dir).unwrap(), (head_sha.clone(), false), "nothing uncommitted: HEAD");
+
+        std::fs::write(dir.join("a.txt"), "one\nstaged\n").unwrap();
+        run(&dir, &["add", "a.txt"]).unwrap();
+        std::fs::write(dir.join("a.txt"), "one\nstaged\nand not\n").unwrap();
+        std::fs::write(dir.join("new.txt"), "new\n").unwrap();
+        std::fs::write(dir.join(".gitignore"), "secret.env\n").unwrap();
+        std::fs::write(dir.join("secret.env"), "TOKEN=x\n").unwrap();
+        let staged_before = run(&dir, &["diff", "--cached", "--name-only"]).unwrap();
+
+        let (snap, uncommitted) = work_commit(&dir).unwrap();
+        assert!(uncommitted);
+        assert_eq!(head(&dir), head_sha, "HEAD did not move");
+        assert_eq!(run(&dir, &["diff", "--cached", "--name-only"]).unwrap(), staged_before, "the index is as it was");
+        assert_eq!(commits_between(&dir, &head_sha, &snap), 1);
+        let patch = patch_between(&dir, &head_sha, &snap, &[]).unwrap();
+        assert!(patch.contains("+and not") && patch.contains("+++ b/new.txt"));
+        assert!(!patch.contains("TOKEN"), "an ignored file stays out");
+
+        // Committed as it was reviewed, it is the same work.
+        run(&dir, &["add", "-A"]).unwrap();
+        run(&dir, &["commit", "-qm", "the work"]).unwrap();
+        assert_eq!(tree_of(&dir, &snap), tree_of(&dir, &head(&dir)));
+        assert_eq!(work_tree(&dir).unwrap(), tree_of(&dir, &snap).unwrap());
+        assert_eq!(tree_of(&dir, "-x"), None);
     }
 }

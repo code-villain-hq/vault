@@ -337,8 +337,18 @@ fn gather(
             .map(|f| f.id.clone())
             .collect()
     });
-    let repo =
-        RepoInput { checkout_id: String::new(), repo: project.name.clone(), dir, from, to, touched, patch, guidance };
+    let repo = RepoInput {
+        checkout_id: String::new(),
+        repo: project.name.clone(),
+        dir,
+        from,
+        head: to.clone(),
+        to,
+        uncommitted: false,
+        touched,
+        patch,
+        guidance,
+    };
     let diagram = state.config.with(|c| c.ui.review_diagram);
     Ok((Inputs { branch: head.to_string(), pull: Some(pull), ticket, repos: vec![repo], earlier, diagram }, off_diff))
 }

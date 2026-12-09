@@ -173,6 +173,23 @@ async fn publish(app: &AppHandle, task_id: &str, interrupted: bool) -> Result<()
         let Ok((origin, client)) = checkout_client(&state, &part.path.to_string_lossy()).await else { continue };
         let (owner, name) = origin.slug();
         let Some(pr) = super::pr_branches::open_pull(&client, owner, name, &part.branches).await? else { continue };
+        // Uncommitted work that was reviewed, then committed and pushed as it
+        // was, is the pushed commit's review (REVW-2).
+        let reviewed = if reviewed.is_empty() || pr.head_sha == reviewed {
+            reviewed
+        } else {
+            let (dir, at, head) = (part.path.clone(), reviewed.clone(), pr.head_sha.clone());
+            let same = super::off_runtime(move || {
+                let dir = Path::new(&dir);
+                git::tree_of(dir, &at).is_some() && git::tree_of(dir, &at) == git::tree_of(dir, &head)
+            })
+            .await?;
+            if same {
+                pr.head_sha.clone()
+            } else {
+                reviewed
+            }
+        };
         let since = if reviewed.is_empty() || pr.head_sha == reviewed {
             0
         } else {

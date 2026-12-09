@@ -65,13 +65,16 @@ pub(super) const NOT_IN_PATCH: &[&str] = &[":!*.lock", ":!package-lock.json", ":
 /// The reviewer's instructions in a copy are the branch point's (REVW-4).
 const INSTRUCTION_FILES: &[&str] = &["CLAUDE.md", "AGENTS.md", "GEMINI.md", "CLAUDE.local.md"];
 
-/// One repository's committed work.
+/// One repository's work since its branch point, committed or not.
 pub(crate) struct RepoInput {
     pub checkout_id: String,
     pub repo: String,
     pub dir: PathBuf,
     pub from: String,
+    /// What is reviewed: HEAD, or the uncommitted work on top of it (REVW-2).
     pub to: String,
+    pub head: String,
+    pub uncommitted: bool,
     pub touched: Vec<git::Touched>,
     pub patch: String,
     /// What it wrote for other review tools (REVW-25).
@@ -98,7 +101,7 @@ pub enum Start {
     Started,
     /// One is running already.
     Running,
-    /// No repository has commits since its branch point.
+    /// No repository has changed since its branch point, committed or not.
     Nothing,
     /// The automatic reviews ran out; Review on the tab runs the next.
     Held,
@@ -115,41 +118,14 @@ pub(super) fn cap(text: String, max: usize, what: &str) -> String {
     format!("{}\n[… {what} cut here; read the files for the rest]", &text[..at])
 }
 
-/// The spec's Markdown files, at most `TICKET_CAP` in all.
-fn spec_text(dir: &Path) -> String {
-    let mut found = Vec::new();
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&d) else { continue };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if p.extension().is_some_and(|x| x == "md") {
-                found.push(p);
-            }
-        }
-    }
-    found.sort();
-    let mut out = String::new();
-    for p in found {
-        let Ok(text) = std::fs::read_to_string(&p) else { continue };
-        let rel = p.strip_prefix(dir).unwrap_or(&p).display().to_string();
-        out.push_str(&format!("\n## spec/{rel}\n\n{text}\n"));
-        if out.len() > TICKET_CAP {
-            break;
-        }
-    }
-    out
-}
-
-/// What the task gives a review: each repository's commits since its
-/// branch point (REVW-2), the ticket and the spec (REVW-3).
+/// What the task gives a review: each repository's work since its branch
+/// point, committed or not (REVW-2), the ticket and the spec (REVW-3).
 pub(crate) fn gather(state: &AppState, task: &Task) -> Result<Inputs> {
     let mut repos = Vec::new();
     for checkout in state.config.checkouts_of(&task.id) {
         let dir = PathBuf::from(&checkout.path);
-        let Ok(to) = git::head_commit(&dir) else { continue };
+        let Ok(head) = git::head_commit(&dir) else { continue };
+        let (to, uncommitted) = git::work_commit(&dir)?;
         let from = git::baseline(&dir, &checkout.base, checkout.base_commit.as_deref());
         if git::commits_between(&dir, &from, &to) == 0 {
             continue;
@@ -158,12 +134,23 @@ pub(crate) fn gather(state: &AppState, task: &Task) -> Result<Inputs> {
         let patch = cap(git::patch_between(&dir, &from, &to, NOT_IN_PATCH)?, PATCH_CAP, "patch");
         let repo = state.config.project(&checkout.project_id).map(|p| p.name).unwrap_or_else(|_| checkout.id.clone());
         let guidance = guidance::read(&dir, &from, &touched);
-        repos.push(RepoInput { checkout_id: checkout.id.clone(), repo, dir, from, to, touched, patch, guidance });
+        repos.push(RepoInput {
+            checkout_id: checkout.id.clone(),
+            repo,
+            dir,
+            from,
+            to,
+            head,
+            uncommitted,
+            touched,
+            patch,
+            guidance,
+        });
     }
     let mut ticket = super::agent_file_dir(state, task)
         .and_then(|d| std::fs::read_to_string(d.join(super::task_context::TICKET_FILE)).ok())
         .unwrap_or_default();
-    ticket.push_str(&spec_text(&super::spec_copy::spec_dir(state, task)));
+    ticket.push_str(&super::review_prompts::spec_text(&super::spec_copy::spec_dir(state, task)));
     Ok(Inputs {
         branch: task.branch.clone(),
         pull: None,
@@ -443,6 +430,8 @@ pub(crate) fn run(inputs: &Inputs, work: &Path, runner: &Runner, report: &dyn Re
             repo: r.repo.clone(),
             from: r.from.clone(),
             to: r.to.clone(),
+            head: r.head.clone(),
+            uncommitted: r.uncommitted,
             files: r.touched.len() as u32,
             added: r.touched.iter().map(|t| t.added).sum(),
             removed: r.touched.iter().map(|t| t.removed).sum(),

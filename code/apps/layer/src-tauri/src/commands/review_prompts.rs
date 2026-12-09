@@ -393,6 +393,34 @@ pub(crate) fn earlier_of<'a>(earlier: Option<&'a ReviewRecord>, repo: Option<&st
         .unwrap_or_default()
 }
 
+/// The spec's Markdown files, at most `TICKET_CAP` in all.
+pub(super) fn spec_text(dir: &std::path::Path) -> String {
+    let mut found = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&d) else { continue };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "md") {
+                found.push(p);
+            }
+        }
+    }
+    found.sort();
+    let mut out = String::new();
+    for p in found {
+        let Ok(text) = std::fs::read_to_string(&p) else { continue };
+        let rel = p.strip_prefix(dir).unwrap_or(&p).display().to_string();
+        out.push_str(&format!("\n## spec/{rel}\n\n{text}\n"));
+        if out.len() > super::review_run::TICKET_CAP {
+            break;
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

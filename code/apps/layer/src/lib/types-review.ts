@@ -61,7 +61,10 @@ export interface ReviewedRepo {
   checkout_id: string;
   repo: string;
   from: string;
+  /** HEAD, or with `uncommitted` a commit of the uncommitted work on HEAD (REVW-2). */
   to: string;
+  head: string;
+  uncommitted: boolean;
   files: number;
   added: number;
   removed: number;

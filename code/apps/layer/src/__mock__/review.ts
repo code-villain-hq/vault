@@ -66,6 +66,8 @@ function loginReview(now: number): ReviewRecord {
         repo: "api",
         from: "9f1e2d3",
         to: "4a1c9e0b7d",
+        head: "4a1c9e0b7d",
+        uncommitted: false,
         files: 6,
         added: 212,
         removed: 40,
@@ -75,6 +77,8 @@ function loginReview(now: number): ReviewRecord {
         repo: "web",
         from: "2b3c4d5",
         to: "b7d22f81aa",
+        head: "9e01c2d3f4",
+        uncommitted: true,
         files: 3,
         added: 58,
         removed: 12,
@@ -244,8 +248,10 @@ export function reviewAnswers(tasks: TaskView[], panes: () => PaneInfo[]) {
       stale: [],
       unreviewed: login
         ? []
-        : t.checkouts.filter((c) => (c.status?.ahead ?? 0) > 0).map((c) => c.project_name),
-      uncommitted: login ? 2 : 0,
+        : t.checkouts
+            .filter((c) => (c.status?.ahead ?? 0) > 0 || (c.status?.dirty_files ?? 0) > 0)
+            .map((c) => c.project_name),
+      uncommitted: login ? 2 : t.checkouts.reduce((n, c) => n + (c.status?.dirty_files ?? 0), 0),
       must_fix: 0,
       held: false,
     });

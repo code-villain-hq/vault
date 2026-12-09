@@ -43,9 +43,9 @@ fn answer_tool() -> Value {
 fn request_tool() -> Value {
     tool(
         "request_review",
-        "Ask Layer to review a task's committed work before it is pushed: a reviewer reads each \
-         repository's commits against the ticket, and a verifier checks each finding. Commit \
-         first: uncommitted changes are not reviewed. It returns at once; the findings go to the \
+        "Ask Layer to review a task's work before it is pushed: a reviewer reads each \
+         repository's changes since its branch point, committed or not, against the ticket, and \
+         a verifier checks each finding. It returns at once; the findings go to the \
          user on the task's Review tab, who sends you the ones to fix. After five reviews in a \
          row that nobody asked for, the next waits for the user.",
         json!({ "task_id": str_prop("Task id from list_tasks") }),
@@ -62,7 +62,7 @@ pub async fn review_call(app: &AppHandle, args: Value) -> Result<Value> {
         Start::Started => "Review started. The user sees the result on the task's Review tab.",
         Start::Running => "A review of this task is running already; its result goes to the Review tab.",
         Start::Nothing => {
-            "Nothing to review: no repository of this task has commits since its branch point. Commit first."
+            "Nothing to review: no repository of this task has changed since its branch point, committed or not."
         }
         Start::Held => {
             "Not started: five reviews in a row ran without the user asking. The next waits for them to press Review."
@@ -107,13 +107,18 @@ pub(crate) fn put_answer(
 }
 
 /// The short HEAD of the task's repository `repo` (None: the first of them)
-/// where it moved since the review.
+/// where something was committed since the review.
 fn moved_since(state: &AppState, task_id: &str, reviewed: &[ReviewedRepo], repo: Option<&str>) -> Option<String> {
     let checkouts = state.config.checkouts_of(task_id);
     reviewed.iter().filter(|r| repo.is_none_or(|name| r.repo == name)).find_map(|r| {
         let checkout = checkouts.iter().find(|c| c.id == r.checkout_id)?;
-        let head = git::head_commit(Path::new(&checkout.path)).ok()?;
-        (head != r.to).then(|| review::short(&head))
+        let dir = Path::new(&checkout.path);
+        let head = git::head_commit(dir).ok()?;
+        // A commit, not an edit: what HEAD holds now is not what was read.
+        // A review of uncommitted work read a commit on no branch, so HEAD
+        // must also have moved off the one that work sat on.
+        let committed = git::tree_of(dir, &head) != git::tree_of(dir, &r.to) && !(r.uncommitted && head == r.head);
+        committed.then(|| review::short(&head))
     })
 }
 
