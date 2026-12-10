@@ -73,10 +73,16 @@ pub(crate) fn resolve_scope(
         return Ok((checkout.path, name, Some(id.to_string())));
     }
 
-    let checkouts = state.config.checkouts_of(&task.id);
-    let name = match checkouts.as_slice() {
+    // An epic has no checkouts (TASK-22), so its chat, which writes no code,
+    // starts in the task folder: refusing it there left the epic with none.
+    if task.epic {
+        std::fs::create_dir_all(&task.root)?;
+    }
+    let names: Vec<String> = super::task_repos::repositories(state, task).into_iter().map(|r| r.project.name).collect();
+    let name = match names.as_slice() {
+        [] if task.epic => "epic".into(),
         [] => return Err(Error::Other("this task has no repositories".into())),
-        [only] => state.config.project(&only.project_id).map(|p| p.name).unwrap_or_else(|_| "repo".into()),
+        [only] => only.clone(),
         many => format!("{} repos", many.len()),
     };
     Ok((task.root.clone(), name, None))
@@ -1083,5 +1089,22 @@ mod tests {
         let typed = one_line("Layer's review found one thing:\r\n\n1. Fix it  \n   Round half up.\n");
         assert_eq!(typed, "Layer's review found one thing: 1. Fix it Round half up.");
         assert!(!typed.contains(['\r', '\n']));
+    }
+
+    #[test]
+    fn an_epics_chat_starts_in_its_task_folder_though_it_has_no_checkouts() {
+        let (root, state, mut task) = crate::commands::spec_world::world(&["api", "web"]);
+        let ids: Vec<String> = state.config.checkouts_of(&task.id).iter().map(|c| c.project_id.clone()).collect();
+        state.config.update(|c| c.checkouts.retain(|ch| ch.task_id != task.id)).unwrap();
+        task.epic = true;
+        task.repos = ids;
+
+        let (cwd, scope, checkout) = resolve_scope(&state, &task, None).unwrap();
+        assert_eq!((cwd.as_str(), scope.as_str(), checkout), (task.root.as_str(), "2 repos", None));
+
+        task.repos.clear();
+        let (cwd, scope, _) = resolve_scope(&state, &task, None).unwrap();
+        assert_eq!((cwd.as_str(), scope.as_str()), (task.root.as_str(), "epic"));
+        std::fs::remove_dir_all(&root).ok();
     }
 }

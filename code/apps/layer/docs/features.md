@@ -4391,11 +4391,13 @@ paper.
   (`GIT_CONFIG_*`) that sends any push to a path that is no repository,
   named for why. So `git push`, `--no-verify` included, and `gh pr create`
   fail for every agent CLI, and fetching still works. Its chat offers a
-  fix it is asked for as a ticket under the epic. Its page has the tabs
+  fix it is asked for as a ticket under the epic, and it starts in the
+  epic's task folder, with or without repositories. Its page has the tabs
   Sub-tasks and Spec only, its header names its repositories, and it has
   neither Update from base nor the worktree counts. Before, an epic had
   worktrees of its own that nothing updated, hundreds of commits behind
-  main, and work done in them belonged to no ticket.
+  main, and work done in them belonged to no ticket; and once they were
+  gone, its chat refused to start: "this task has no repositories".
 - **EPIC-2** Start work on an epic-level ticket (hierarchy level 1 or
   above, TKT-2) MUST make an epic: the repositories picked as for any
   ticket (TKT-1), no agent started, and the ticket not moved. It opens on
