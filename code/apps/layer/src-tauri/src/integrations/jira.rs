@@ -128,7 +128,7 @@ impl Jira {
             return Err(token_refused(&body));
         }
         if !status.is_success() {
-            return Err(Error::Other(format!("Jira {status}: {}", trim(&body))));
+            return Err(Error::Other(super::failed("Jira", status, &body, trim)));
         }
         if body.trim().is_empty() {
             return Ok(Value::Null);
@@ -150,7 +150,7 @@ impl Jira {
             return Ok(Err(if said.is_empty() { status.to_string() } else { format!("{status}: {said}") }));
         }
         if !status.is_success() {
-            return Err(Error::Other(format!("Jira {status}: {}", trim(&body))));
+            return Err(Error::Other(super::failed("Jira", status, &body, trim)));
         }
         Ok(Ok(serde_json::from_str(&body)?))
     }

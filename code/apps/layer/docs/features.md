@@ -1418,6 +1418,11 @@ offers Start work.
   work, assign or move the ticket, comment on it, rename a branch or edit
   an existing PR. The ticket follows the work from the next PR sweep on
   (TKT-8, TKT-18).
+- **TKT-24** When Jira answers with an error page instead of data (an
+  outage's 503, a proxy's 502), the error MUST say so in one sentence,
+  with its status: for 5xx, that Jira is not answering and to try again in
+  a few minutes. The page's HTML MUST NOT be shown. Before, Find work
+  showed Atlassian's 503 page as raw markup.
 
 Code: `tickets.rs` (the tracker: `Tracker`; Jira's side in
 `tickets/jira.rs`, GitHub's in `tickets/github.rs`), `commands/tickets.rs`

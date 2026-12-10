@@ -102,6 +102,22 @@ pub(crate) fn hide_home_in(v: &mut serde_json::Value) {
     }
 }
 
+/// What a failed answer from `service` says (TKT-24). An outage's or a
+/// proxy's web page, whose markup once filled Find work's error, is named,
+/// not shown; anything else is passed through `trim`.
+pub(crate) fn failed(service: &str, status: reqwest::StatusCode, body: &str, trim: fn(&str) -> String) -> String {
+    let start = body.trim_start();
+    let head = start.get(..200).unwrap_or(start).to_ascii_lowercase();
+    let page = head.starts_with("<!doctype html") || head.starts_with("<html") || head.contains("<head");
+    if !page {
+        format!("{service} {status}: {}", trim(body))
+    } else if status.is_server_error() {
+        format!("{service} is not answering right now ({status}). Try again in a few minutes.")
+    } else {
+        format!("{service} answered with a web page instead of data ({status}).")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,5 +148,16 @@ mod tests {
         assert!(require_https("http://10.0.0.5/api/v3", "GitHub").is_err(), "a private network is still a network");
         assert!(require_https("ftp://acme.test", "Jira").is_err());
         assert!(require_https("acme.atlassian.net", "Jira").is_err());
+    }
+
+    #[test]
+    fn an_outage_page_is_named_not_shown() {
+        let page = "<!DOCTYPE html><html><head><title>Oops</title></head></html>";
+        let same = |s: &str| s.to_string();
+        let said = failed("Jira", reqwest::StatusCode::SERVICE_UNAVAILABLE, page, same);
+        assert_eq!(said, "Jira is not answering right now (503 Service Unavailable). Try again in a few minutes.");
+        assert!(!failed("Jira", reqwest::StatusCode::NOT_FOUND, page, same).contains('<'));
+        let plain = failed("Jira", reqwest::StatusCode::BAD_REQUEST, "bad jql", same);
+        assert_eq!(plain, "Jira 400 Bad Request: bad jql");
     }
 }
