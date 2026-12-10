@@ -964,6 +964,14 @@ const answer: Record<string, Answer> = {
     world.settings.github_connected = true;
     return "ada";
   },
+  // REV-20: file the ticket written from the PR, then the PR's task linked to it.
+  ticket_task_for_pr: (a) => {
+    const issue = answer.file_ticket({ req: a.ticket }) as { key: string; url: string };
+    const task = answer.task_for_pr(a) as TaskView;
+    task.issue_key = issue.key;
+    task.issue_url = issue.url ?? null;
+    return { ...task, key: issue.key, comment_error: null };
+  },
   task_for_pr: (a) => {
     const project = world.projects.find(
       (p) => p.remote?.toLowerCase() === String(a.repo).toLowerCase(),

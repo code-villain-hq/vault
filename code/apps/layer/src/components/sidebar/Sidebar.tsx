@@ -21,6 +21,7 @@ import { EpicsSection, useEpicSections } from "./EpicsSection";
 import { NoTasks } from "./NoTasks";
 import { PlanLimitsStrip } from "./PlanLimits";
 import { ProfileMenu } from "./ProfileMenu";
+import { PrsWithNoTask } from "./PrsWithNoTask";
 import { SyncStatus } from "./SyncStatus";
 import { TaskRow } from "./TaskRow";
 
@@ -498,6 +499,7 @@ export function Sidebar() {
               {row(task)}
             </Fragment>
           ))}
+        <PrsWithNoTask />
       </div>
       <PlanLimitsStrip />
       <ProfileMenu />

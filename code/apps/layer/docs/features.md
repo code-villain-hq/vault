@@ -1513,6 +1513,20 @@ dot marks it only while something waits on your review.
   linked as the ticket when Jira is connected. A task with a checkout of
   that repository on the PR's branch is opened instead. A PR in a
   repo that is not registered says so, and makes nothing.
+- **REV-20** Work MUST show every open PR of yours that no task holds,
+  under "Pull requests with no task" below the tasks, from the same read
+  as "Opened by you" (REV-4, REV-6). Each row names its title and
+  `repo#number`, which opens GitHub. One whose branch or title names a
+  ticket offers Start task, as REV-7 does. One with none offers **File a
+  ticket…**: the new-ticket dialog, written from the PR (its title without
+  a `feat:`-style prefix as the summary, its link as the description),
+  which, once filed, makes the PR's task on its branch linked to that
+  ticket (`ticket_task_for_pr`) and puts the PR's link on the ticket. A
+  PR in a repository that is not registered, or that already has a task,
+  files nothing. A ticket filed whose task could not be made is named in
+  the error, and a link that could not be put on the ticket is said.
+  Before, a PR started outside Layer, or stacked on another task's PR,
+  showed only under Reviews, and Work looked as if it did not exist.
 - **REV-8** "Opened by you" MUST group your PRs by whose move it is, in
   this order: needs you, ready to merge, checks running, waiting on
   review, drafts. A group with nothing in it is not shown. Each group can

@@ -31,6 +31,17 @@ pub async fn task_for_pr(
 }
 
 fn task_for_pr_inner(state: &AppState, repo: &str, head: &str, base: &str, title: &str, url: &str) -> Result<Task> {
+    let (project, existing) = task_of_pr(state, repo, head, url)?;
+    if let Some(task) = existing {
+        return Ok(task);
+    }
+    let (issue_key, issue_url) = ticket_for(state, head, title);
+    pr_task(state, project, head, base, title, issue_key, issue_url)
+}
+
+/// The registered repository of a pull request, and the task already on its
+/// branch there, if one is.
+fn task_of_pr(state: &AppState, repo: &str, head: &str, url: &str) -> Result<(Project, Option<Task>)> {
     let pr = layer_domain::github_address(url).map_err(|e| Error::Other(e.0))?;
     let path = pr.path().trim_end_matches('/');
     let (path, _) =
@@ -39,18 +50,25 @@ fn task_for_pr_inner(state: &AppState, repo: &str, head: &str, base: &str, title
     let project = project_for(state, repo, &expected)?;
 
     // The same branch in a different repository is not this pull request.
-    let cfg = state.config.read();
-    if let Some(task) = cfg
-        .tasks
-        .iter()
-        .find(|t| t.branch == head && cfg.checkouts.iter().any(|c| c.task_id == t.id && c.project_id == project.id))
-        .cloned()
-    {
-        return Ok(task);
-    }
-    drop(cfg);
+    let existing = state.config.with(|cfg| {
+        cfg.tasks
+            .iter()
+            .find(|t| t.branch == head && cfg.checkouts.iter().any(|c| c.task_id == t.id && c.project_id == project.id))
+            .cloned()
+    });
+    Ok((project, existing))
+}
 
-    let (issue_key, issue_url) = ticket_for(state, head, title);
+/// A new task on a pull request's own branch, against its base.
+fn pr_task(
+    state: &AppState,
+    project: Project,
+    head: &str,
+    base: &str,
+    title: &str,
+    issue_key: Option<String>,
+    issue_url: Option<String>,
+) -> Result<Task> {
     new_task(
         state,
         NewTask {
@@ -69,6 +87,56 @@ fn task_for_pr_inner(state: &AppState, repo: &str, head: &str, base: &str, title
             toolset: None,
         },
     )
+}
+
+/// A task made for one of your pull requests with no ticket (REV-7).
+#[derive(Debug, serde::Serialize)]
+pub struct TicketedPr {
+    #[serde(flatten)]
+    pub task: Task,
+    /// The ticket filed for it.
+    pub key: String,
+    /// Why the pull request's link could not be put on the ticket, if not.
+    pub comment_error: Option<String>,
+}
+
+/// Files `ticket` for one of your pull requests that has none, then makes
+/// its task on the pull request's branch, linked to that ticket, and puts the
+/// pull request's link on the ticket. Nothing is filed for a pull request in
+/// a repository that is not registered, or one that already has a task.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn ticket_task_for_pr(
+    app: AppHandle,
+    repo: String,
+    head: String,
+    base: String,
+    title: String,
+    url: String,
+    ticket: crate::tickets::NewTicket,
+) -> Result<TicketedPr> {
+    if ticket.summary.trim().is_empty() {
+        return Err(Error::Other("the ticket needs a summary".into()));
+    }
+    let (r, h, u) = (repo.clone(), head.clone(), url.clone());
+    let (project, existing, tracker) = super::blocking(app.clone(), move |state| {
+        let (project, existing) = task_of_pr(state, &r, &h, &u)?;
+        Ok((project, existing, super::tickets::tracker(state)?))
+    })
+    .await?;
+    if let Some(task) = existing {
+        return Err(Error::Other(format!("{} is already the task of this pull request", task.name)));
+    }
+    let key = tracker.file(&ticket).await?;
+    let filed = key.clone();
+    let task = super::blocking(app, move |state| {
+        let issue_url = state.config.with(|c| crate::tickets::url_of(c, &filed));
+        pr_task(state, project, &head, &base, &title, Some(filed.clone()), issue_url)
+    })
+    .await
+    .map_err(|e| Error::Other(format!("{key} was filed, but no task was made: {e}")))?;
+    let comment_error = tracker.comment(&key, &format!("Pull request: {url}")).await.err().map(|e| e.to_string());
+    Ok(TicketedPr { task, key, comment_error })
 }
 
 /// Refuse what would publish a review task's branch. Reviewing someone

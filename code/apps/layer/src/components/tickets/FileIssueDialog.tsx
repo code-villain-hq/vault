@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
+import { githubPrRepo } from "../../lib/github-source";
 import { projectOf } from "../../lib/tracker";
-import type { Ticket, TicketType } from "../../lib/types";
+import type { AuthoredPr, Ticket, TicketType } from "../../lib/types";
 import { useStore } from "../../store";
 import { IssueTypeIcon, type TypeMap } from "../IssueType";
 import { creatableTypes, preferredCreatable } from "../task-forms/creatable";
@@ -16,21 +17,29 @@ export function FileIssueDialog({
   types,
   onClose,
   onFiled,
+  pr,
+  onStarted,
 }: {
   /** Set when filing under an epic. Absent means a ticket in a project you pick. */
   epic: { key: string; summary: string } | null;
   issueTypes: TicketType[];
   types: TypeMap;
   onClose: () => void;
-  onFiled: (issue: Ticket) => void;
+  onFiled?: (issue: Ticket) => void;
+  /**
+   * One of your pull requests with no ticket (REV-7): the ticket is written
+   * from it, and filing it also makes the PR's task, linked to it.
+   */
+  pr?: AuthoredPr;
+  onStarted?: (taskId: string, commentError: string | null) => void;
 }) {
   const refreshIssues = useStore((s) => s.refreshIssues);
   // Filing fails in the dialog, above its buttons (NOTE-6).
   const failure = useFailure();
 
   const place = useProjectChoice();
-  const [newSummary, setNewSummary] = useState("");
-  const [newDesc, setNewDesc] = useState("");
+  const [newSummary, setNewSummary] = useState(pr ? summaryOf(pr.title) : "");
+  const [newDesc, setNewDesc] = useState(pr ? `Pull request: ${pr.url}` : "");
   const [newType, setNewType] = useState("");
   const [filingBusy, setFilingBusy] = useState(false);
 
@@ -70,19 +79,34 @@ export function FileIssueDialog({
     setFilingBusy(true);
     failure.clear();
     try {
-      const issue = await api.fileTicket({
+      const req = {
         summary: newSummary.trim(),
         description: newDesc.trim(),
         issue_type: newType,
         project_key: epic ? null : projectKey,
         parent_key: epic?.key ?? null,
         fields: rf.fields(),
-      });
+      };
+      if (pr) {
+        const made = await api.ticketTaskForPr(
+          githubPrRepo(pr),
+          pr.head,
+          pr.base,
+          pr.title,
+          pr.url,
+          req,
+        );
+        onClose();
+        await refreshIssues();
+        onStarted?.(made.id, made.comment_error);
+        return;
+      }
+      const issue = await api.fileTicket(req);
       onClose();
       await refreshIssues();
       // Straight into the start-work dialog: filing it is usually the first
       // half of picking it up.
-      onFiled(issue);
+      onFiled?.(issue);
     } catch (e) {
       failure.fail(e);
     } finally {
@@ -92,7 +116,13 @@ export function FileIssueDialog({
 
   return (
     <Modal
-      title={epic ? `New ticket in ${epic.key}` : "New ticket"}
+      title={
+        pr
+          ? `A ticket for ${pr.repo}#${pr.number}`
+          : epic
+            ? `New ticket in ${epic.key}`
+            : "New ticket"
+      }
       onClose={onClose}
       footer={
         <>
@@ -111,13 +141,18 @@ export function FileIssueDialog({
             }
             onClick={() => void fileIssue()}
           >
-            {filingBusy ? "Filing…" : "File ticket"}
+            {filingBusy ? "Filing…" : pr ? "File and start task" : "File ticket"}
           </button>
         </>
       }
     >
       <div className="muted" style={{ marginBottom: 12, lineHeight: 1.6 }}>
-        {epic ? (
+        {pr ? (
+          <>
+            Written from the pull request. Once it is filed, a task opens on <b>{pr.head}</b>,
+            linked to it, and the ticket gets the pull request's link.
+          </>
+        ) : epic ? (
           <>
             Filed under <b>{epic.key}</b>
             {epic.summary ? ` — ${epic.summary}` : ""}, in that epic's own{" "}
@@ -126,7 +161,7 @@ export function FileIssueDialog({
         ) : (
           <>Filed in the {place.github ? "repository" : "project"} you pick, with no parent epic.</>
         )}{" "}
-        Nothing is checked out; the start-work dialog opens once it exists.
+        {!pr && "Nothing is checked out; the start-work dialog opens once it exists."}
       </div>
 
       {!epic && place.field("ticket")}
@@ -187,4 +222,9 @@ export function FileIssueDialog({
       <ErrorMessage>{failure.error}</ErrorMessage>
     </Modal>
   );
+}
+
+/** A PR's title as a ticket's: without a conventional-commit prefix. */
+function summaryOf(title: string): string {
+  return title.replace(/^[a-z]+(\([^)]*\))?!?:\s*/i, "").trim();
 }

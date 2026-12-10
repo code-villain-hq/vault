@@ -449,6 +449,7 @@ pub fn run() {
             commands::github_review_queue,
             commands::github_review_pr_details,
             commands::task_for_pr,
+            commands::ticket_task_for_pr,
             commands::task_outgoing,
             commands::task_review,
             commands::task_review_start,

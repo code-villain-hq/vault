@@ -1086,6 +1086,12 @@ function busy(): World {
                 draft: true,
                 checks: "none",
               }),
+              // Opened outside Layer, on a branch that names no ticket (REV-20).
+              authored(97, "web", "feat(ui): replace the icon wrapper with glyphs", ago(2400), {
+                head: "icon-glyphs",
+                checks: "passing",
+                review: "review_required",
+              }),
             ],
             more: false,
             error: null,

@@ -4,6 +4,7 @@ import { reviewApi } from "./api-review";
 import { routinesApi } from "./api-routines";
 import { signalsApi } from "./api-signals";
 import { specApi } from "./api-spec";
+import { ticketsApi } from "./api-tickets";
 import type {
   AcpVersion,
   AcpView,
@@ -60,7 +61,6 @@ import type {
   StartTo,
   Started,
   Synced,
-  Task,
   TaskPrs,
   TaskView,
   UiPrefs,
@@ -98,6 +98,7 @@ export const api = {
   ...reviewApi,
   ...signalsApi,
   ...routinesApi,
+  ...ticketsApi,
   // projects
   listProjects: () => invoke<Project[]>("list_projects"),
   addProjects: (paths: string[], group?: string | null) =>
@@ -144,9 +145,6 @@ export const api = {
   addTag: (tag: string) => invoke<string>("add_tag", { tag }),
   renameTag: (tag: string, to: string) => invoke<string>("rename_tag", { tag, to }),
   deleteTag: (tag: string) => invoke<void>("delete_tag", { tag }),
-  /** The task for one of your pull requests, made on its branch if there is none (REV-7). */
-  taskForPr: (repo: string, head: string, base: string, title: string, url: string) =>
-    invoke<Task>("task_for_pr", { repo, head, base, title, url }),
   /** Per repo, the commits a push would send and the leftovers they add (PR-11). */
   taskOutgoing: (taskId: string) => invoke<RepoOutgoing[]>("task_outgoing", { taskId }),
   deleteTask: (id: string, force = false) => invoke<RepoResult[]>("delete_task", { id, force }),
@@ -366,14 +364,6 @@ export const api = {
   ticketsByKey: (keys: string[]) => invoke<Ticket[]>("tickets_by_key", { keys }),
   ticketRequiredFields: (projectKey: string, issueTypeId: string) =>
     invoke<RequiredField[]>("ticket_required_fields", { projectKey, issueTypeId }),
-  fileTicket: (req: {
-    summary: string;
-    description: string;
-    issue_type: string;
-    project_key: string | null;
-    parent_key: string | null;
-    fields: Record<string, unknown> | null;
-  }) => invoke<Ticket>("file_ticket", { req }),
   /** `epic`: an epic-level ticket, made an epic whose spec makes sub-tasks (EPIC-2). */
   startWorkOnTicket: (
     key: string,
