@@ -100,28 +100,19 @@ pub(crate) fn key_of(p: &PaneInfo) -> &str {
     }
 }
 
-/// The tasks an epic's running chat drives (EPIC-11): the epic and each of
-/// its sub-tasks. The Henchman leaves them alone while it runs (HEN-8): the
-/// chat brings their questions to the user, and the Henchman answering them
-/// first took the user's calls away from the chat they were steering.
+/// The epics whose chat is running (EPIC-11). The Henchman leaves that chat
+/// alone (HEN-8): it is the user's own conversation, and the Henchman
+/// answering it took the user's calls away from them. Its sub-tasks are
+/// not left alone: the Henchman manages every ticket's task, and the
+/// epic's chat only files and starts them. Before, they were, and sub-tasks
+/// stalled while nobody watched the chat.
 pub(crate) fn driven_by_epic_chats(tasks: &[crate::config::Task], panes: &[&PaneInfo]) -> Vec<String> {
     let chatting: std::collections::HashSet<&str> = panes
         .iter()
         .filter(|p| p.running && p.kind == crate::pty::PaneKind::Agent)
         .map(|p| p.task_id.as_str())
         .collect();
-    tasks
-        .iter()
-        .filter(|t| {
-            (t.epic && chatting.contains(t.id.as_str()))
-                || t.sub_task.as_ref().is_some_and(|s| chatting.contains(s.epic.as_str()) && is_epic(tasks, &s.epic))
-        })
-        .map(|t| t.id.clone())
-        .collect()
-}
-
-fn is_epic(tasks: &[crate::config::Task], id: &str) -> bool {
-    tasks.iter().any(|t| t.id == id && t.epic)
+    tasks.iter().filter(|t| t.epic && chatting.contains(t.id.as_str())).map(|t| t.id.clone()).collect()
 }
 
 pub(crate) fn add(app: &AppHandle, state: &AppState, text: &str) -> Result<StandingOrder> {
@@ -368,7 +359,7 @@ mod tests {
     }
 
     #[test]
-    fn an_epics_running_chat_keeps_the_henchman_off_the_epic_and_its_sub_tasks() {
+    fn an_epics_running_chat_keeps_the_henchman_off_the_chat_but_not_its_sub_tasks() {
         let tasks = [
             task("epic", true, None),
             task("sub-1", false, Some("epic")),
@@ -381,7 +372,7 @@ mod tests {
         let sub_agent = agent("sub-1", true);
         let mut driven = driven_by_epic_chats(&tasks, &[&chat, &sub_agent]);
         driven.sort();
-        assert_eq!(driven, ["epic", "sub-1", "sub-2"]);
+        assert_eq!(driven, ["epic"]);
 
         let closed = agent("epic", false);
         assert!(driven_by_epic_chats(&tasks, &[&closed, &sub_agent]).is_empty(), "a closed chat drives nothing");
