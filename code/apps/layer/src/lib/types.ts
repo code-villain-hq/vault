@@ -120,6 +120,11 @@ export interface Task {
   review?: ReviewOf | null;
   /** An epic made in Layer (EPIC-1): its spec makes sub-tasks; it holds no code. */
   epic?: boolean;
+  /**
+   * An epic's repositories, by project id: it reads them in the user's own
+   * clones and has no checkouts (TASK-22).
+   */
+  repos?: string[];
   /** The epic this task is a sub-task of, and its title there (EPIC-7). */
   sub_task?: SubTaskOf | null;
   toolset?: string | null; // the spec toolset it was made with; absent: the app's default

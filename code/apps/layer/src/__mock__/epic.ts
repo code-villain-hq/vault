@@ -165,15 +165,17 @@ function prs(
 export function seedEpic(world: World) {
   if (world.tasks.length === 0) return;
   world.tasks.push(
-    task(EPIC, "ACME-100", "Sign-in overhaul", ["api", "web"], {
+    task(EPIC, "ACME-100", "Sign-in overhaul", [], {
       epic: true,
+      repos: ["p-api", "p-web"],
       created_at: ago(3 * 86400),
     }),
     subTask("t-lock", 0),
     subTask("t-retry", 1),
     subTask("t-form", 2),
-    task(PDFS, "ACME-300", "Rebrand the booking PDFs", ["api"], {
+    task(PDFS, "ACME-300", "Rebrand the booking PDFs", [], {
       epic: true,
+      repos: ["p-api"],
       created_at: ago(3600),
     }),
   );

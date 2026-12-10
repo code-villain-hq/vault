@@ -391,6 +391,7 @@ pub(super) mod tests {
     pub(crate) fn add_task(cfg: &mut AppConfig, root: &Path, name: &str) {
         let folder = root.join("tasks").join(name);
         cfg.tasks.push(Task {
+            repos: Vec::new(),
             toolset: None,
             id: name.into(),
             name: name.into(),

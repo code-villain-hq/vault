@@ -334,6 +334,7 @@ mod tests {
 
     fn task(moved: Option<&str>) -> Task {
         Task {
+            repos: Vec::new(),
             toolset: None,
             id: "t".into(),
             name: "ACME-1".into(),

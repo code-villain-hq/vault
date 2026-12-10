@@ -74,15 +74,16 @@ pub struct AppliedAnswers {
 }
 
 /// How a run is made: its prompt, where it stands, whether it may read the
-/// files there, and a hand for the text as it streams in. The app's is
+/// files there (`Some`, with any folders beyond it it may read too), and a
+/// hand for the text as it streams in. The app's is
 /// `claude -p`; tests give the model's answer.
-type RunFn<'a> = dyn FnMut(&str, &Path, bool, &mut dyn FnMut(&str)) -> Result<String> + 'a;
+type RunFn<'a> = dyn FnMut(&str, &Path, Option<&[PathBuf]>, &mut dyn FnMut(&str)) -> Result<String> + 'a;
 type Run<'a> = &'a mut RunFn<'a>;
 
 /// Sonnet without thinking: what a ticket means is a judgement Haiku makes
 /// thinly, and thinking would leave the user watching an empty editor.
-fn how(read: bool) -> Oneshot<'static> {
-    Oneshot { model: "sonnet", read, ..Oneshot::default() }
+fn how(read: Option<&[PathBuf]>) -> Oneshot<'_> {
+    Oneshot { model: "sonnet", read: read.is_some(), also_read: read.unwrap_or_default(), ..Oneshot::default() }
 }
 
 fn claude() -> Result<String> {
@@ -142,9 +143,13 @@ fn requirements_of(dir: &Path, t: &Toolset) -> Result<Option<(&'static str, Stri
 /// Where a run that reads code stands: the task folder, which holds every
 /// repository's worktree, or the one worktree of a task without one.
 fn reading_dir(state: &AppState, task: &Task, repos: &[Repo]) -> PathBuf {
-    agent_file_dir(state, task)
-        .or_else(|| repos.first().map(|r| PathBuf::from(&r.checkout.path)))
-        .unwrap_or_else(std::env::temp_dir)
+    agent_file_dir(state, task).or_else(|| repos.first().map(|r| r.path.clone())).unwrap_or_else(std::env::temp_dir)
+}
+
+/// The folders a run reads beyond its own: an epic's repositories, which are
+/// the user's clones rather than folders in the epic's (EPIC-1).
+fn clones(repos: &[Repo]) -> Vec<PathBuf> {
+    repos.iter().filter(|r| r.checkout.is_none()).map(|r| r.path.clone()).collect()
 }
 
 /// Draft one file of the spec (SPEC-5), streamed as `spec:draft` into its
@@ -225,7 +230,7 @@ fn draft_inner(
             let prompt =
                 requirements_prompt(task, kind, &folders, &task_repos(state, task), ticket.as_deref(), &decided);
             let mut so_far = String::new();
-            let out = run(&prompt, &home_dir(), false, &mut |delta| {
+            let out = run(&prompt, &home_dir(), None, &mut |delta| {
                 so_far.push_str(delta);
                 say(rel, &so_far);
             })?;
@@ -239,7 +244,7 @@ fn draft_inner(
             let old = text_of(&dir, &t, "design.md")?;
             let prompt = design_prompt(kind, &folders, &reqs, old.as_deref());
             let mut so_far = String::new();
-            let out = run(&prompt, &reading_dir(state, task, &repos), true, &mut |delta| {
+            let out = run(&prompt, &reading_dir(state, task, &repos), Some(&clones(&repos)), &mut |delta| {
                 so_far.push_str(delta);
                 say("design.md", &so_far);
             })?;
@@ -254,7 +259,7 @@ fn draft_inner(
             let old = own_sections(&text_of(&dir, &t, "tasks.md")?.unwrap_or_default(), &folders);
             let prompt = tasks_prompt(&folders, &reqs, &design, &old, task.epic.then_some(under));
             let mut so_far = String::new();
-            let out = run(&prompt, &home_dir(), false, &mut |delta| {
+            let out = run(&prompt, &home_dir(), None, &mut |delta| {
                 so_far.push_str(delta);
                 say("tasks.md", &sectioned(&folders, &by_repo(&so_far, &folders), &[]));
             })?;
@@ -373,7 +378,7 @@ fn apply_inner(state: &AppState, task: &Task, say: &dyn Fn(&str, &str), run: Run
     }
     let folders: Vec<String> = repositories(state, task).into_iter().map(|r| r.folder).collect();
     let mut so_far = String::new();
-    let out = run(&answers_prompt(&folders, &before), &home_dir(), false, &mut |delta| {
+    let out = run(&answers_prompt(&folders, &before), &home_dir(), None, &mut |delta| {
         so_far.push_str(delta);
         say(rel, &so_far);
     })?;
@@ -424,7 +429,7 @@ fn check_inner(state: &AppState, task: &Task, checkout_id: &str, run: Run) -> Re
     let dir = spec_dir(state, task);
     let repo = repositories(state, task)
         .into_iter()
-        .find(|r| r.checkout.id == checkout_id)
+        .find(|r| r.checkout.as_ref().is_some_and(|c| c.id == checkout_id))
         .ok_or_else(|| Error::NotFound(format!("checkout {checkout_id}")))?;
     let (_, requirements) =
         requirements_of(&dir, &t)?.ok_or_else(|| Error::Other("there are no requirements to check against".into()))?;
@@ -435,9 +440,9 @@ fn check_inner(state: &AppState, task: &Task, checkout_id: &str, run: Run) -> Re
     }
     let design = text_of(&dir, &t, "design.md")?;
     let reviewed: Vec<_> = reviewed_repos(state, task).into_iter().filter(|r| r.checkout_id == checkout_id).collect();
-    let sha = crate::git::head_commit(Path::new(&repo.checkout.path))?;
+    let sha = crate::git::head_commit(&repo.path)?;
     let prompt = check_prompt(&repo.folder, &ids, &requirements, design.as_deref(), &review_context(&reviewed));
-    let out = run(&prompt, Path::new(&repo.checkout.path), true, &mut |_| {})?;
+    let out = run(&prompt, &repo.path, Some(&[]), &mut |_| {})?;
     let results = verdicts(&out, &ids);
     if results.is_empty() {
         return Err(Error::Other("the check gave no answer for any requirement".into()));
@@ -509,6 +514,7 @@ mod tests {
 
     fn task() -> Task {
         Task {
+            repos: Vec::new(),
             toolset: None,
             id: "t1".into(),
             name: "ACME-12 Refunds\nfail for split payments".into(),
@@ -567,7 +573,7 @@ mod tests {
         let ticket = "## The ticket: ACME-12 Rate-limit sign-in\n\n> After five failed sign-ins in a minute, \
                       the API refuses more for that address, and the sign-in page says when to try again.";
         let prompt = requirements_prompt(&task(), Kind::Feature, &two(), &[], Some(ticket), &[]);
-        let out = oneshot(&program, std::env::temp_dir(), how(false), &prompt, |_| {}).unwrap();
+        let out = oneshot(&program, std::env::temp_dir(), how(None), &prompt, |_| {}).unwrap();
         let reqs = spec::requirements(&out);
         assert!(!reqs.is_empty(), "{out}");
         assert!(reqs.iter().any(|r| r.names("api") && !r.repos.is_empty()), "{out}");
@@ -587,7 +593,7 @@ mod tests {
                       - Q-2: Should support staff be able to lift the limit?\n  - Yes\n  - No\n-- no, not in this work\n\
                       - Q-3: Is the hour a sliding window or a clock hour?\n  - Sliding\n  - Clock hour\n";
         let out =
-            oneshot(&program, std::env::temp_dir(), how(false), &answers_prompt(&two()[..1], before), |_| {}).unwrap();
+            oneshot(&program, std::env::temp_dir(), how(None), &answers_prompt(&two()[..1], before), |_| {}).unwrap();
         let (changed, added, removed) = compare(before, &out);
         assert!(
             changed.contains(&"R-1".to_string()) || !added.is_empty(),
@@ -633,7 +639,7 @@ mod tests {
         })
     }
 
-    fn refusing(_: &str, _: &Path, _: bool, _: &mut dyn FnMut(&str)) -> Result<String> {
+    fn refusing(_: &str, _: &Path, _: Option<&[PathBuf]>, _: &mut dyn FnMut(&str)) -> Result<String> {
         Err(Error::Other("a toolset without the extra must not run anything".into()))
     }
 
@@ -755,7 +761,7 @@ mod tests {
         put(&spec_at(&root, "requirements.md"), "## Requirements\n- R-1: WHEN a THE SYSTEM SHALL b.\n");
         put(&spec_at(&root, "tasks.md"), "## Tasks\n- [ ] 1. Add it (R-1)\n- [ ] 2. Test it (R-1)\n");
         // The run takes minutes; an agent ticks step 1 meanwhile.
-        let mut run = |_: &str, _: &Path, _: bool, _: &mut dyn FnMut(&str)| -> Result<String> {
+        let mut run = |_: &str, _: &Path, _: Option<&[PathBuf]>, _: &mut dyn FnMut(&str)| -> Result<String> {
             crate::commands::spec_work::tick_step(&state, "t1", None, 1, true).unwrap();
             Ok("## Tasks\n- [ ] 1. Add it (R-1)\n- [ ] 2. Test it (R-1)\n- [ ] 3. Log it (R-1)\n".into())
         };
@@ -802,7 +808,7 @@ mod tests {
         let file = spec_at(&root, "requirements.md");
         put(&file, "## Requirements\n- R-1: x\n\n## Open questions\n- Q-1: When?\n  Answer: now\n");
         let agent = file.clone();
-        let mut meanwhile = move |_: &str, _: &Path, _: bool, _: &mut dyn FnMut(&str)| {
+        let mut meanwhile = move |_: &str, _: &Path, _: Option<&[PathBuf]>, _: &mut dyn FnMut(&str)| {
             put(&agent, "## Requirements\n- R-1: x, as the agent wrote it\n");
             Ok("## Requirements\n- R-1: x, now\n".to_string())
         };

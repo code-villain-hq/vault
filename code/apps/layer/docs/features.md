@@ -372,8 +372,16 @@ count, running agents, uncommitted changes and the review verdict.
   Work does not offer to file a ticket, or replace or remove a link. A task
   started without its ticket could only get one by Start work, which made
   a second task.
+- **TASK-22** Only a ticket's task MUST have checkouts. An epic has none
+  (EPIC-1), and Add a repository refuses it and is not offered for it:
+  its sub-tasks get theirs. At launch, Layer tidies what an older version
+  left: a checkout whose task is gone and whose folder is missing is
+  forgotten; an epic's checkouts become its repositories, and each one
+  with no changes and no commits of its own is removed with its branch.
+  One with changes or its own commits is kept, and named in a message
+  (Messages), so its work can go to the ticket it belongs to.
 
-Code: `commands/tasks.rs`, `commands/worktree_status.rs` (TASK-10), `sidebar/`, `FinishTask.tsx`, `commands/finish_tool.rs` (TASK-18), `lib/drag.ts` (TASK-16), `lib/grouping.ts`, `lib/epics.ts` (TASK-17), `lib/task-search.ts` (TASK-19), `App.tsx`, `tickets/LinkTaskTicket.tsx`, `commands/ticket_link.rs` (TASK-21).
+Code: `commands/tasks.rs`, `commands/task_repos.rs`, `commands/tidy.rs` (TASK-22), `commands/worktree_status.rs` (TASK-10), `sidebar/`, `FinishTask.tsx`, `commands/finish_tool.rs` (TASK-18), `lib/drag.ts` (TASK-16), `lib/grouping.ts`, `lib/epics.ts` (TASK-17), `lib/task-search.ts` (TASK-19), `App.tsx`, `tickets/LinkTaskTicket.tsx`, `commands/ticket_link.rs` (TASK-21).
 
 Known gaps:
 - A folder cut off before its last commit was recorded, or whose last
@@ -2875,6 +2883,7 @@ requirements, then design, then tasks.
 
 - **SPEC-35** Commit spec (the Spec tab's button, `commit_spec_cmd`,
   `spec_commit` over MCP; `commands/spec_commit.rs`) MUST copy the working copy
+  (an epic's stays in Layer, EPIC-1, and its row says so)
   into each repository's worktree per that repository's `spec_commit` and
   commit those paths on the task's branch (`git::commit_only`, in
   `git/only.rs`, which commits only the paths it is given and leaves an
@@ -3108,7 +3117,9 @@ allowed), never the agent doing the work. The prompts are in `commands/spec_prom
     drafted from its name. A bug's analysis is `bugfix.md`, chosen on the first
     draft; a redraft is given the questions already answered, as decisions made.
   - Design: allowed to read every repository's worktree, over the requirements:
-    contracts first, then each repository's section.
+    contracts first, then each repository's section. An epic has no
+    worktrees (EPIC-1): its design run reads the user's own clones of its
+    repositories, and is given no tool that writes.
   - Tasks: over the requirements and design, every repository's steps in one run
     under its heading, so what comes first across repositories is decided once.
     The file is read again under the write's lock when the run is done, so a
@@ -4351,18 +4362,21 @@ paper.
 
 ### Making one
 
-- **EPIC-1** An epic MUST be a task marked as one (`Task.epic`). Its
-  worktrees are there for its spec: they are read while it is drafted
-  (SPEC-5) and its spec is committed there by Commit spec (SPEC-35). No agent
-  writes code in them, the epic's branch is never pushed, and it opens no
-  pull request. Layer MUST hold to that whatever its agents are told:
-  Push and Open pull request refuse an epic, and every agent started in
-  one gets git configuration in its environment (`GIT_CONFIG_*`) that
-  sends any push to a path that is no repository, named for why. So
-  `git push`, `--no-verify` included, and `gh pr create` fail for every
-  agent CLI, and fetching still works. Its chat offers a fix it is asked
-  for as a ticket under the epic. Its page has the tabs Sub-tasks and Spec
-  only, and its header neither Update from base nor the worktree counts.
+- **EPIC-1** An epic MUST be a task marked as one (`Task.epic`). It has
+  no worktrees (TASK-22): it keeps its repositories' names (`Task.repos`),
+  and its agents read them in the user's own clones (`Project.path`), read
+  only, while its spec is drafted (SPEC-5). Its spec stays in Layer; each
+  sub-task commits its part (SPEC-35). No agent writes code for it, and it
+  opens no pull request: Push and Open pull request refuse an epic, and
+  every agent started in one gets git configuration in its environment
+  (`GIT_CONFIG_*`) that sends any push to a path that is no repository,
+  named for why. So `git push`, `--no-verify` included, and `gh pr create`
+  fail for every agent CLI, and fetching still works. Its chat offers a
+  fix it is asked for as a ticket under the epic. Its page has the tabs
+  Sub-tasks and Spec only, its header names its repositories, and it has
+  neither Update from base nor the worktree counts. Before, an epic had
+  worktrees of its own that nothing updated, hundreds of commits behind
+  main, and work done in them belonged to no ticket.
 - **EPIC-2** Start work on an epic-level ticket (hierarchy level 1 or
   above, TKT-2) MUST make an epic: the repositories picked as for any
   ticket (TKT-1), no agent started, and the ticket not moved. It opens on

@@ -211,6 +211,7 @@ mod spec_watch;
 mod spec_work;
 mod spec_world;
 mod task_context;
+pub(crate) mod task_repos;
 mod task_tool;
 mod tasks;
 mod their_review;
@@ -218,6 +219,7 @@ mod their_review_post;
 mod ticket_flow;
 mod ticket_link;
 mod tickets;
+pub(crate) mod tidy;
 mod tracker_tools;
 mod workspace;
 mod worktree_status;
@@ -641,6 +643,7 @@ mod tests {
         p.path = clone.to_string_lossy().to_string();
         cfg.projects.push(p);
         cfg.tasks.push(Task {
+            repos: Vec::new(),
             toolset: None,
             id: "t1".into(),
             name: "T-1".into(),

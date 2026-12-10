@@ -78,10 +78,15 @@ pub struct Task {
     /// and never written again.
     #[serde(default, skip_serializing)]
     pub browser_url: Option<String>,
-    /// An epic (EPIC-1): its worktrees hold its spec, and its work is done
-    /// in its sub-tasks.
+    /// An epic (EPIC-1): it plans and follows its sub-tasks, whose tickets
+    /// hold the work. It has no checkouts (TASK-22).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub epic: bool,
+    /// An epic's repositories, by project id (EPIC-1): read in the user's
+    /// clones while its spec is written, and given to its sub-tasks. Empty
+    /// for any other task, whose repositories are its checkouts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repos: Vec<String>,
     /// The epic this is a sub-task of (EPIC-7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sub_task: Option<SubTaskOf>,
@@ -368,6 +373,7 @@ impl AppConfig {
                 continue;
             }
             self.tasks.push(Task {
+                repos: Vec::new(),
                 toolset: None,
                 id: w.id.clone(),
                 name: w.name,

@@ -316,6 +316,7 @@ mod tests {
 
     fn task() -> Task {
         Task {
+            repos: Vec::new(),
             toolset: None,
             id: "t1".into(),
             name: "ACME-12 Refunds\nfail for split payments".into(),

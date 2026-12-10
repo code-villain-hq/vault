@@ -212,17 +212,7 @@ pub(crate) fn ticket_prompt(issue: &Ticket, task: &Task, repos: &[(String, Strin
 
 /// The repos in a task, as (folder, origin path) pairs for the prompt.
 pub(crate) fn task_repos(state: &AppState, task: &Task) -> Vec<(String, String)> {
-    state
-        .config
-        .checkouts_of(&task.id)
-        .iter()
-        .map(|c| {
-            let folder =
-                PathBuf::from(&c.path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            let origin = state.config.project(&c.project_id).map(|p| p.path).unwrap_or_default();
-            (folder, origin)
-        })
-        .collect()
+    super::task_repos::repositories(state, task).into_iter().map(|r| (r.folder, r.project.path)).collect()
 }
 
 /// The opening prompt for an agent started on an existing task.

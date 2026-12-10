@@ -24,6 +24,7 @@ pub(crate) fn with_claude(inputs: &Inputs, report: &dyn Report) -> (ReviewRecord
             read: true,
             think: true,
             user_settings_only: true,
+            also_read: &[],
         };
         let on_tool = |tool: &str, input: &serde_json::Value| said(review::action_of(tool, input, cwd));
         oneshot_watched(&program, cwd, how, prompt, |_| {}, on_tool)

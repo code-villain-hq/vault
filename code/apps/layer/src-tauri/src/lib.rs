@@ -310,6 +310,8 @@ pub fn run() {
                         format!("Some task folders could not be linked to the app's own copies of their repositories: {}", problems.join("; ")),
                     );
                 }
+                // Only a ticket's task has checkouts (TASK-22): before any pane goes back.
+                commands::tidy::at_launch(&restore, &state);
                 commands::restore_panes(&restore);
                 commands::make_missing_stores(&state);
             });

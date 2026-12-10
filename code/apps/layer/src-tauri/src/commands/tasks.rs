@@ -472,13 +472,16 @@ pub(crate) fn new_task(state: &AppState, req: NewTask) -> Result<Task> {
         .or(req.toolset.clone())
         .or(req.epic.then(|| EPIC_TOOLSET.to_string()));
     let task = Task {
+        // An epic names its repositories and checks none out (EPIC-1,
+        // TASK-22): its spec reads the user's clones.
+        repos: if req.epic { req.project_ids.clone() } else { Vec::new() },
         toolset,
         id: uuid::Uuid::new_v4().to_string(),
-        name: req.name,
+        name: req.name.clone(),
         root: root.to_string_lossy().to_string(),
         branch,
         issue_key: req.issue_key.clone(),
-        issue_url: req.issue_url,
+        issue_url: req.issue_url.clone(),
         created_at: Utc::now(),
         ticket_stage: None,
         chat: None,
@@ -489,6 +492,12 @@ pub(crate) fn new_task(state: &AppState, req: NewTask) -> Result<Task> {
         browser: None,
     };
     state.config.update(|c| c.tasks.push(task.clone()))?;
+    if task.epic {
+        remember_repos(state, &req)?;
+        let _ = write_task_context(state, &task);
+        super::spec_install_run::start(&task.id);
+        return Ok(task);
+    }
 
     let base = req.base.as_deref().map(str::trim).filter(|s| !s.is_empty());
 
@@ -537,8 +546,20 @@ pub(crate) fn new_task(state: &AppState, req: NewTask) -> Result<Task> {
         }
     }
 
-    // Remember the choice against both the epic and the Jira project, so the
-    // next ticket gets the tightest signal available.
+    remember_repos(state, &req)?;
+
+    // The folder describes itself from the moment it exists, so an agent
+    // started by hand in it is no worse off than one the app launched.
+    let _ = write_task_context(state, &task);
+    // Its toolset goes in once the worktrees are there, and in the background.
+    super::spec_install_run::start(&task.id);
+
+    Ok(task)
+}
+
+/// Remember the choice against both the epic and the Jira project, so the
+/// next ticket gets the tightest signal available.
+fn remember_repos(state: &AppState, req: &NewTask) -> Result<()> {
     let project = issue_project(req.issue_key.as_deref());
     let epic = req.epic_key.clone();
     let ids = req.project_ids.clone();
@@ -548,15 +569,7 @@ pub(crate) fn new_task(state: &AppState, req: NewTask) -> Result<Task> {
         }
         let key = if project.is_empty() { String::new() } else { format!("project:{project}") };
         c.last_repos.insert(key, ids);
-    })?;
-
-    // The folder describes itself from the moment it exists, so an agent
-    // started by hand in it is no worse off than one the app launched.
-    let _ = write_task_context(state, &task);
-    // Its toolset goes in once the worktrees are there, and in the background.
-    super::spec_install_run::start(&task.id);
-
-    Ok(task)
+    })
 }
 
 /// What a terminal has printed, as readable text.
@@ -642,6 +655,14 @@ pub(crate) fn add_checkout_inner(state: &AppState, task_id: &str, project_id: &s
     let project_id = project_id.to_string();
     let task = state.config.task(&task_id)?;
     let project = state.config.project(&project_id)?;
+    // Only a ticket's task has checkouts (TASK-22): an epic's repositories
+    // are read in the user's clones, and its sub-tasks check them out.
+    if task.epic {
+        return Err(Error::Other(format!(
+            "{} is an epic, and an epic has no checkouts: start a sub-task to work in {}",
+            task.name, project.name
+        )));
+    }
 
     let existing = state.config.checkouts_of(&task_id);
     if existing.iter().any(|c| c.project_id == project_id) {

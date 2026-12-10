@@ -23,6 +23,7 @@ export function EpicMain({ epic }: { epic: TaskView }) {
   const setTab = useStore((s) => s.setTab);
   const prs = useStore((s) => s.prs);
   const ticket = useStore((s) => issueForTask(s.issues, epic));
+  const projects = useStore((s) => s.projects);
   const view = useEpicViews((s) => s.byEpic[epic.id]);
   const load = useEpicViews((s) => s.load);
   const specBadge = useSpecs((s) => specProgress(s.byTask[epic.id]?.spec ?? null));
@@ -47,13 +48,9 @@ export function EpicMain({ epic }: { epic: TaskView }) {
         <h1>{epic.details?.display_name ?? epic.name}</h1>
         <div className="chips">
           <span className="ui-chip">epic</span>
-          {epic.checkouts.map((c) => (
-            <span
-              key={c.id}
-              className={!c.exists || c.broken ? "ui-status ui-status-danger" : "ui-chip"}
-              title={c.broken ?? c.path}
-            >
-              {c.project_name}
+          {(epic.repos ?? []).map((id) => (
+            <span key={id} className="ui-chip" title={projects.find((p) => p.id === id)?.path}>
+              {projects.find((p) => p.id === id)?.name ?? id}
             </span>
           ))}
         </div>

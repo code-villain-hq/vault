@@ -240,7 +240,7 @@ pub(crate) fn propose(state: &AppState, project: &Project) -> Result<usize> {
     let program = crate::shellenv::which("claude").ok_or_else(|| Error::Other("claude is not on your PATH".into()))?;
     let work = std::env::temp_dir().join("villain-layer-lessons").join(uuid::Uuid::new_v4().to_string());
     std::fs::create_dir_all(&work)?;
-    let how = Oneshot { model: "sonnet", read: false, think: true, user_settings_only: true };
+    let how = Oneshot { model: "sonnet", read: false, think: true, user_settings_only: true, also_read: &[] };
     let answer = oneshot(&program, &work, how, &propose_prompt(&repo, &outcomes, &open), |_| {});
     let _ = std::fs::remove_dir_all(&work);
     let news = parse_proposals(&answer?)?

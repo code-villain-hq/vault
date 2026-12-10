@@ -38,6 +38,9 @@ pub(crate) struct Oneshot<'a> {
     /// project in `cwd`: for a folder whose files are not trusted (REVW-4),
     /// where a `.claude/settings.json` could bring a hook.
     pub user_settings_only: bool,
+    /// Folders it may read beyond `cwd` (`--add-dir`), when `read` is on: an
+    /// epic's repositories, which are the user's clones (EPIC-1).
+    pub also_read: &'a [std::path::PathBuf],
 }
 
 /// A one-shot `claude -p` run with no MCP, streamed text deltas.
@@ -94,6 +97,10 @@ pub(crate) fn oneshot_watched(
     ]);
     if !how.read {
         command.args(["Read", "Glob", "Grep"]);
+    } else {
+        for dir in how.also_read {
+            command.arg("--add-dir").arg(dir);
+        }
     }
     if how.user_settings_only {
         command.args(["--setting-sources", "user"]);

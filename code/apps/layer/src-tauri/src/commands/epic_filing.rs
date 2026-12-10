@@ -11,9 +11,7 @@ use crate::error::{Error, Result};
 use crate::spec::SubTask;
 use crate::tickets::{NewTicket, Ticket, Tracker};
 
-use super::epics::{
-    an_epic, filed_of, folder, is, plan, remember, remembered, requirements_of, seed_sub_task, view, EpicView,
-};
+use super::epics::{an_epic, filed_of, is, plan, remember, remembered, requirements_of, seed_sub_task, view, EpicView};
 use super::task_context::{keep_ticket, write_task_context};
 use super::tasks::{new_task, NewTask};
 use super::tickets::{default_ticket_type, tracker};
@@ -109,7 +107,7 @@ fn to_file(state: &AppState, epic: &Task) -> (bool, Vec<ToFile>) {
     let (planned, subs) = plan(state, epic);
     let filed = filed_of(state, &epic.id);
     let requirements = requirements_of(state, epic);
-    let checkouts = state.config.checkouts_of(&epic.id);
+    let repos = super::task_repos::repositories(state, epic);
     let remembered = remembered(state, epic);
     let todo = subs
         .into_iter()
@@ -132,12 +130,7 @@ fn to_file(state: &AppState, epic: &Task) -> (bool, Vec<ToFile>) {
             let project_ids = sub
                 .repos
                 .iter()
-                .filter_map(|r| {
-                    checkouts
-                        .iter()
-                        .find(|c| folder(&c.path).as_deref() == Some(r.folder.as_str()))
-                        .map(|c| c.project_id.clone())
-                })
+                .filter_map(|r| repos.iter().find(|o| o.folder == r.folder).map(|o| o.project.id.clone()))
                 .collect();
             let remembered = remembered.get(&sub.title.to_lowercase()).cloned();
             ToFile { sub, description: d, project_ids, remembered }

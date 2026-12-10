@@ -12,7 +12,7 @@ use std::path::Path;
 
 use tauri::AppHandle;
 
-use crate::config::{Checkout, Project, SpecCommit, Task};
+use crate::config::{Project, SpecCommit, Task};
 use crate::error::{Error, Result};
 use crate::git;
 use crate::spec::owned::own_part;
@@ -52,25 +52,7 @@ pub(crate) fn target_path(t: &Toolset, task: &Task, project: &Project, rel: &str
     (to.split('/').next() != Some(".git")).then_some(to)
 }
 
-/// One repository of the task, and what names it in a step file.
-pub(crate) struct Repo {
-    pub checkout: Checkout,
-    pub project: Project,
-    pub folder: String,
-}
-
-pub(crate) fn repositories(state: &AppState, task: &Task) -> Vec<Repo> {
-    state
-        .config
-        .checkouts_of(&task.id)
-        .into_iter()
-        .filter_map(|checkout| {
-            let project = state.config.project(&checkout.project_id).ok()?;
-            let folder = Path::new(&checkout.path).file_name()?.to_string_lossy().to_string();
-            Some(Repo { checkout, project, folder })
-        })
-        .collect()
-}
+pub(crate) use super::task_repos::{repositories, Repo};
 
 /// What Commit spec writes into `repo`: each file of the spec with the path
 /// it goes to. `own` filters the step files down to the repository's steps.
@@ -152,7 +134,12 @@ fn commit_in(spec: &Path, t: &Toolset, task: &Task, repo: &Repo, folders: &[Stri
             format!("the spec has no text files yet{}", left_out(&skipped))
         });
     }
-    let worktree = Path::new(&repo.checkout.path);
+    // An epic's repositories are the user's clones, only ever read (EPIC-1):
+    // its sub-tasks commit the part of its spec they carry.
+    let Some(checkout) = &repo.checkout else {
+        return Ok("an epic's spec stays in Layer; its sub-tasks commit their part".into());
+    };
+    let worktree = Path::new(&checkout.path);
     let paths: Vec<&str> = files.iter().map(|(rel, _)| rel.as_str()).collect();
     // Nothing is written until every file is known to be safe to write.
     let edited = edited_here(worktree, &files, &git::committed_texts(worktree, &paths)?);
@@ -190,7 +177,7 @@ pub(crate) fn commit_spec(state: &AppState, task: &Task, only: Option<&[String]>
         .map(|repo| {
             let done = commit_in(&spec, &t, task, repo, &folders);
             RepoResult {
-                checkout_id: repo.checkout.id.clone(),
+                checkout_id: repo.checkout.as_ref().map(|c| c.id.clone()).unwrap_or_default(),
                 repo: repo.project.name.clone(),
                 ok: done.is_ok(),
                 detail: done.unwrap_or_else(|e| e.to_string()),
@@ -210,10 +197,11 @@ pub(crate) fn changed_since_commit(state: &AppState, task: &Task) -> Vec<String>
     repos
         .iter()
         .filter(|r| r.project.spec_commit != SpecCommit::None)
-        .filter(|repo| match would_write(&spec, &t, task, repo, &folders) {
+        .filter_map(|r| Some((r, r.checkout.as_ref()?)))
+        .filter(|(repo, checkout)| match would_write(&spec, &t, task, repo, &folders) {
             Ok((files, _)) => {
                 let paths: Vec<&str> = files.iter().map(|(rel, _)| rel.as_str()).collect();
-                match git::committed_texts(Path::new(&repo.checkout.path), &paths) {
+                match git::committed_texts(Path::new(&checkout.path), &paths) {
                     Ok(committed) => {
                         files.iter().zip(&committed).any(|((_, text), before)| before.as_deref() != Some(text))
                     }
@@ -222,7 +210,7 @@ pub(crate) fn changed_since_commit(state: &AppState, task: &Task) -> Vec<String>
             }
             Err(_) => true,
         })
-        .map(|r| r.folder.clone())
+        .map(|(r, _)| r.folder.clone())
         .collect()
 }
 
@@ -233,7 +221,7 @@ pub(crate) fn commit_changed(state: &AppState, task: &Task, skip: &[String]) -> 
     let behind = changed_since_commit(state, task);
     let wanted: Vec<String> = repositories(state, task)
         .into_iter()
-        .filter(|r| behind.contains(&r.folder) && !skip.contains(&r.checkout.id))
+        .filter(|r| behind.contains(&r.folder) && !r.checkout.as_ref().is_some_and(|c| skip.contains(&c.id)))
         .map(|r| r.folder)
         .collect();
     if wanted.is_empty() {

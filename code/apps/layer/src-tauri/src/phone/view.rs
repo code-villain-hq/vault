@@ -117,6 +117,7 @@ mod tests {
 
     fn task(id: &str, age_mins: i64) -> Task {
         Task {
+            repos: Vec::new(),
             toolset: None,
             id: id.into(),
             name: format!("Task {id}"),

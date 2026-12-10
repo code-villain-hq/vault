@@ -52,6 +52,7 @@ pub(crate) fn world(folders: &[&str]) -> (PathBuf, AppState, Task) {
     }
     std::fs::create_dir_all(&task_root).unwrap();
     let task = Task {
+        repos: Vec::new(),
         toolset: None,
         id: "t1".into(),
         name: "T-1 Refunds".into(),

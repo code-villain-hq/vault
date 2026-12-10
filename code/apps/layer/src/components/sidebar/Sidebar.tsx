@@ -350,8 +350,9 @@ export function Sidebar() {
     return items;
   }
 
+  // Only a ticket's task has checkouts (TASK-22): an epic's sub-tasks get them.
   const available = (task: TaskView) =>
-    projects.filter((p) => !task.checkouts.some((c) => c.project_id === p.id));
+    task.epic ? [] : projects.filter((p) => !task.checkouts.some((c) => c.project_id === p.id));
 
   // Three lists, because they are three questions. Writing, waiting on a
   // reviewer, and landed (update the ticket) are not the same job — and a

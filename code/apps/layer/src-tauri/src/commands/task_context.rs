@@ -227,9 +227,9 @@ fn note_line(n: &RepoNote, now: i64) -> String {
 /// in a task of its own, and it only keeps them going.
 const EPIC: &str = "## This is an epic
 
-You orchestrate its sub-tasks; you write no code. The repositories here hold \
-the epic's spec, not its work: never edit them, commit, push or open pull \
-requests. Each sub-task is a ticket and a task of its own, with its own agents. \
+You orchestrate its sub-tasks; you write no code. An epic has no checkouts: \
+its repositories, listed below, are the person's own clones, there for you to \
+read. Never edit them, run git in them, commit, push or open pull requests. Each sub-task is a ticket and a task of its own, with its own agents. \
 `epic_subtasks` lists them with their state and what each waits for; \
 `subtasks_file` files the ones the spec plans and are not filed yet, after the \
 person says so; `subtask_start` starts one whose waits have merged, after the person says so; \
@@ -318,6 +318,12 @@ This task reviews pull request {}#{}{}, at commit `{}`: {}.              `{}` is
         }
     }
 
+    if task.epic {
+        md.push_str(&epic_repos(repos));
+        md.push_str(crate::pty::load::SHARED_MAC.trim_end());
+        md.push('\n');
+        return md;
+    }
     md.push_str("## Repositories in this task\n\n");
     if repos.is_empty() {
         md.push_str("None yet.\n\n");
@@ -353,6 +359,26 @@ This task reviews pull request {}#{}{}, at commit `{}`: {}.              `{}` is
     ));
     // A dozen agents each running its tests with every core froze the Mac (PANE-22).
     md.push_str(crate::pty::load::SHARED_MAC.trim_end());
+    md.push('\n');
+    md
+}
+
+/// An epic's repositories: where each is read, and that nothing is changed
+/// there (EPIC-1). Not the checkouts' section: there are none, and an
+/// `add_repo` would be refused.
+fn epic_repos(repos: &[(String, String)]) -> String {
+    let mut md = String::from("## Repositories of this epic\n\n");
+    if repos.is_empty() {
+        md.push_str("None yet.\n\n");
+        return md;
+    }
+    md.push_str(concat!(
+        "Read each in the person's own clone. It may be on any branch and hold their ",
+        "own edits: read it, never change it.\n\n| repository, as the spec names it | read it in |\n|---|---|\n",
+    ));
+    for (folder, clone) in repos {
+        md.push_str(&format!("| `{folder}` | `{clone}` |\n"));
+    }
     md.push('\n');
     md
 }
@@ -573,6 +599,7 @@ mod tests {
 
     fn task() -> Task {
         Task {
+            repos: Vec::new(),
             toolset: None,
             id: "t1".into(),
             name: "ACME-12 Refunds fail for split payments".into(),
@@ -643,6 +670,15 @@ mod tests {
         assert!(md.contains("reviews pull request acme/api#61 by ana, at commit `abc123`"));
         assert!(md.contains("Do not push"));
         assert!(!task_context(&task(), &[], None, None, None).contains("This is a review"));
+    }
+
+    #[test]
+    fn an_epics_repositories_are_its_clones_to_read_and_none_is_added_or_checked_out() {
+        let epic = Task { epic: true, ..task() };
+        let md = task_context(&epic, &[("api".into(), "/Users/me/code/api".into())], None, None, None);
+        assert!(md.contains("| `api` | `/Users/me/code/api` |"), "{md}");
+        assert!(md.contains("read it, never change it"), "{md}");
+        assert!(!md.contains("add_repo"), "an epic is never given a checkout: {md}");
     }
 
     #[test]

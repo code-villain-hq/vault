@@ -116,9 +116,9 @@ pub(crate) fn view(state: &AppState, task: &Task) -> Result<SpecView> {
         .iter()
         .map(|r| {
             let own: Vec<&OwnedStep> = files.iter().flat_map(|f| mine(&f.steps, &r.folder)).collect();
-            let head = git::head_commit(std::path::Path::new(&r.checkout.path)).ok();
+            let head = r.checkout.as_ref().and_then(|c| git::head_commit(std::path::Path::new(&c.path)).ok());
             RepoSpecView {
-                checkout_id: r.checkout.id.clone(),
+                checkout_id: r.checkout.as_ref().map(|c| c.id.clone()).unwrap_or_default(),
                 repo: r.project.name.clone(),
                 folder: r.folder.clone(),
                 commit: r.project.spec_commit,

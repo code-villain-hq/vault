@@ -694,6 +694,7 @@ mod tests {
         }
         std::fs::create_dir_all(&task_root).unwrap();
         let task = Task {
+            repos: Vec::new(),
             toolset: Some(toolset.into()),
             id,
             name: "T-1 Refunds".into(),

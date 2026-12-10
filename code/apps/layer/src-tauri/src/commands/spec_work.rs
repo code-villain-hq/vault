@@ -61,16 +61,7 @@ pub(crate) fn for_agent_start(state: &AppState, task: Task) -> Task {
 /// The task's repositories as (folder, project name): what a step file and
 /// `spec_commit` call them.
 fn repositories(state: &AppState, task: &Task) -> Vec<(String, String)> {
-    state
-        .config
-        .checkouts_of(&task.id)
-        .into_iter()
-        .filter_map(|c| {
-            let folder = Path::new(&c.path).file_name()?.to_string_lossy().to_string();
-            let name = state.config.project(&c.project_id).ok()?.name;
-            Some((folder, name))
-        })
-        .collect()
+    super::task_repos::repositories(state, task).into_iter().map(|r| (r.folder, r.project.name)).collect()
 }
 
 fn folders_of(state: &AppState, task: &Task) -> Vec<String> {
@@ -416,7 +407,7 @@ pub(crate) fn pr_section(state: &AppState, task: &Task) -> String {
         };
         md.push_str(&format!("\n## Spec of `{}`: {place}\n\n", r.project.name));
         let check = check_of(state, task, &r.folder);
-        let head = git::head_commit(Path::new(&r.checkout.path)).ok();
+        let head = r.checkout.as_ref().and_then(|c| git::head_commit(Path::new(&c.path)).ok());
         let stale = check.as_ref().is_some_and(|c| head.as_deref() != Some(c.sha.as_str()));
         for q in mine {
             let answer = check
