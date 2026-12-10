@@ -133,10 +133,13 @@
   font-size: var(--type-ui-small-size);
 }
 .epic-row {
-  /* The title and the state share what is left, two to one: with the state
-     at a fixed 190px, a narrow column (the chat dragged wide) gave the title none. */
+  /* The title and the state share what is left, three to one: with the state
+     at a fixed 190px, a narrow column (the chat dragged wide) gave the title
+     none; at one to two, a short state like "Open" left a third of the row
+     empty beside a cut title. Fractions, not the state's own width, so the
+     steps and requirements line up from row to row. */
   display: grid;
-  grid-template-columns: 84px minmax(0, 2fr) 42px 64px minmax(0, 1fr) auto;
+  grid-template-columns: 84px minmax(0, 3fr) 42px 64px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   padding: 7px 8px;
@@ -168,6 +171,13 @@
   align-items: center;
   gap: 8px;
 }
+/* The words, not the flex box around the dot, take the ellipsis: a flex
+   item's text is cut mid-word without one. */
+.epic-row .title .text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .epic-row .steps {
   font-size: var(--type-ui-small-size);
   color: var(--faint);
@@ -194,7 +204,7 @@
 /* Narrow, beside a wide chat: steps and requirements give way to the title. */
 @container (max-width: 520px) {
   .epic-row {
-    grid-template-columns: 70px minmax(0, 2fr) minmax(0, 1fr) auto;
+    grid-template-columns: 70px minmax(0, 3fr) minmax(0, 1fr) auto;
   }
   .epic-row .steps {
     display: none;

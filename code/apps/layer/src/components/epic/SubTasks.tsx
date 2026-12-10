@@ -213,7 +213,9 @@ function NotHereYet({
           <span className="key">{t.key}</span>
           <span className="title">
             <span className="dot" />
-            {t.summary}
+            <span className="text" title={t.summary}>
+              {t.summary}
+            </span>
           </span>
           <span className="steps">—</span>
           <span className="steps" />
@@ -264,7 +266,7 @@ function SubTaskRow({ sub, all }: { sub: SubTaskView; all: SubTaskView[] }) {
       <span className="key">{sub.key ?? "new"}</span>
       <span className="title">
         <span className={`dot ${dot}`} />
-        {task?.details?.display_name ?? sub.title}
+        <span className="text">{task?.details?.display_name ?? sub.title}</span>
         <ItemDetailsIndicators details={task?.details} />
       </span>
       <span
