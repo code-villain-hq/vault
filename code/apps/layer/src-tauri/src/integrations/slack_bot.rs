@@ -52,7 +52,7 @@ impl BotApi {
 
     /// A read: Slack's read methods take their arguments as a query, not as
     /// JSON.
-    async fn get(&self, method: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub(crate) async fn get(&self, method: &str, query: &[(&str, &str)]) -> Result<Value> {
         let res = self
             .client
             .get(format!("https://slack.com/api/{method}"))
@@ -88,6 +88,15 @@ impl BotApi {
             ));
         }
         Ok(Me { user: str_at(&body, "user_id"), name: str_at(&body, "user"), team_url: str_at(&body, "url") })
+    }
+
+    /// The scopes the token was given, comma-separated, from the header
+    /// Slack puts on every answer: what it may read decides what to ask for.
+    pub async fn scopes(&self) -> Result<String> {
+        let res = self.client.get("https://slack.com/api/auth.test").bearer_auth(&self.token).send().await?;
+        let scopes = res.headers().get("x-oauth-scopes").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+        answer("auth.test", res).await?;
+        Ok(scopes)
     }
 
     /// Where the Socket Mode connection goes this time: each address is good

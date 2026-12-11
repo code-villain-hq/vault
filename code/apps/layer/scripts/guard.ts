@@ -812,6 +812,7 @@ for (const file of [
   "src-tauri/src/browser/tools.rs",
   "src-tauri/src/browser/batch.rs",
   "src-tauri/src/commands/grafana.rs",
+  "src-tauri/src/commands/slack_read.rs",
   "src-tauri/src/commands/s3_logs.rs",
   "src-tauri/src/commands/posthog.rs",
   "src-tauri/src/commands/signals.rs",

@@ -262,6 +262,7 @@ async fn dispatch(app: &AppHandle, method: &str, params: Value, caller: Option<&
                 crate::browser::tools::list()
                     .into_iter()
                     .chain(commands::grafana_tools())
+                    .chain(commands::slack_read_tools())
                     .chain(commands::posthog_tools())
                     .chain(commands::signals_tools())
                     .chain(commands::s3_logs_tools())
@@ -756,6 +757,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
         n if details::owns(n) => details::call(app, n, args, caller).await,
         n if commands::tracker_owns(n) => commands::tracker_call(app, n, args, caller_chat(&state.ptys, caller)).await,
         n if commands::grafana_owns(n) => commands::grafana_call(&state, n, args).await,
+        n if commands::slack_read_owns(n) => commands::slack_read_call(&state, n, args).await,
         n if commands::posthog_owns(n) => commands::posthog_call(&state, n, args).await,
         n if commands::signals_owns(n) => commands::signals_call(app, n, args).await,
         n if commands::s3_logs_owns(n) => commands::s3_logs_call(&state, n, args).await,
@@ -962,6 +964,7 @@ mod tests {
         all.extend(
             commands::grafana_tools()
                 .into_iter()
+                .chain(commands::slack_read_tools())
                 .chain(commands::posthog_tools())
                 .chain(commands::signals_tools())
                 .chain(commands::s3_logs_tools())

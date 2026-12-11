@@ -1763,6 +1763,10 @@ never hold credentials themselves.
 | `slack_cleanup` | delete this app's own posts (`dry_run` to list) | asks, to delete |
 | `slack_delete` | delete specific posts by permalink | asks |
 | `slack_diagnose` | the token's scopes and channel | |
+| `slack_channels` | the conversations the bot can see, and whether it is in each (BOT-20) | |
+| `slack_history` | a channel's messages, newest first, between two times, paged (BOT-20) | |
+| `slack_thread` | a whole thread, from any of its messages' links (BOT-20) | |
+| `slack_users` | the workspace's members (BOT-20) | |
 | `start_work` | a task from a ticket, optionally with an agent told a prompt after the ticket (MCP-8) | |
 | `handoff_prompt` | a pane's handoff briefing (needs "Let agents read terminal output") | |
 | `list_panes` | panes and their states | |
@@ -4140,10 +4144,23 @@ mention sent while the app is closed is never seen.
   answered in ten minutes, the message says how and loses its buttons.
   Before, an agent driven from a phone stopped at a dialog in a window
   nobody was at, and told the person to press a button in the app.
+- **BOT-20** Agents MUST be able to read Slack with the bot's token, as far
+  as its scopes and memberships allow, and nothing more: `slack_channels`
+  (the conversations it can list, of the kinds its scopes cover, and
+  whether it is in each), `slack_history` (a channel's messages, newest
+  first, by name, id or permalink, between two times, paged with a
+  cursor), `slack_thread` (a whole thread, from any of its messages' links)
+  and `slack_users` (the workspace's members). Messages name their writers
+  and mentions by name, and keep their reply counts, files' names and
+  reactions. A channel the bot is not in says to `/invite` it. They need
+  the bot connected, not a notifications channel, and change nothing in
+  Slack, so Layer asks nobody. Before, agents could only post and delete
+  their posts: asked to count a channel's bug reports by where they came
+  from, an agent could not read the channel.
 
 Code: `slack_bot/` (the connection, what an event means, the relay from a
 chat to its thread, `idle.rs` for BOT-14, `ask.rs` for BOT-19), `integrations/slack_bot.rs` (Slack's Web API for the
-bot), `commands/slack_bot.rs`, `commands/slack.rs` (notifications, BOT-15),
+bot), `commands/slack_bot.rs`, `commands/slack_read.rs` (BOT-20), `commands/slack.rs` (notifications, BOT-15),
 `SlackSettings.tsx`.
 
 Known gaps:
