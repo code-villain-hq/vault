@@ -1794,7 +1794,7 @@ never hold credentials themselves.
 | `spec_propose` | gone (SPEC-24): listed for one release so agents that still have it in context are told where the spec's folder is and to write with `spec_write` | |
 | `epic_subtasks` | an epic's sub-tasks: ticket, task, steps ticked, what each waits for, its agents (EPIC-12); the tickets under it that are none yet (EPIC-14) | |
 | `subtasks_file` | file the epic's sub-tasks not filed yet, or only those named, as File does (EPIC-7, EPIC-12) | asks |
-| `subtask_start` | start a sub-task's agent on its spec, and move its ticket (EPIC-8) | asks |
+| `subtask_start` | start a sub-task's agent on its spec, or a ticket under the epic not here yet, and move its ticket (EPIC-8, EPIC-14) | asks |
 | `subtask_tell` | send one message to a sub-task's running agents (EPIC-12) | |
 | `work_overview` | the Henchman's: every task sorted by what it needs, the open chats, the running processes (HEN-4) | |
 | `pane_read` | the Henchman's: what an agent or chat last said (HEN-4) | |
@@ -4516,12 +4516,19 @@ paper.
   ticket key, refused whole when one names none still to file; Layer asks
   the person, MCP-10, showing which), `subtask_start` (as
   Start, EPIC-8; Layer asks the person, MCP-10, and refused for one that
-  waits until what it waits for is merged), and `subtask_tell` (one
+  waits until what it waits for is merged; given the key of a ticket under
+  the epic's that is no sub-task yet, it starts it as that row's Start work
+  does, EPIC-14, in the epic's repositories unless `repos` names others,
+  and the task becomes the epic's sub-task), and `subtask_tell` (one
   message to the sub-task's running agents, typed into a terminal or sent
   as a prompt over ACP, as TASK-6 tells them). Before, the chat could not
   file, and told the person to click File in the window, even when they
   were driving it from their phone; then it could file only the whole
   plan, tickets already Done too, when asked to start two sub-tasks.
+  The epic's chat MUST NOT make tasks with `create_task` or `start_work`:
+  Layer refuses both from an epic's pane. Asked to start three tickets
+  already under the epic, it once made three tasks with no ticket, outside
+  the epic, that its sub-task list never showed.
 
 ### Tasks from before
 

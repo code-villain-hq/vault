@@ -61,6 +61,24 @@ pub fn task_tools() -> Vec<Value> {
     ]
 }
 
+/// An epic's chat starts its work as sub-tasks. Asked to start three of its
+/// tickets, one made three tasks with `create_task` instead: no ticket, not
+/// under the epic, and nothing in the epic showed them.
+fn not_from_an_epic(state: &AppState, caller: Option<&str>, tool: &str) -> Result<()> {
+    let epic = caller
+        .and_then(|p| state.ptys.info(p).ok())
+        .and_then(|p| state.config.task(&p.task_id).ok())
+        .is_some_and(|t| t.epic);
+    if epic {
+        return Err(Error::Other(format!(
+            "{tool} is not for an epic: its tasks would not be the epic's. subtask_start starts \
+             a sub-task, or a ticket under the epic's by its key; new work is first a ticket \
+             under the epic, after the person says so."
+        )));
+    }
+    Ok(())
+}
+
 /// The agent to start, checked before any worktree is made, so a typo never
 /// leaves a task behind with nobody in it.
 fn wanted_agent(args: &Value) -> Result<Option<(String, Option<String>)>> {
@@ -81,6 +99,7 @@ fn wanted_agent(args: &Value) -> Result<Option<(String, Option<String>)>> {
 /// worktree made, as for `create_task`.
 pub async fn start_work_call(app: &AppHandle, args: Value, caller: Option<&str>) -> Result<Value> {
     let state = app.state::<AppState>();
+    not_from_an_epic(&state, caller, "start_work")?;
     let issue_key = required(&args, "issue_key")?.to_string();
     let (agent, brief) = wanted_agent(&args)?.map_or((None, None), |(id, prompt)| (Some(id), prompt));
     let ids = resolve_repos(&state, &args)?;
@@ -118,6 +137,7 @@ pub(super) fn with_brief(prompt: String, brief: Option<&str>) -> String {
 
 pub async fn task_tool_call(app: &AppHandle, args: Value, caller: Option<&str>) -> Result<Value> {
     let state = app.state::<AppState>();
+    not_from_an_epic(&state, caller, "create_task")?;
     let agent = wanted_agent(&args)?;
     let req = super::NewTask {
         name: required(&args, "name")?.to_string(),

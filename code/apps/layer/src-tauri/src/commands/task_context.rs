@@ -232,11 +232,14 @@ its repositories, listed below, are the person's own clones, there for you to \
 read. Never edit them, run git in them, commit, push or open pull requests. Each sub-task is a ticket and a task of its own, with its own agents. \
 `epic_subtasks` lists them with their state and what each waits for; \
 `subtasks_file` files the ones the spec plans and are not filed yet, after the \
-person says so; `subtask_start` starts one whose waits have merged, after the person says so; \
+person says so; `subtask_start` starts one whose waits have merged, after the person says so, \
+and starts a ticket already under the epic's (`not_here_yet`) by its key the same way; \
 `subtask_tell` passes a message to a sub-task's agents. Bring a sub-task's \
 question to the person rather than answering it yourself. Layer refuses any \
 push from here. A fix the person asks for is a sub-task too: offer to file it \
-as a ticket under this epic, and it is worked on in a task of its own.
+as a ticket under this epic, and it is worked on in a task of its own. \
+Never use `create_task` or `start_work` from here: their tasks are not the epic's, \
+and Layer refuses them.
 
 ";
 
@@ -686,6 +689,7 @@ mod tests {
         let epic = Task { epic: true, ..task() };
         let md = task_context(&epic, &[], None, None, None);
         assert!(md.contains("## This is an epic\n\nYou orchestrate its sub-tasks; you write no code."));
+        assert!(md.contains("`not_here_yet`") && md.contains("Never use `create_task` or `start_work`"), "{md}");
         assert!(!task_context(&task(), &[], None, None, None).contains("This is an epic"));
     }
 

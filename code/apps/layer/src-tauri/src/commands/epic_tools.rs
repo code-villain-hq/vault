@@ -50,13 +50,17 @@ pub fn epic_tools() -> Vec<Value> {
         ),
         tool(
             "subtask_start",
-            "Start a filed sub-task: its default agent on its spec, as Start in the epic does, \
+            "Start a sub-task: its default agent on its spec, as Start in the epic does, \
              and move its ticket (and the epic's, the first time) to in progress. Refused \
-             while a sub-task it waits for has not merged. Layer asks the person first.",
+             while a sub-task it waits for has not merged. A ticket under the epic's that is \
+             no sub-task yet (epic_subtasks' not_here_yet) starts the same way, by its key, as \
+             its Start work does: a task on the ticket, in the epic's repositories or `repos`, \
+             that becomes the epic's sub-task. Layer asks the person first.",
             json!({
                 "epic_id": epic(),
                 "sub_task": sub(),
                 "agent_id": str_prop("The agent CLI to start, e.g. claude; by default yours"),
+                "repos": { "type": "array", "items": { "type": "string" }, "description": "Only for a ticket not here yet: its repositories, by name from list_repos; by default the epic's" },
                 "confirm": crate::mcp::asked_prop(),
             }),
             vec!["sub_task"],
@@ -109,11 +113,23 @@ pub async fn epic_call(app: &AppHandle, name: &str, args: Value, caller: Option<
             Ok(json!({ "epic": epic.name, "sub_tasks": sub_tasks, "failed": filed.failed, "done": filed.done }))
         }
         "subtask_start" => {
-            let task = sub_task(&state, &epic, required(&args, "sub_task")?)?;
+            let which = required(&args, "sub_task")?;
             let agent = arg(&args, "agent_id")
                 .map(str::to_string)
                 .or_else(|| pane.and_then(|p| p.agent_id))
                 .unwrap_or_else(|| "claude".into());
+            let task = match sub_task(&state, &epic, which) {
+                Ok(task) => task,
+                // A ticket already under the epic's in Jira. With no way to
+                // start one, a chat asked to start three made three tasks
+                // with no ticket, outside the epic.
+                Err(not_filed) => {
+                    return match start_ticket_under(app, &epic, which, &args, agent).await? {
+                        Some(started) => Ok(started),
+                        None => Err(not_filed),
+                    }
+                }
+            };
             let started = start_sub_task_inner(app, task.id.clone(), agent, false).await?;
             Ok(json!({ "started": task.name, "pane_id": started.pane.id, "ticket_moved_to": started.moved }))
         }
@@ -124,6 +140,52 @@ pub async fn epic_call(app: &AppHandle, name: &str, args: Value, caller: Option<
         }
         other => Err(Error::Other(format!("unknown tool {other}"))),
     }
+}
+
+/// Start work on `key`, a ticket under the epic's that is no sub-task yet,
+/// as its row's Start work does, and make its task the epic's sub-task. None
+/// when no such ticket is under the epic.
+async fn start_ticket_under(
+    app: &AppHandle,
+    epic: &Task,
+    key: &str,
+    args: &Value,
+    agent: String,
+) -> Result<Option<Value>> {
+    let key = key.trim();
+    let page = tickets_not_here(app, epic).await?;
+    let Some(ticket) = page.issues.into_iter().find(|t| t.key.eq_ignore_ascii_case(key)) else { return Ok(None) };
+    let state = app.state::<AppState>();
+    let ids = if args.get("repos").is_some_and(|r| r.as_array().is_some_and(|a| !a.is_empty())) {
+        crate::mcp::resolve_repos(&state, args)?
+    } else {
+        super::task_repos::repositories(&state, epic).into_iter().map(|r| r.project.id).collect()
+    };
+    if ids.is_empty() {
+        return Err(Error::Other(format!("{} names no repositories: give `repos`", epic.name)));
+    }
+    let started = super::start_work_on_ticket(
+        app.clone(),
+        app.state(),
+        ticket.key.clone(),
+        ids,
+        Some(agent),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    .await?;
+    super::adopt_sub_tasks(app.clone(), epic.id.clone(), vec![started.task.id.clone()]).await?;
+    if let (Some(epic_key), Ok(tracker)) = (epic.issue_key.as_deref(), super::tickets::linked_tracker(&state, epic)) {
+        if tracker.ticket(epic_key).await.is_ok_and(|i| i.status_category == "new") {
+            super::ticket_flow::started(&state, epic_key).await;
+        }
+    }
+    Ok(Some(json!({ "started": started.task.name, "task_id": started.task.id, "ticket_moved_to": started.moved })))
 }
 
 /// A filed sub-task of `epic`, by title, ticket key or task id.
