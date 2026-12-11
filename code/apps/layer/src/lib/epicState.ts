@@ -114,7 +114,9 @@ export function epicChatOffered(
   tasks: readonly Pick<TaskView, "id" | "issue_key" | "epic">[],
   panes: readonly Pick<PaneInfo, "task_id" | "kind">[],
 ): boolean {
-  const task = tasks.find((t) => t.issue_key === key);
+  // The epic first: an ordinary task on its ticket can sit beside it (EPIC-13).
+  const task =
+    tasks.find((t) => t.epic && t.issue_key === key) ?? tasks.find((t) => t.issue_key === key);
   if (!task) return true;
   return !!task.epic && !panes.some((p) => p.task_id === task.id && p.kind === "agent");
 }

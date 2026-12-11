@@ -219,6 +219,35 @@ pub struct Started {
     pub moved: Option<String>,
 }
 
+/// What a new task on `key` meets among the tasks already here.
+#[derive(Debug, PartialEq)]
+enum Second {
+    /// No task has the ticket.
+    First,
+    /// A task has it, on this branch: a second would check the same branch
+    /// out twice and fail deep inside git.
+    Refused(String),
+    /// The epic is made beside an ordinary task on its own ticket (EPIC-13).
+    /// It checks nothing out, so nothing clashes, but it takes a branch name
+    /// of its own. Before, the clash refused it, and the epic's row showed
+    /// "Not opened" on every click.
+    EpicBeside,
+}
+
+fn second_task(cfg: &crate::config::AppConfig, key: &str, epic: bool) -> Second {
+    let on_it = |t: &&Task| t.issue_key.as_deref() == Some(key) && crate::tickets::task_on_tracker(cfg, t);
+    let mut tasks = cfg.tasks.iter().filter(on_it);
+    if !epic {
+        return tasks.next().map_or(Second::First, |t| Second::Refused(t.branch.clone()));
+    }
+    let tasks: Vec<&Task> = tasks.collect();
+    match tasks.iter().find(|t| t.epic) {
+        Some(made) => Second::Refused(made.branch.clone()),
+        None if tasks.is_empty() => Second::First,
+        None => Second::EpicBeside,
+    }
+}
+
 /// The one-click path: ticket -> worktree per repo -> agent primed with both
 /// the ticket and the layout. `brief` comes only from an agent's
 /// `start_work` (MCP-8), and follows the ticket in that prompt.
@@ -239,21 +268,17 @@ pub async fn start_work_on_ticket(
     brief: Option<String>,
 ) -> Result<Started> {
     let epic = epic.unwrap_or(false);
-    // A second task for the same ticket would try to check the same branch out
-    // twice and fail deep inside git. Unless a suffix asks for a distinct
-    // branch, point at what already exists.
+    let mut branch_suffix = branch_suffix;
     if branch_suffix.as_deref().unwrap_or_default().trim().is_empty() {
-        let cfg = state.config.read();
-        if let Some(existing) = cfg
-            .tasks
-            .iter()
-            .find(|t| t.issue_key.as_deref() == Some(key.as_str()) && crate::tickets::task_on_tracker(&cfg, t))
-        {
-            return Err(Error::Other(format!(
-                "{key} already has a task on branch {}. Open that one, or pass a \
-                 branch_suffix to work on the ticket a second time.",
-                existing.branch
-            )));
+        match state.config.with(|cfg| second_task(cfg, &key, epic)) {
+            Second::Refused(branch) => {
+                return Err(Error::Other(format!(
+                    "{key} already has a task on branch {branch}. Open that one, or pass a \
+                     branch_suffix to work on the ticket a second time."
+                )))
+            }
+            Second::EpicBeside => branch_suffix = Some("epic".into()),
+            Second::First => {}
         }
     }
 
@@ -316,4 +341,45 @@ pub async fn start_work_on_ticket(
     }
     let moved = super::ticket_flow::started(&state, &issue.key).await;
     Ok(Started { task, moved })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::repos::tests::{add_task, setup};
+    use crate::config::{AppConfig, JiraConfig};
+
+    /// Jira in use, with an ordinary task on the epic's ticket `DT-1`.
+    fn ordinary_task_on_the_epics_ticket() -> AppConfig {
+        let (root, mut cfg) = setup();
+        cfg.jira = Some(JiraConfig::default());
+        add_task(&mut cfg, &root, "DT-1-v2");
+        cfg.tasks[0].issue_key = Some("DT-1".into());
+        cfg
+    }
+
+    #[test]
+    fn an_epic_is_made_beside_an_ordinary_task_on_its_own_ticket() {
+        let cfg = ordinary_task_on_the_epics_ticket();
+        assert_eq!(second_task(&cfg, "DT-1", true), Second::EpicBeside);
+    }
+
+    #[test]
+    fn a_second_ordinary_task_on_a_ticket_is_still_refused() {
+        let cfg = ordinary_task_on_the_epics_ticket();
+        assert_eq!(second_task(&cfg, "DT-1", false), Second::Refused("DT-1-v2".into()));
+    }
+
+    #[test]
+    fn a_second_epic_on_a_ticket_is_refused() {
+        let mut cfg = ordinary_task_on_the_epics_ticket();
+        cfg.tasks[0].epic = true;
+        assert_eq!(second_task(&cfg, "DT-1", true), Second::Refused("DT-1-v2".into()));
+    }
+
+    #[test]
+    fn a_ticket_no_task_has_is_free() {
+        let cfg = ordinary_task_on_the_epics_ticket();
+        assert_eq!(second_task(&cfg, "DT-2", true), Second::First);
+    }
 }

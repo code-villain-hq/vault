@@ -4569,7 +4569,9 @@ paper.
   to the epic's chat (EPIC-12). It is linked the first time the task list
   sees it under an epic made here, and stays linked if its ticket later
   leaves the epic. A task on the epic's own ticket made before epics
-  existed stays an ordinary task. A Jira epic that has tasks here but is
+  existed stays an ordinary task, and the epic is made beside it, on a
+  branch name of its own (`<key>-epic`); before, that task refused the
+  epic, and its row said "Not opened" on every click. A Jira epic that has tasks here but is
   not an epic here yet opens as every epic does, on Sub-tasks, with those
   tasks under it: clicked, it is made an epic there and then (EPIC-2), in
   its tasks' repositories, with no dialog. Its page shows at once, its

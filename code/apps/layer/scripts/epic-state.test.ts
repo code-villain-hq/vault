@@ -98,4 +98,9 @@ describe("Start the epic's chat in an epic's menu (EPIC-11)", () => {
   test("is not offered when the ticket's task is no epic", () => {
     expect(epicChatOffered("ACME-300", [{ ...epic, epic: false }], [])).toBe(false);
   });
+
+  test("follows the epic, not an ordinary task on its ticket beside it", () => {
+    const ordinary = { ...epic, id: "t-0", epic: false };
+    expect(epicChatOffered("ACME-300", [ordinary, epic], [])).toBe(true);
+  });
 });
