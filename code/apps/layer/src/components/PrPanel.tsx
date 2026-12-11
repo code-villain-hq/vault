@@ -23,6 +23,7 @@ import { PrCheckList, PrCheckStatus } from "./PrChecks";
 import { PrDescriptionField, usePrDescription } from "./PrDescription";
 import { PrFeedback } from "./PrFeedback";
 import { PrImageOffer } from "./PrImageOffer";
+import { PrMerge } from "./PrMerge";
 import { PrReadErrors } from "./PrReadErrors";
 import { useReadyGate } from "./review/ReadyGate";
 import { TaskPrComments } from "./TaskPrComments";
@@ -635,6 +636,7 @@ function ConnectedPrPanel({ task, onUpdateFromBase }: PrPanelProps) {
                   <span className="ui-status ui-status-danger">changes requested</span>
                 )}
                 <PrCheckStatus view={checks} refresh={checkRefresh} />
+                {pr && <PrMerge row={row} pr={pr} onMerged={() => void load()} fail={fail} />}
                 {/*
                 On the card, not once for the task: one button for every PR
                 gave no way to tell whose comments its count was.

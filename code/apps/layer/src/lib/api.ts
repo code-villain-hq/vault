@@ -427,6 +427,9 @@ export const api = {
   checkoutBranches: (checkoutId: string) => invoke<string[]>("checkout_branches", { checkoutId }),
   githubRetargetPr: (checkoutId: string, expectedUrl: string) =>
     invoke<string>("github_retarget_pr", { checkoutId, expectedUrl }),
+  /** Merge at the head the tab showed (PR-20); what it did, for a toast. */
+  githubMergePr: (checkoutId: string, expectedUrl: string, headSha: string) =>
+    invoke<string>("github_merge_pr", { checkoutId, expectedUrl, headSha }),
   /** Whether the PR is a draft afterwards (PR-15). */
   githubSetPrDraft: (checkoutId: string, number: number, draft: boolean, expectedUrl: string) =>
     invoke<boolean>("github_set_pr_draft", { checkoutId, number, draft, expectedUrl }),

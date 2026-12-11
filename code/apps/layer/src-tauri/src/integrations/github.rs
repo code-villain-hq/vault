@@ -13,6 +13,7 @@ mod branches;
 mod hunk;
 mod images;
 mod issues;
+mod merge;
 mod pr_checks;
 mod pr_comments;
 mod ready;

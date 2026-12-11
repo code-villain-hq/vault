@@ -1062,6 +1062,13 @@ const answer: Record<string, Answer> = {
         r.pr.draft = Boolean(a.draft);
     return Boolean(a.draft);
   },
+  github_merge_pr: (a) => {
+    const row = world.prs.flatMap((p) => p.rows).find((r) => r.checkout_id === a.checkoutId);
+    if (!row?.pr || row.pr.url !== a.expectedUrl || row.pr.head_sha !== a.headSha)
+      throw new Error("Someone pushed to it since it was read. Nothing was merged.");
+    Object.assign(row.pr, { state: "closed", merged: true, mergeable_state: null });
+    return `Merged #${row.pr.number} (squashed)`;
+  },
   // Every task's agent has offered two screenshots until one is added or dismissed (PR-13).
   pr_image_offer: (a) => {
     if (droppedOffers.has(String(a.taskId))) return null;

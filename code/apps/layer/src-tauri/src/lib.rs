@@ -463,6 +463,7 @@ pub fn run() {
             commands::checkout_branches,
             commands::task_branch_facts,
             commands::github_retarget_pr,
+            commands::github_merge_pr,
             commands::github_set_pr_draft,
             commands::pr_image_offer,
             commands::drop_pr_image_offer,

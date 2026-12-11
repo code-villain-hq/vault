@@ -691,7 +691,8 @@ const CEILINGS: Record<string, number> = {
   "src/styles.css": 3400,
   // Oxfmt's line breaks took DiffView to 1103 and PrPanel to 871.
   "src/components/DiffView.tsx": 1150,
-  "src/components/PrPanel.tsx": 900,
+  // Merge (PR-20) is its import and one line on the card; PrMerge.tsx holds the rest.
+  "src/components/PrPanel.tsx": 905,
   // The Routines tab (§29) made VIEWS too long for one line; Oxfmt gave
   // each view a line of its own: 807.
   "src/store.ts": 820,

@@ -1216,8 +1216,18 @@ send feedback to an agent, and finish a merged task.
   rows still load. An unreadable PR is not evidence that work has landed
   or a branch is safe to delete. Layer lists sibling PRs on the task, but
   does not add links to another GitHub host in a PR's description.
+- **PR-20** Each open pull request on the Pull requests tab MUST offer
+  Merge. It is enabled only while GitHub says the pull request can merge
+  as it stands (`mergeable_state` `clean` or `has_hooks`: its required
+  checks and reviews pass, and it is no draft); otherwise it says why not.
+  It squashes when the repository allows squash merges, else it uses the
+  first method the repository allows (merge commit, then rebase). It
+  merges only the head the tab shows (`sha`): a push since is refused by
+  GitHub and said, and nothing is merged. It asks nothing more: the
+  button is the decision. Layer never merges on its own. A merge reads the
+  task's pull requests again.
 
-Code: `commands/github.rs`, `commands/pr_branches.rs`, `commands/pr_draft.rs`, `integrations/github/ready.rs`, `commands/open_prs.rs`, `commands/pr_images.rs`, `commands/pr_image_offers.rs`, `PrImageOffer.tsx`, `commands/outgoing.rs`, `git/outgoing.rs`, `Outgoing.tsx`, `commands/landed.rs`, `git/landed.rs`, `integrations/github.rs`, `integrations/github/images.rs`, `PrPanel.tsx`, `PrReadErrors.tsx`,
+Code: `commands/github.rs`, `commands/pr_merge.rs`, `integrations/github/merge.rs`, `PrMerge.tsx`, `commands/pr_branches.rs`, `commands/pr_draft.rs`, `integrations/github/ready.rs`, `commands/open_prs.rs`, `commands/pr_images.rs`, `commands/pr_image_offers.rs`, `PrImageOffer.tsx`, `commands/outgoing.rs`, `git/outgoing.rs`, `Outgoing.tsx`, `commands/landed.rs`, `git/landed.rs`, `integrations/github.rs`, `integrations/github/images.rs`, `PrPanel.tsx`, `PrReadErrors.tsx`,
 `PrFeedback.tsx`, `Markdown.tsx`, `lib/markdown.ts`; its connection in `CodeSettings.tsx`.
 
 Known gaps:
