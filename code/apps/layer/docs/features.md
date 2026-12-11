@@ -1814,6 +1814,7 @@ never hold credentials themselves.
 | `delete_routine` | a chat's: delete a routine and its runs (ROUT-11) | confirm |
 | `routine_needs_you` | a routine's run, or an agent in a task one made: tell the user why the work cannot go on without them (ROUT-23) | |
 | `browser_navigate` | open a page in the task's browser tab (BRW-3), and get its outline | |
+| `browser_batch` | several browser steps in one call, stopping at the first that fails (BRW-25) | |
 | `browser_back` | back one page | |
 | `browser_snapshot` | the page as an outline, each element it can act on numbered | |
 | `browser_click` | click an element, as real mouse input | |
@@ -2624,8 +2625,19 @@ ring marks where it clicked.
   a pipe (`--remote-debugging-pipe`) by two threads of its own. A pipe, not
   a port: with a debugging port open, any process on the Mac could drive
   the browser and every site signed in to there.
+- **BRW-25** An agent MUST be able to run several browser steps in one
+  call, `browser_batch`: up to 20, each a browser tool and what it would be
+  called with alone, run in order through the same checks as a call of its
+  own (the allowed sites, the user holding the tab, a dialog, a filled-in
+  password). All the steps are checked before any runs. The first that
+  fails stops it, and the answer says which step, why, and what the ones
+  before it did. Otherwise the answer is a line per step, every image a
+  step made, then the last step's whole answer. `browser_request_site`,
+  `browser_sign_in` and `browser_copy_session` are never steps: each
+  waits on the user or moves a sign-in. Before, each click was a tool call
+  and a turn of the agent's model, and filling a form took five.
 
-Code: `browser/` (`install.rs` getting the app's Chrome, `chrome.rs`
+Code: `browser/` (`batch.rs` the batch, `install.rs` getting the app's Chrome, `chrome.rs`
 running it, `cdp.rs` the
 protocol, `page.rs` a tab's actions, `snapshot.rs` the outline, `sites.rs`
 BRW-3, `tools.rs` the tools, `panel.rs` and `input.rs` the panel's side,

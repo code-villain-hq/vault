@@ -25,6 +25,7 @@ fn ref_prop() -> Value {
 
 pub fn list() -> Vec<Value> {
     vec![
+        super::batch::definition(),
         tool(
             "browser_navigate",
             "Open a page in your task's browser tab and get its outline (a chat's agents share \
@@ -361,6 +362,21 @@ fn node(args: &Value) -> Result<i64> {
 }
 
 pub async fn call<R: Runtime>(app: &AppHandle<R>, name: &str, args: Value, caller: Option<&str>) -> Result<Vec<Value>> {
+    // Each step takes the tab as its own call does. Through `call_one`, not
+    // back through here: a batch never holds a batch.
+    if name == "browser_batch" {
+        return super::batch::batch(app, &args, caller).await;
+    }
+    call_one(app, name, args, caller).await
+}
+
+/// One browser tool, called alone or as a batch's step.
+pub(super) async fn call_one<R: Runtime>(
+    app: &AppHandle<R>,
+    name: &str,
+    args: Value,
+    caller: Option<&str>,
+) -> Result<Vec<Value>> {
     let state = app.state::<AppState>();
     let (task, pane, agent) = task_of(&state, caller)?;
     let browser: &Browser = &state.browser;

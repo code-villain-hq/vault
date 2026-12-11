@@ -5,6 +5,7 @@
 //! time anything needs a tab and stopped with the app (BRW-7). Agents drive
 //! their task's tab through the tools in `tools.rs`.
 
+mod batch;
 mod cdp;
 mod chrome;
 mod control;
