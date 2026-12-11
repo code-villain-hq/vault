@@ -11,7 +11,7 @@ use crate::error::{Error, Result};
 use crate::pty::{PaneInfo, PaneKind, SpawnOptions};
 use crate::shellenv;
 
-use super::panes_restore::{remember_pane, saved_session};
+use super::panes_restore::remember_pane;
 use super::task_context::write_task_context;
 use super::AppState;
 
@@ -911,86 +911,6 @@ pub(crate) fn close_pane_inner(state: &AppState, pane_id: &str) -> Result<()> {
 #[tauri::command]
 pub async fn kill_pane(app: AppHandle, pane_id: String) -> Result<()> {
     super::blocking(app, move |state| state.ptys.kill(&pane_id)).await
-}
-
-/// Stop an agent and start it again where it was, on the same conversation
-/// (PANE-14): how a CLI that updated itself gets to run its new version, and
-/// how one that exited is picked back up. Off the command thread: stopping
-/// waits up to five seconds for the agent to save.
-#[tauri::command]
-pub async fn restart_pane(app: AppHandle, pane_id: String) -> Result<PaneInfo> {
-    let handle = app.clone();
-    super::blocking(app, move |state| restart(&handle, state, &pane_id)).await
-}
-
-pub(crate) fn restart(app: &AppHandle, state: &AppState, id: &str) -> Result<PaneInfo> {
-    let old = state.ptys.info(id)?;
-    // Over ACP the conversation is picked up by its id, whatever the CLI
-    // (ACP-9).
-    let def = old
-        .agent_id
-        .as_deref()
-        .and_then(agents::find)
-        .filter(|d| if old.acp { d.acp.is_some() } else { d.resume_args.is_some() })
-        .ok_or_else(|| {
-            Error::Other(format!("{} cannot pick its conversation back up, so a restart would lose it.", old.title))
-        })?;
-    // Checked before it is stopped: stopped, then not started, is the one
-    // way this loses an agent.
-    let program = match (old.acp, def.acp) {
-        (true, Some(cmd)) => cmd.program,
-        _ => def.program,
-    };
-    shellenv::which(program).ok_or_else(|| Error::NotFound(format!("{program} is not on your PATH")))?;
-    // Stopped before its agent named its conversation, it goes back to the
-    // one it was opened on (ACP-9), which its saved record keeps.
-    let session = state.ptys.session(id)?.or_else(|| state.config.with(|c| saved_session(&c.saved_panes, id)));
-    // Without its id, `--continue` takes the folder's newest conversation,
-    // and another agent there may be the one writing it.
-    let shared = state
-        .ptys
-        .list(None)
-        .into_iter()
-        .any(|p| p.id != id && p.running && p.agent_id == old.agent_id && p.cwd == old.cwd);
-    if session.is_none() && shared && !old.acp {
-        return Err(Error::Other(format!(
-            "Another {} is open in this folder, and this one never said which conversation it is in, so a restart could pick up the other's.",
-            def.name,
-        )));
-    }
-
-    // Stopped first, so its transcript is saved before the CLI reads it back.
-    state.ptys.close(id)?;
-    let resume = Resume::Restart { cwd: old.cwd.clone(), session };
-    let agent_id = def.id.to_string();
-    let started = if old.task_id == CHAT_TASK_ID {
-        open_chat(app, state, agent_id, None, Some(PathBuf::from(&old.cwd)), resume, old.acp)
-    } else {
-        start_agent(
-            app,
-            state,
-            old.task_id.clone(),
-            agent_id,
-            old.checkout_id.clone(),
-            None,
-            resume,
-            None,
-            None,
-            old.acp,
-        )
-    };
-    let _ = state.config.update(|c| match &started {
-        Ok(_) => c.saved_panes.retain(|p| p.id != id),
-        // Not lost: it waits to be reopened, as one a launch did not put
-        // back does (PANE-7).
-        Err(_) => c.saved_panes.iter_mut().filter(|p| p.id == id).for_each(|p| p.waiting = true),
-    });
-    if started.is_err() {
-        let _ = app.emit("panes:waiting", ());
-    }
-    let pane = started?;
-    state.ptys.keep_place(&pane.id, old.started_at)?;
-    state.ptys.info(&pane.id)
 }
 
 #[cfg(test)]

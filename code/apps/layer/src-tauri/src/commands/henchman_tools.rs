@@ -559,7 +559,7 @@ pub(crate) fn restart_exited(app: &AppHandle, state: &AppState, id: &str) -> Res
             pane_name(&info)
         )));
     }
-    let pane = super::panes::restart(app, state, id)?;
+    let pane = super::panes_restart::restart(app, state, id)?;
     let mut list = RESTARTED.lock();
     list.retain(|(_, at)| at.elapsed() < RESTART_AGAIN);
     list.push((pane.id.clone(), Instant::now()));

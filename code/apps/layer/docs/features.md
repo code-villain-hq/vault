@@ -534,7 +534,11 @@ Each of them can also run as a conversation the app draws, over ACP (§20).
   Claude Code hook's `session_id`, resumed with `--resume`). Without that,
   it is the folder's newest (`--continue`), and Restart refuses while
   another open agent of the same CLI is in that folder, since the newest
-  could be the other's. Before this, an agent that exited said "Resume
+  could be the other's. An agent that exited before it saved any
+  conversation (none by id, none in the folder) has nothing to pick up:
+  Restart and Resume start the same CLI on a new one, rather than run
+  `--continue`, which only said "No conversation found to continue" and
+  exited again on every press. Before this, an agent that exited said "Resume
   this session with: claude --resume …" and nothing in the app could.
 - **PANE-15** Text in any terminal MUST be selectable and copied by ⌘C,
   including while the agent has the mouse. Claude Code's fullscreen mode,
