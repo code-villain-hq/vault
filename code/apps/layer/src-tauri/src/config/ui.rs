@@ -7,6 +7,21 @@ use serde::{Deserialize, Serialize};
 
 use super::yes;
 
+/// The reviewer's and the verifiers' models when none is chosen (REVW-31).
+pub const REVIEW_MODEL: &str = "opus";
+pub const VERIFY_MODEL: &str = "sonnet";
+
+/// `model` if `claude --model` can be given it as it is, else `fallback`.
+/// It reaches a command line: one starting with `-` would be read as a flag.
+pub fn model_or(model: &str, fallback: &str) -> String {
+    let model = model.trim();
+    let fits = !model.is_empty()
+        && !model.starts_with('-')
+        && model.len() <= 80
+        && model.chars().all(|c| c.is_ascii_alphanumeric() || "-._[]".contains(c));
+    if fits { model } else { fallback }.to_string()
+}
+
 /// Presentation preferences. Terminal text scales separately from the chrome,
 /// because xterm measures its own cell grid and a page zoom would fight it.
 ///
@@ -81,6 +96,13 @@ pub struct UiPrefs {
     /// tab's Draw a diagram. Off by default: it lengthens every answer.
     #[serde(default)]
     pub review_diagram: bool,
+    /// The Claude Code model each stage of Layer's review runs on (REVW-31),
+    /// as `claude --model` takes it. Opus by default: the review is read
+    /// once and has to find what the agent missed.
+    pub review_model: String,
+    /// The model each finding's verifier runs on (REVW-31). Sonnet by
+    /// default: there is one per finding, up to four at a time.
+    pub verify_model: String,
     /// Plan, then build, by agent id (ACP-23). Claude's is on by default,
     /// as Claude Code's own `opusplan` is: Opus plans, Sonnet builds.
     pub plan_build: BTreeMap<String, PlanBuildPrefs>,
@@ -137,7 +159,34 @@ impl Default for UiPrefs {
             keep_awake: false,
             review_after_push: true,
             review_diagram: false,
+            review_model: REVIEW_MODEL.into(),
+            verify_model: VERIFY_MODEL.into(),
             plan_build: plan_build_defaults(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_review_model_is_kept_as_claude_names_it() {
+        for m in ["opus", "sonnet", "haiku", "claude-opus-5-5", "sonnet[1m]"] {
+            assert_eq!(model_or(m, REVIEW_MODEL), m);
+        }
+    }
+
+    #[test]
+    fn a_review_model_that_is_not_a_model_name_falls_back() {
+        for m in ["", "  ", "--dangerously-skip-permissions", "opus; rm -rf ~", "op us"] {
+            assert_eq!(model_or(m, VERIFY_MODEL), VERIFY_MODEL, "{m:?}");
+        }
+    }
+
+    #[test]
+    fn an_older_config_reviews_on_opus_and_verifies_on_sonnet() {
+        let ui: UiPrefs = serde_json::from_str("{}").unwrap();
+        assert_eq!((ui.review_model.as_str(), ui.verify_model.as_str()), ("opus", "sonnet"));
     }
 }

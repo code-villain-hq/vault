@@ -1971,6 +1971,7 @@ Known gaps:
 | Code: Always write a spec first | off | every agent is told to write the spec before any code, then wait for your go (SPEC-38), and Start work's "Write a spec first" is on and locked; `set_spec_first` |
 | Code: Default toolset | Kiro | the spec toolset a new task gets unless Start work's pick, or a sub-task's epic, says otherwise (SPEC-28, SPEC-29); `set_default_toolset`, which refuses an id no toolset has |
 | Code: Review again after each push | on | a push to a repository with an open PR, Layer's or an agent's, starts a review (REVW-12) |
+| Code: Reviews on, Checks findings on | Opus, Sonnet | the Claude Code models of the review's stages and of its verifiers (REVW-31) |
 | Code: Custom toolsets | none | the user's own toolsets as the JSON of their manifests, on this Mac only, never shared; one whose `run` steps execute as written (SPEC-27; `set_custom_toolsets`, refused whole when one is not a manifest) |
 | Repos: a repository's spec toolset, Commit spec mode and spec folder | no toolset (the app's), `whole`, `specs` | which toolset Start work starts from for it; what Commit spec puts in it (`whole`, `own`, `none`); and, for Kiro, the folder (SPEC-28, SPEC-35); `set_project_specs`, shared with the team |
 | Browser: sites agents may use | none: this machine's pages only | BRW-3, BRW-11 |
@@ -5632,6 +5633,14 @@ what is posted.
   (REVW-25).
 - **REVW-30** (Removed: Put in the repo wrote the kept lessons as Copilot
   review instructions. Work on lessons, LESN-6, replaced it.)
+- **REVW-31** The user MUST be able to choose the Claude Code model the
+  review's stages run on (Opus unless chosen) and the one its verifiers
+  run on (Sonnet unless chosen), in Settings → Code → Review, from the
+  models Claude Code last offered a conversation, or Opus, Sonnet and
+  Haiku before it has. A name `claude --model` could not take as it is
+  (empty, starting with `-`, or with other characters than letters,
+  digits and `-._[]`) falls back to the default. Before, both were fixed
+  in the code, and nobody could see which models reviewed their work.
 
 Code: `commands/review.rs` (record, verdict, risk), `commands/review_history.rs`
 (each repository's outcomes), `commands/review_lessons.rs` (its lessons), `commands/review_run.rs`

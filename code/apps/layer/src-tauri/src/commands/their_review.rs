@@ -350,7 +350,11 @@ fn gather(
         guidance,
     };
     let diagram = state.config.with(|c| c.ui.review_diagram);
-    Ok((Inputs { branch: head.to_string(), pull: Some(pull), ticket, repos: vec![repo], earlier, diagram }, off_diff))
+    let models = super::review_run::Models::chosen(state);
+    Ok((
+        Inputs { branch: head.to_string(), pull: Some(pull), ticket, repos: vec![repo], earlier, diagram, models },
+        off_diff,
+    ))
 }
 
 /// Dismiss a finding, or take the dismissal back (REV-16).

@@ -34,7 +34,7 @@ pub use layer_domain::TrackerKind;
 pub use phone::{PhoneConfig, PhoneDevice};
 pub use project::{Project, SignalKind, SignalSource, SpecCommit};
 pub use shared::Shared;
-pub use ui::UiPrefs;
+pub use ui::{model_or, UiPrefs, REVIEW_MODEL, VERIFY_MODEL};
 
 /// 3: the shared setup is kept in a workspace (§25), `shared` says which.
 /// 4: a repository's check command runs only once confirmed on this Mac

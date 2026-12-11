@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "../lib/api";
 import { githubRefusal, TOKEN_NEEDS_SSO, TOKEN_REJECTED } from "../lib/derive";
-import type { GithubSource } from "../lib/types";
+import type { GithubSource, ModelChoice } from "../lib/types";
 import { useStore } from "../store";
 import { ConnectRow, IN_KEYCHAIN, Theirs, Yours } from "./SharedSettings";
 import { SpecSettings } from "./SpecSettings";
@@ -55,10 +55,23 @@ export function CodeSettings() {
   );
 }
 
-/** Layer's review before push (§30): whether a push starts one (REVW-12). */
+/** Claude Code's models, for when it has not offered a conversation yet. */
+const CLAUDE_MODELS: ModelChoice[] = [
+  { value: "opus", name: "Opus" },
+  { value: "sonnet", name: "Sonnet" },
+  { value: "haiku", name: "Haiku" },
+];
+
+/**
+ * Layer's review before push (§30): whether a push starts one (REVW-12),
+ * and the models it runs on (REVW-31).
+ */
 function ReviewSettings() {
   const { ui, saveUi, failedUnder } = useUiPrefs<"review">();
+  const offered = useStore((s) => s.settings?.agent_models.claude);
   if (!ui) return null;
+  // "Default" is whatever Claude Code picks, not a model a review can name.
+  const models = (offered?.length ? offered : CLAUDE_MODELS).filter((m) => m.value !== "default");
   return (
     <div className="card" style={{ margin: "14px 0" }}>
       <h3>Review</h3>
@@ -70,8 +83,59 @@ function ReviewSettings() {
           onChange={(v) => void saveUi({ review_after_push: v }, "review")}
         />
       </div>
+      <div className="row" style={{ marginTop: 12 }}>
+        <ReviewModel
+          label="Reviews on"
+          value={ui.review_model}
+          models={models}
+          onChange={(review_model) => void saveUi({ review_model }, "review")}
+        />
+        <ReviewModel
+          label="Checks findings on"
+          value={ui.verify_model}
+          models={models}
+          onChange={(verify_model) => void saveUi({ verify_model }, "review")}
+        />
+      </div>
+      <p className="muted" style={{ marginBottom: 0 }}>
+        Claude Code on this Mac runs the review. Each stage runs on the first model; each finding is
+        then checked by its own run on the second, up to four at a time.
+      </p>
       {failedUnder("review")}
     </div>
+  );
+}
+
+function ReviewModel({
+  label,
+  value,
+  models,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  models: ModelChoice[];
+  onChange: (value: string) => void;
+}) {
+  // One typed into the config, or one Claude Code no longer offers.
+  const unknown = !models.some((m) => m.value === value);
+  return (
+    <label className="col">
+      <span className="muted">{label}</span>
+      <select
+        className="ui-field"
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {models.map((m) => (
+          <option key={m.value} value={m.value}>
+            {m.name}
+          </option>
+        ))}
+        {unknown && <option value={value}>{value}</option>}
+      </select>
+    </label>
   );
 }
 

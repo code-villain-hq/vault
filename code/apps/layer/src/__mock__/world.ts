@@ -90,6 +90,8 @@ const ui: UiPrefs = {
   keep_awake: false,
   review_after_push: true,
   review_diagram: false,
+  review_model: "opus",
+  verify_model: "sonnet",
   plan_build: { claude: { on: true, plan: "opus", build: "sonnet", light: "haiku" } },
 };
 

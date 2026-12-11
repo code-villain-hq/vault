@@ -176,6 +176,8 @@ fn set_ui_prefs_inner(app: &AppHandle, state: &AppState, ui: UiPrefs) -> Result<
         keep_awake: ui.keep_awake,
         review_after_push: ui.review_after_push,
         review_diagram: ui.review_diagram,
+        review_model: crate::config::model_or(&ui.review_model, crate::config::REVIEW_MODEL),
+        verify_model: crate::config::model_or(&ui.verify_model, crate::config::VERIFY_MODEL),
         plan_build: ui.plan_build,
     };
     let before = state.config.with(|c| c.ui.theme.clone());

@@ -58,6 +58,7 @@ mod cases {
             repos,
             earlier,
             diagram: false,
+            models: Models { review: "opus".into(), verify: "sonnet".into() },
         }
     }
 

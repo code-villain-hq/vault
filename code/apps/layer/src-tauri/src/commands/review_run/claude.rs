@@ -20,7 +20,7 @@ pub(crate) fn with_claude(inputs: &Inputs, report: &dyn Report) -> (ReviewRecord
     }
     let runner = |cwd: &Path, model: Model, prompt: &str, said: &dyn Fn(Action)| {
         let how = Oneshot {
-            model: if model == Model::Review { "opus" } else { "sonnet" },
+            model: inputs.models.of(model),
             read: true,
             think: true,
             user_settings_only: true,

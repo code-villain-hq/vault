@@ -507,6 +507,8 @@ export interface UiPrefs {
   review_after_push: boolean;
   /** Draw a diagram on the Review tab (REVW-27). */
   review_diagram: boolean;
+  review_model: string;
+  verify_model: string;
   /** Plan, then build, by agent id (ACP-23). */
   plan_build: Record<string, PlanBuildPrefs>;
 }

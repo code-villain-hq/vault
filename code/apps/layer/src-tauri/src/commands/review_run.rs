@@ -22,9 +22,11 @@ use super::AppState;
 mod claude;
 pub(super) mod guidance;
 mod ids;
+mod models;
 mod pull;
 pub(crate) use claude::with_claude;
 use ids::{assign_ids, carry_disputes, mark_missed};
+pub(crate) use models::Models;
 pub(crate) use pull::Pull;
 
 /// Which model a run asks.
@@ -92,6 +94,8 @@ pub(crate) struct Inputs {
     pub earlier: Option<ReviewRecord>,
     /// Draw a diagram (REVW-27): each repository's stage draws how it flows.
     pub diagram: bool,
+    /// The models the stages and the verifiers run on (REVW-31).
+    pub models: Models,
 }
 
 /// What `start` did.
@@ -158,6 +162,7 @@ pub(crate) fn gather(state: &AppState, task: &Task) -> Result<Inputs> {
         repos,
         earlier: review::load(&review::reviews_dir(state, task)),
         diagram: state.config.with(|c| c.ui.review_diagram),
+        models: Models::chosen(state),
     })
 }
 
