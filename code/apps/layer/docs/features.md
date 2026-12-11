@@ -338,6 +338,21 @@ count, running agents, uncommitted changes and the review verdict.
   finish, and that their asking the chat is not that answer. (A chat could move a ticket,
   but the task stayed in the sidebar with its worktrees until someone
   opened the dialog.)
+- **TASK-23** A task MUST finish on its own, as Finish task does (TASK-8),
+  when a read of its pull requests sees the last of them merge: every
+  pull request it has is merged, no checkout has work its merged pull
+  request lacks, and every row was read (as TKT-8's merged stage). It
+  happens in the backend, whether the window is open or not, and whoever
+  merged (Merge, PR-20, or GitHub). The ticket goes where TASK-9 would
+  pre-select; when that would be a guess it stays where it is. It is not
+  finished, and the message center says why, while an agent in it is
+  working or waiting on you, a checkout has uncommitted changes, or a pull
+  request can't be read again; then Finish task is
+  offered as before. Only the change to merged starts it: a task already
+  merged when Layer starts, or merged while it was closed, is finished
+  with Finish task. Epics and review tasks are never finished this way.
+  What it did, or why it did not, is one message in the message center,
+  linked to the task while it is still there.
 
 - **TASK-19** A field at the top of the sidebar MUST find a task by its
   ticket's key (`ACME-4826`, or part of it), its title, its branch, its
@@ -381,7 +396,7 @@ count, running agents, uncommitted changes and the review verdict.
   One with changes or its own commits is kept, and named in a message
   (Messages), so its work can go to the ticket it belongs to.
 
-Code: `commands/tasks.rs`, `commands/task_repos.rs`, `commands/tidy.rs` (TASK-22), `commands/worktree_status.rs` (TASK-10), `sidebar/`, `FinishTask.tsx`, `commands/finish_tool.rs` (TASK-18), `lib/drag.ts` (TASK-16), `lib/grouping.ts`, `lib/epics.ts` (TASK-17), `lib/task-search.ts` (TASK-19), `App.tsx`, `tickets/LinkTaskTicket.tsx`, `commands/ticket_link.rs` (TASK-21).
+Code: `commands/tasks.rs`, `commands/task_repos.rs`, `commands/tidy.rs` (TASK-22), `commands/worktree_status.rs` (TASK-10), `sidebar/`, `FinishTask.tsx`, `commands/finish_tool.rs` (TASK-18), `commands/auto_finish.rs` (TASK-23), `lib/drag.ts` (TASK-16), `lib/grouping.ts`, `lib/epics.ts` (TASK-17), `lib/task-search.ts` (TASK-19), `App.tsx`, `tickets/LinkTaskTicket.tsx`, `commands/ticket_link.rs` (TASK-21).
 
 Known gaps:
 - A folder cut off before its last commit was recorded, or whose last
@@ -1225,7 +1240,7 @@ send feedback to an agent, and finish a merged task.
   merges only the head the tab shows (`sha`): a push since is refused by
   GitHub and said, and nothing is merged. It asks nothing more: the
   button is the decision. Layer never merges on its own. A merge reads the
-  task's pull requests again.
+  task's pull requests again, which can finish the task (TASK-23).
 
 Code: `commands/github.rs`, `commands/pr_merge.rs`, `integrations/github/merge.rs`, `PrMerge.tsx`, `commands/pr_branches.rs`, `commands/pr_draft.rs`, `integrations/github/ready.rs`, `commands/open_prs.rs`, `commands/pr_images.rs`, `commands/pr_image_offers.rs`, `PrImageOffer.tsx`, `commands/outgoing.rs`, `git/outgoing.rs`, `Outgoing.tsx`, `commands/landed.rs`, `git/landed.rs`, `integrations/github.rs`, `integrations/github/images.rs`, `PrPanel.tsx`, `PrReadErrors.tsx`,
 `PrFeedback.tsx`, `Markdown.tsx`, `lib/markdown.ts`; its connection in `CodeSettings.tsx`.

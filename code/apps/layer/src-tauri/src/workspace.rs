@@ -197,6 +197,12 @@ pub fn attach(app: &AppHandle) {
     let _ = APP.set(app.clone());
 }
 
+/// The app, once launched: for backend work that must say what it did with
+/// no command to answer through (TASK-23). None in tests.
+pub(crate) fn app() -> Option<&'static AppHandle> {
+    APP.get()
+}
+
 /// A change to the shared setup was queued: the window's sync client takes
 /// it (`setup:write`). What would be refused is said, and stays here. Nothing
 /// in tests, which have no app.

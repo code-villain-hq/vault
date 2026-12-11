@@ -62,13 +62,8 @@ pub async fn finish_call(app: &AppHandle, args: Value, caller: Option<&str>) -> 
 
     let landed = merged_heads(&state, &task.id).await?;
     let wanted = args.get("transition").and_then(Value::as_str).filter(|s| !s.trim().is_empty());
-    let ticket = match (
-        task.issue_key.as_deref(),
-        state.config.with(|c| {
-            c.tracker_in_use() == Some(crate::config::TrackerKind::Jira) && crate::tickets::task_on_tracker(c, &task)
-        }),
-    ) {
-        (Some(key), true) => Some((key.to_string(), closing(&state, key, wanted).await?)),
+    let ticket = match jira_key(&state, &task) {
+        Some(key) => Some((key.to_string(), closing(&state, key, wanted).await?)),
         _ if wanted.is_some() => {
             return Err(Error::Other(format!("{} has no Jira ticket to move; nothing was changed", task.name)));
         }
@@ -133,17 +128,25 @@ pub(super) async fn merged_heads(state: &AppState, task_id: &str) -> Result<Hash
         .collect())
 }
 
-struct Closing {
+/// The task's ticket, when it is a Jira ticket Layer may move.
+pub(super) fn jira_key<'a>(state: &AppState, task: &'a crate::config::Task) -> Option<&'a str> {
+    let on_jira = state.config.with(|c| {
+        c.tracker_in_use() == Some(crate::config::TrackerKind::Jira) && crate::tickets::task_on_tracker(c, task)
+    });
+    task.issue_key.as_deref().filter(|_| on_jira)
+}
+
+pub(super) struct Closing {
     /// The ticket is in a done status already: it is left there.
-    already: Option<String>,
-    chosen: Option<Transition>,
-    options: Vec<String>,
+    pub already: Option<String>,
+    pub chosen: Option<Transition>,
+    pub options: Vec<String>,
 }
 
 /// Only into Jira's done category, by category and never by name (TASK-9).
 /// Picked without being told only when it is known: the project's status for
 /// merged work (TKT-8), or the only done one. Won't Do is done too.
-async fn closing(state: &AppState, key: &str, wanted: Option<&str>) -> Result<Closing> {
+pub(super) async fn closing(state: &AppState, key: &str, wanted: Option<&str>) -> Result<Closing> {
     let (client, cfg) = super::jira::jira_client(state)?;
     let issue = client.issue(key).await?;
     if issue.status_category == "done" && wanted.is_none() {

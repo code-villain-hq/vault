@@ -121,6 +121,7 @@ pub fn notify(app: &tauri::AppHandle, kind: &str, text: impl Into<String>) {
 mod acp_panes;
 pub(crate) mod approvals;
 mod attachments;
+mod auto_finish;
 mod base_tool;
 mod browser;
 mod chat_tell;
