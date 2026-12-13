@@ -482,7 +482,11 @@ app's config folder and returns its extra arguments and environment.
   so a down server never fails the agent's turn. Notification and
   SessionStart post their payload whole: the words of a notification, and
   the `session_id` a restart resumes (`hook_session`, PANE-14).
-- **OpenCode** loads a plugin that posts its state. **Gemini** is read from
+- **OpenCode** loads a plugin that posts its state. **Pi** and **omp**
+  load an extension (`agents/pi.rs`, `-e <folder>`) that posts the same
+  words, with the `session_id` a restart resumes. Pi's extension registers
+  the MCP server itself; omp's has it in a `.mcp.json` beside it. Both
+  fill the token in from `VILLAIN_MCP_TOKEN`. **Gemini** is read from
   the mark it puts in its window title, parsed from the output.
 - **`hook_activity`** turns a post into a state, chosen by what the *pane*
   runs, never by anything in the post.

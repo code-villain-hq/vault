@@ -1170,6 +1170,20 @@ mod tests {
         // Nor from one that reports through its title, or a pane not there.
         assert!(!take_hook(&ptys, &gemini, &json!({"hook_event_name": "Stop"})));
         assert!(!take_hook(&ptys, "no-such-pane", &json!({"hook_event_name": "Stop"})));
+
+        // Pi and omp post OpenCode's words, and their session's id with them.
+        for runs in ["pi", "omp"] {
+            let pane = agent(&ptys, runs, "sleep 5", false);
+            assert!(!take_hook(&ptys, &pane, &json!({"hook_event_name": "Stop"})), "{runs}");
+            assert!(take_hook(&ptys, &pane, &json!({"state": "asking"})), "{runs}");
+            assert_eq!(activity(&pane), Activity::Asking, "{runs}");
+            assert!(take_hook(&ptys, &pane, &json!({"state": "done"})), "{runs}");
+            assert_eq!(activity(&pane), Activity::Done, "{runs}");
+            let id = "01a26ed2-ef26-7393-a9e1-a80310a0b718";
+            take_hook(&ptys, &pane, &json!({"state": "started", "session_id": id}));
+            assert_eq!(ptys.session(&pane).unwrap().as_deref(), Some(id), "{runs}");
+            let _ = ptys.close(&pane);
+        }
         for id in [claude, opencode, gemini] {
             let _ = ptys.close(&id);
         }

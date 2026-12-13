@@ -450,7 +450,11 @@ fn plug_in(
     if mcp.is_some()
         && matches!(
             def.integration,
-            agents::Integration::Opencode | agents::Integration::Gemini | agents::Integration::Codex
+            agents::Integration::Opencode
+                | agents::Integration::Gemini
+                | agents::Integration::Codex
+                | agents::Integration::Pi
+                | agents::Integration::Omp
         )
     {
         env.push(("VILLAIN_MCP_TOKEN".into(), endpoint.token.clone()));

@@ -8,10 +8,13 @@ use serde::Serialize;
 use crate::shellenv;
 
 mod codex;
+mod gemini;
 mod opencode;
+mod pi;
 mod sessions;
 mod usage;
 
+pub use gemini::title_activity as gemini_title_activity;
 use opencode::OPENCODE_PLUGIN;
 pub(crate) use sessions::session_dir;
 pub use sessions::{resumable, resumes_unseen, Resumable};
@@ -125,6 +128,12 @@ pub enum Integration {
     /// folder root does not own — and project settings in a worktree would be
     /// a stray file in the user's repository.
     Gemini,
+    /// An extension posting OpenCode's one word, given with `-e`; the server
+    /// registered by that extension (see [`pi`]).
+    Pi,
+    /// The same for omp, Pi's fork, under its own event names; the server in
+    /// the `.mcp.json` beside the extension.
+    Omp,
 }
 
 /// Accept Claude Code's workspace-trust dialog for a directory up front, and
@@ -406,48 +415,13 @@ pub fn prepare_launch(
         Integration::Codex => launch.args = codex::args(mcp.map(|m| m.url)),
         Integration::Gemini => {
             if let Some(folder) = own_folder {
-                gemini_project_settings(folder, mcp.map(|m| m.url))?;
+                gemini::project_settings(folder, mcp.map(|m| m.url))?;
             }
         }
+        Integration::Pi => launch.args = pi::pi_args(dir, mcp.map(|m| m.url))?,
+        Integration::Omp => launch.args = pi::omp_args(dir, mcp.map(|m| m.url))?,
     }
     Ok(launch)
-}
-
-/// Gemini CLI's project settings for `folder`: the app's server, and the
-/// context file the app writes, keeping whatever else is there. Gemini
-/// expands `$VAR` in its settings, so the token stays in the environment.
-///
-/// It reads GEMINI.md and nothing else by default, so the task and chat
-/// context the app writes as AGENTS.md went unread, and a Gemini agent
-/// started knowing nothing of its ticket.
-fn gemini_project_settings(folder: &Path, url: Option<&str>) -> std::io::Result<()> {
-    let path = folder.join(".gemini").join("settings.json");
-    let mut root = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .filter(|v| v.is_object())
-        .unwrap_or_else(|| serde_json::json!({}));
-    if let Some(url) = url {
-        let servers = root.as_object_mut().map(|o| o.entry("mcpServers").or_insert_with(|| serde_json::json!({})));
-        if let Some(servers) = servers.and_then(|s| s.as_object_mut()) {
-            servers.insert(
-                crate::mcp::SERVER_NAME.into(),
-                serde_json::json!({
-                    "httpUrl": url,
-                    "headers": {
-                        "Authorization": "Bearer $VILLAIN_MCP_TOKEN",
-                        "X-Villain-Pane": "$VILLAIN_PANE"
-                    }
-                }),
-            );
-        }
-    }
-    let context = root.as_object_mut().map(|o| o.entry("context").or_insert_with(|| serde_json::json!({})));
-    if let Some(context) = context.and_then(|c| c.as_object_mut()) {
-        context.insert("fileName".into(), serde_json::json!(["AGENTS.md", "GEMINI.md"]));
-    }
-    std::fs::create_dir_all(folder.join(".gemini"))?;
-    replace_file(&path, &serde_json::to_vec_pretty(&root).unwrap_or_default(), None)
 }
 
 /// Put `bytes` at `path` whole, or leave it be if it already holds them.
@@ -511,15 +485,18 @@ pub fn hook_activity(
     use crate::pty::Activity;
     match integration {
         Integration::Claude | Integration::Copilot | Integration::Codex => claude_hook_activity(payload, current),
-        Integration::Opencode => match payload.get("state").and_then(|s| s.as_str())? {
-            // Loaded: at its prompt, with nothing new — unless an event from
-            // the session already beat this post here.
-            "started" => current.is_none().then_some(Activity::Idle),
-            "working" => Some(Activity::Working),
-            "asking" => Some(Activity::Asking),
-            "done" => Some(Activity::Done),
-            _ => None,
-        },
+        // Pi's and omp's extensions speak OpenCode's plugin's words.
+        Integration::Opencode | Integration::Pi | Integration::Omp => {
+            match payload.get("state").and_then(|s| s.as_str())? {
+                // Loaded: at its prompt, with nothing new — unless an event from
+                // the session already beat this post here.
+                "started" => current.is_none().then_some(Activity::Idle),
+                "working" => Some(Activity::Working),
+                "asking" => Some(Activity::Asking),
+                "done" => Some(Activity::Done),
+                _ => None,
+            }
+        }
         Integration::Gemini => None,
     }
 }
@@ -565,23 +542,6 @@ pub fn claude_hook_activity(
                 None
             }
         }
-        _ => None,
-    }
-}
-
-/// What Gemini CLI's window title says it is doing.
-///
-/// It keeps the title on its state — "◇  Ready", "✋  Action Required",
-/// "✦  <what it is thinking>", "⏲  Working…" — from the same place its own
-/// UI draws from, so it also covers a denied tool, an Esc or an API error,
-/// which its hooks do not. Only the leading mark is read; the words after it
-/// are the model's.
-pub fn gemini_title_activity(title: &str) -> Option<crate::pty::Activity> {
-    use crate::pty::Activity;
-    match title.trim_start().chars().next()? {
-        '◇' => Some(Activity::Done),
-        '✋' => Some(Activity::Asking),
-        '✦' | '⏲' => Some(Activity::Working),
         _ => None,
     }
 }
@@ -732,6 +692,39 @@ pub const AGENTS: &[AgentDef] = &[
             planning: Some(Planning { category: "collaboration_mode", value: "plan", leave: Some("default") }),
         }),
     },
+    AgentDef {
+        id: "pi",
+        name: "Pi",
+        program: "pi",
+        base_args: &[],
+        prompt: PromptMode::Positional,
+        integration: Integration::Pi,
+        // The newest conversation in the folder it starts in, as checked
+        // with 1.10.0; `--session` takes the id its extension reports.
+        resume_args: Some(&["--continue"]),
+        resume_by_id: Some("--session"),
+        // `~/.pi/agent/sessions/--<path>--/`: the path's slashes are dashes,
+        // its other marks kept, unlike `SlugUnderHome`.
+        session_store: None,
+        // It speaks JSON and RPC on its stdin, not ACP.
+        acp: None,
+    },
+    AgentDef {
+        id: "omp",
+        name: "oh-my-pi",
+        program: "omp",
+        base_args: &[],
+        prompt: PromptMode::Positional,
+        integration: Integration::Omp,
+        // As for Pi, checked with 19.6.0: `-c` is the newest in this folder,
+        // `--resume` takes the id its extension reports.
+        resume_args: Some(&["--continue"]),
+        resume_by_id: Some("--resume"),
+        session_store: None,
+        // Its modes are `default` and `plan`: no `auto`, so Layer's is
+        // skipped (PANE-18), and `default` is its own.
+        acp: Some(AcpCommand { program: "omp", args: &["acp"], checked: "19.6.0", modes: &[], planning: None }),
+    },
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -855,8 +848,16 @@ mod tests {
         assert_eq!(codex.resume_args, Some(&["resume", "--last"][..]));
         assert_eq!(codex.resume_by_id, Some("resume"));
 
+        // Pi's and omp's, checked against 1.10.0 and 19.6.0: `--continue`
+        // picks up this folder's newest and not another folder's, and the id
+        // their extensions report picks up that one.
+        let pi = find("pi").unwrap();
+        assert_eq!((pi.resume_args, pi.resume_by_id), (Some(&["--continue"][..]), Some("--session")));
+        let omp = find("omp").unwrap();
+        assert_eq!((omp.resume_args, omp.resume_by_id), (Some(&["--continue"][..]), Some("--resume")));
+
         // Nothing else claims support until it has been verified.
-        for a in AGENTS.iter().filter(|a| a.id != "claude" && a.id != "codex") {
+        for a in AGENTS.iter().filter(|a| !["claude", "codex", "pi", "omp"].contains(&a.id)) {
             assert!(a.resume_args.is_none(), "{} should not claim resume", a.id);
         }
     }
@@ -1081,17 +1082,8 @@ mod tests {
         assert_eq!(launch_args(opencode, Some("  ")), ["--standalone"]);
         assert_eq!(launch_args(find("claude").unwrap(), Some("Fix it")), ["Fix it"]);
         assert_eq!(launch_args(find("gemini").unwrap(), Some("Fix it")), ["-i", "Fix it"]);
-    }
-
-    #[test]
-    fn gemini_is_read_from_the_mark_in_its_title() {
-        use crate::pty::Activity;
-        assert_eq!(gemini_title_activity("◇  Ready (villain-layer)      "), Some(Activity::Done));
-        assert_eq!(gemini_title_activity("✋  Action Required (api)"), Some(Activity::Asking));
-        assert_eq!(gemini_title_activity("✦  Reading the auth module"), Some(Activity::Working));
-        assert_eq!(gemini_title_activity("⏲  Working…"), Some(Activity::Working));
-        assert_eq!(gemini_title_activity("Gemini CLI"), None);
-        assert_eq!(gemini_title_activity(""), None);
+        assert_eq!(launch_args(find("pi").unwrap(), Some("Fix it")), ["Fix it"]);
+        assert_eq!(launch_args(find("omp").unwrap(), Some("Fix it")), ["Fix it"]);
     }
 
     #[test]
@@ -1144,6 +1136,27 @@ mod tests {
         std::fs::create_dir_all(&wt).unwrap();
         prepare_launch(Integration::Gemini, &dir, Some(&mcp), None, None).unwrap();
         assert!(!wt.join(".gemini").exists());
+
+        // Pi: an extension folder, which registers the server itself.
+        let pi = prepare_launch(Integration::Pi, &dir, Some(&mcp), Some(&own), None).unwrap();
+        assert_eq!(pi.args, ["-e".to_string(), dir.join("pi-extension").to_string_lossy().to_string()]);
+        assert!(pi.env.is_empty());
+        let js = std::fs::read_to_string(dir.join("pi-extension/index.js")).unwrap();
+        assert!(js.contains("registerMcpServer") && js.contains("http://127.0.0.1:9/mcp"));
+
+        // omp: the same, with the server in a `.mcp.json` beside it, gone
+        // again on a launch without one.
+        let omp = prepare_launch(Integration::Omp, &dir, Some(&mcp), Some(&own), None).unwrap();
+        let ext = dir.join("omp-extension");
+        assert_eq!(omp.args, ["-e".to_string(), ext.to_string_lossy().to_string()]);
+        assert!(ext.join("index.js").is_file());
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(ext.join(".mcp.json")).unwrap()).unwrap();
+        assert_eq!(v["mcpServers"]["villain-layer"]["url"], "http://127.0.0.1:9/mcp");
+        prepare_launch(Integration::Omp, &dir, None, None, None).unwrap();
+        assert!(!ext.join(".mcp.json").exists());
+        // Neither writes into the folder it starts in.
+        assert!(std::fs::read_dir(&own).unwrap().all(|e| e.unwrap().file_name() == ".gemini"));
         std::fs::remove_dir_all(dir).ok();
     }
 

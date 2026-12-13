@@ -429,8 +429,11 @@ another order chosen at its top.
 | `opencode` | OpenCode 2 | a plugin folder posting its state; on a server of its own (`--standalone`), its prompt with `--prompt` | `OPENCODE_CONFIG_CONTENT` (`mcp.servers`) + `VILLAIN_MCP_TOKEN` | no |
 | `gemini` | Gemini CLI | the mark in its window title | `.gemini/settings.json` in the app's own folders | no |
 | `codex` | Codex (ChatGPT) | hooks, passed with `-c hooks.<event>` and trusted for that launch; off its shared background server (`--no-daemon`) | `-c mcp_servers` + `VILLAIN_MCP_TOKEN` | `resume --last`, per folder |
+| `pi` | Pi (pi.dev) | an extension folder posting its state, passed with `-e` | registered by that extension + `VILLAIN_MCP_TOKEN` | `--continue`, per folder |
+| `omp` | oh-my-pi (omp.sh), Pi's fork | an extension folder posting its state, passed with `-e` | `.mcp.json` beside that extension + `VILLAIN_MCP_TOKEN` | `--continue`, per folder |
 
-Each of them can also run as a conversation the app draws, over ACP (§20).
+Each of them but Pi can also run as a conversation the app draws, over
+ACP (§20). Pi speaks no ACP.
 
 - **PANE-1** Only a CLI that can report its own state MUST be offered.
   Output alone cannot tell working from idle: Claude Code repaints every
@@ -557,7 +560,7 @@ Each of them can also run as a conversation the app draws, over ACP (§20).
   find by folder (Codex, which files them by date) is always resumed,
   here and when the app puts it back (PANE-7), with its own `resume
   --last`, which starts a new conversation itself when the folder has
-  none: judged by what the app could find, every Codex Restart, Resume and
+  none (Pi and omp the same, with `--continue`): judged by what the app could find, every Codex Restart, Resume and
   restore started a new conversation and lost the one it had. Before this, an agent that exited said "Resume
   this session with: claude --resume …" and nothing in the app could.
 - **PANE-15** Text in any terminal MUST be selectable and copied by ⌘C,
@@ -3401,6 +3404,7 @@ count and banner treats it like any other.
 | `opencode` | `opencode acp` | load, resume, list | 2.2.5, on its free models, signed in to nothing |
 | `gemini` | `gemini --acp` | load | 0.63.0, `initialize` only: it would not open a conversation for a personal Google account |
 | `codex` | `codex-acp`, installed separately (Homebrew `codex-acp`); signed in with a ChatGPT login of the app's own (PANE-26) | load, resume, list | adapter 2.13.0, with Codex 0.174.0 on a ChatGPT account |
+| `omp` | `omp acp` | load, resume, list | 19.6.0, against a stand-in model, signed in to nothing |
 
 - **ACP-1** ACP MUST be offered only for an agent whose catalogue entry
   has an ACP command, and only when that command is on the PATH. A
