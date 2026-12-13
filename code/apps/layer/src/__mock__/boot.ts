@@ -73,6 +73,7 @@ import { runAnswers } from "./runs";
 import { POSTHOG_PROJECTS, seedSignals, signalAnswers } from "./signals";
 import { specAnswers, specDisk } from "./spec";
 import { theirReviewAnswers } from "./their-review";
+import { ticketDetailAnswers } from "./ticket-detail";
 import { githubTracker } from "./tracker";
 import { ago, reviewDetailFixture, SCENARIOS } from "./world";
 
@@ -780,6 +781,7 @@ const answer: Record<string, Answer> = {
     return null;
   },
   ...acpAnswers,
+  ...ticketDetailAnswers(world),
   ...loopAnswers(world.projects),
   resumable_agents: () => [],
   task_prompt: () => "Work on ACME-123: Fix login race.\n\nThe ticket says…",

@@ -1460,11 +1460,40 @@ offers Start work.
   with its status: for 5xx, that Jira is not answering and to try again in
   a few minutes. The page's HTML MUST NOT be shown. Before, Find work
   showed Atlassian's 503 page as raw markup.
+- **TKT-25** A task with a Jira ticket MUST have a **Ticket** tab, after
+  Agents, so the ticket is read where the work is rather than in the
+  browser. It is read from Jira each time it opens: status, type,
+  priority, assignee and epic as chips (no field sidebar, and no second
+  title under the header's), the description rendered as Markdown
+  (headings, lists, code, quotes, tables, links, mentions by name), then
+  the comments, oldest first, each with its author and how long ago. At
+  most 200 comments are read; past that the tab says how many more Jira
+  has and links to the ticket. The header's status pill (TKT-10) opens
+  the tab. A ticket Jira cannot find, or a read that fails, says so in
+  the tab with the reason.
+- **TKT-26** The Ticket tab MUST offer the ticket's workflow, asking Jira
+  what it allows, never naming a status itself (TKT-2):
+  - The status pill is a menu of the transitions Jira offers from the
+    current status, asked again after every move. A move updates the tab
+    and the header's status.
+  - The assignee chip is a menu: Assign to me, Unassigned, and the people
+    Jira says can be assigned this ticket, searched by name.
+  - It leads with an action only when the ticket's state needs one:
+    nobody has it, so **Assign to me**; or it is yours and in the `new`
+    category, so **Start progress**, the first transition into
+    `indeterminate`, as Start work makes it (TKT-1). Otherwise nothing
+    leads.
+  - A comment box under the comments posts to the ticket (⌘↩ sends), as
+    plain text, a paragraph per line, and shows the comment once Jira has
+    it.
+  A move, an assignment or a comment that fails says why under the control
+  that made it, and changes nothing on screen.
 
 Code: `tickets.rs` (the tracker: `Tracker`; Jira's side in
 `tickets/jira.rs`, GitHub's in `tickets/github.rs`), `commands/tickets.rs`
 (`set_tracker`), `commands/ticket_link.rs`, `lib/refresh-tickets.ts`
-(TKT-23), `commands/jira.rs`, `commands/ticket_flow.rs`,
+(TKT-23), `commands/jira.rs`, `commands/ticket_detail.rs`,
+`integrations/jira/detail.rs`, `TicketTab.tsx` (TKT-25, TKT-26), `commands/ticket_flow.rs`,
 `integrations/jira.rs`, `integrations/jira/flow.rs`,
 `integrations/github/issues.rs`, `components/tickets/`, `TicketsSettings.tsx`,
 `TrackerChoice.tsx` (TKT-15, TKT-16), `lib/tracker.ts`, `TicketFlow.tsx`,
@@ -1503,7 +1532,11 @@ Known gaps:
 - Jira Cloud only: email and API token, REST v3. No Data Center or Server
   personal access tokens.
 - Rich-text mentions, status and date nodes, and link targets are dropped
-  when a description is read.
+  when a description is read for an agent. The Ticket tab (TKT-25) keeps
+  them, but not pictures or attachments, which it names.
+- The Ticket tab is Jira's only (TKT-25, TKT-26). A task with a GitHub
+  issue has its link in the header and no tab. Comments are not edited or
+  deleted from Layer, and no field but the assignee is changed there.
 - Start work moves the ticket without the question MCP-10 has Layer ask
   for `jira_transition`. The tool's description does not say so.
 - Tickets follow the work only while the app runs with its window in

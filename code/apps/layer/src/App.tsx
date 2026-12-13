@@ -25,6 +25,7 @@ import { Terminals } from "./components/Terminals";
 import { LinkTaskTicket } from "./components/tickets/LinkTaskTicket";
 import { statusClass } from "./components/tickets/status";
 import { TicketsView } from "./components/tickets/TicketsView";
+import { TicketTab } from "./components/tickets/TicketTab";
 import { SidebarToggle } from "./components/ui";
 import { UpdateFromBase } from "./components/UpdateFromBase";
 import { UsageView } from "./components/UsageView";
@@ -46,7 +47,7 @@ import { fixedCount, useReviews } from "./lib/reviews";
 import { isRoutineRun, useRoutines } from "./lib/routines";
 import { signalsCount, useSignals } from "./lib/signals";
 import { specProgress, useSpecs } from "./lib/specs";
-import { ticketConnectionScope, trackerOfKey } from "./lib/tracker";
+import { taskUsesTracker, ticketConnectionScope, trackerOfKey } from "./lib/tracker";
 import type { TaskView } from "./lib/types";
 import { selectedTask, useStore, type View } from "./store";
 import { Watchers } from "./Watchers";
@@ -257,7 +258,7 @@ function KeepAwake() {
 
 /** The selected task: its header, its tabs, and whichever tab is open. */
 function TaskMain({ task }: { task: TaskView }) {
-  const tab = useStore((s) => s.tab);
+  const chosen = useStore((s) => s.tab);
   const setTab = useStore((s) => s.setTab);
   const cursorIde = useStore((s) => s.cursorIde);
   const fail = useStore((s) => s.fail);
@@ -267,6 +268,12 @@ function TaskMain({ task }: { task: TaskView }) {
   // Link ticket… is for a regular task started without one (TASK-21).
   const scope = useStore((s) => ticketConnectionScope(s.settings));
   const linkScope = !task.issue_key && !task.epic && !task.review && !task.sub_task ? scope : null;
+  // The Ticket tab is Jira's (TKT-25): a GitHub issue keeps its link only.
+  const jiraKey = useStore((s) =>
+    s.settings?.tracker === "jira" && taskUsesTracker(s.settings, task) ? task.issue_key : null,
+  );
+  // A task with no Jira ticket, picked while another's Ticket tab was open.
+  const tab = chosen === "ticket" && !jiraKey ? "terminals" : chosen;
   const contextWarning = useStore((s) => s.linkedTickets[task.id]?.context_warning ?? null);
   // The Agents badge counts what is open now. The task's own count comes
   // from the task poll, which can be a minute behind a pane just opened.
@@ -375,11 +382,20 @@ function TaskMain({ task }: { task: TaskView }) {
               </button>
             )}
             {linkScope && <LinkTaskTicket key={linkScope} taskId={task.id} scope={linkScope} />}
-            {ticket && (
-              <span className={`ui-status status-pill ${statusClass(ticket.status_category)}`}>
-                {ticket.status}
-              </span>
-            )}
+            {ticket &&
+              (jiraKey ? (
+                <button
+                  className={`ui-status status-pill ${statusClass(ticket.status_category)}`}
+                  title="Open the Ticket tab"
+                  onClick={() => setTab("ticket")}
+                >
+                  {ticket.status}
+                </button>
+              ) : (
+                <span className={`ui-status status-pill ${statusClass(ticket.status_category)}`}>
+                  {ticket.status}
+                </span>
+              ))}
           </div>
         )}
       </div>
@@ -398,6 +414,16 @@ function TaskMain({ task }: { task: TaskView }) {
         >
           Agents<span className="ui-tab-count">{paneCount}</span>
         </button>
+        {jiraKey && (
+          <button
+            className="ui-tab"
+            role="tab"
+            aria-selected={tab === "ticket"}
+            onClick={() => setTab("ticket")}
+          >
+            Ticket
+          </button>
+        )}
         <button
           className="ui-tab"
           role="tab"
@@ -458,6 +484,7 @@ function TaskMain({ task }: { task: TaskView }) {
         >
           <Terminals task={task} />
         </div>
+        {tab === "ticket" && jiraKey && <TicketTab key={jiraKey} task={task} ticketKey={jiraKey} />}
         {tab === "spec" && <SpecView task={task} />}
         {tab === "diff" && <DiffView task={task} />}
         {tab === "review" && <ReviewView task={task} />}

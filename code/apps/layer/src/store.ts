@@ -33,7 +33,7 @@ import type {
   WaitingPane,
 } from "./lib/types";
 
-export const TABS = ["terminals", "spec", "diff", "review", "pr"] as const;
+export const TABS = ["terminals", "ticket", "spec", "diff", "review", "pr"] as const;
 export const VIEWS = [
   "henchman",
   "work",

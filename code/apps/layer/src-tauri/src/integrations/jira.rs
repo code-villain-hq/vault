@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 
 use super::{http_client, str_at};
 
+pub mod detail;
 mod flow;
 pub mod gateway;
 mod order;

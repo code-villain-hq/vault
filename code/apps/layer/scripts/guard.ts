@@ -763,8 +763,8 @@ const CEILINGS: Record<string, number> = {
   // generate_handler! names every command, one a line; Layer's review of
   // someone else's pull request (REV-15) added four, to 602. Rebase onto
   // origin (REPO-10), to 616. A repository's review lessons (REVW-29), five
-  // commands, to 621.
-  "src-tauri/src/lib.rs": 630,
+  // commands, to 621. The task's Ticket tab (TKT-25, TKT-26), four, to 634.
+  "src-tauri/src/lib.rs": 640,
 };
 
 for (const f of files) {
