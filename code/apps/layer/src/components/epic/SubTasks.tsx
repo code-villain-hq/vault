@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { taskReview } from "../../lib/derive";
-import { openWaits, STATE_COLOR, subTaskState, type SubTaskState } from "../../lib/epicState";
+import {
+  openWaits,
+  specMakes,
+  STATE_COLOR,
+  subTaskState,
+  type SubTaskState,
+} from "../../lib/epicState";
 import { useTaskAgents } from "../../lib/panes";
 import { pressKeys } from "../../lib/press";
 import { trackerOfKey } from "../../lib/tracker";
@@ -10,6 +16,7 @@ import { useStore } from "../../store";
 import { typeMap } from "../IssueType";
 import { ItemColorBar, ItemDetailsIndicators } from "../ItemDetails";
 import { StartWorkDialog } from "../tickets/StartWorkDialog";
+import { TicketReader } from "../tickets/TicketTab";
 import { Confirm, ErrorMessage, Spinner, useFailure } from "../ui";
 import { FileSubTasks } from "./FileSubTasks";
 
@@ -23,6 +30,12 @@ export function SubTasks({ epic, view }: { epic: TaskView; view: EpicView | null
   const setTab = useStore((s) => s.setTab);
   const [filing, setFiling] = useState(false);
   const [starting, setStarting] = useState<Ticket | null>(null);
+  // A Jira ticket with no task here opens to be read (EPIC-14). The reader
+  // is Jira's (TKT-25); a GitHub issue's key has a "#".
+  const [reading, setReading] = useState<string | null>(null);
+  const read = (key: string | null) =>
+    key && !key.includes("#") ? () => setReading(key) : undefined;
+  const reader = reading && <TicketReader ticketKey={reading} onClose={() => setReading(null)} />;
   const under = useTicketsUnder(epic, view);
   const startWork = starting && <StartWork ticket={starting} onClose={() => setStarting(null)} />;
 
@@ -60,8 +73,10 @@ export function SubTasks({ epic, view }: { epic: TaskView; view: EpicView | null
           more={!!under.page?.more}
           tracker={tracker}
           onStart={setStarting}
+          onRead={(key) => read(key)?.()}
         />
         {startWork}
+        {reader}
       </div>
     );
   }
@@ -93,10 +108,7 @@ export function SubTasks({ epic, view }: { epic: TaskView; view: EpicView | null
       {toFile > 0 && (
         <div className="epic-lead">
           <div className="what">
-            <b>
-              The spec makes {all.length === toFile ? "" : `${toFile} more `}
-              {toFile === 1 ? "a sub-task" : `${toFile} sub-tasks`}.
-            </b>{" "}
+            <b>{specMakes(toFile, all.length)}</b>{" "}
             <span className="muted">
               Each is{" "}
               {epic.issue_key
@@ -116,7 +128,7 @@ export function SubTasks({ epic, view }: { epic: TaskView; view: EpicView | null
           {all
             .filter((s) => (s.repos[0] ?? "") === repo)
             .map((s) => (
-              <SubTaskRow key={s.title} sub={s} all={all} />
+              <SubTaskRow key={s.title} sub={s} all={all} onRead={read(s.key)} />
             ))}
         </div>
       ))}
@@ -130,12 +142,14 @@ export function SubTasks({ epic, view }: { epic: TaskView; view: EpicView | null
             more={!!under.page?.more}
             tracker={tracker}
             onStart={setStarting}
+            onRead={(key) => read(key)?.()}
           />
         </>
       )}
       <ErrorMessage>{under.error}</ErrorMessage>
       {filing && <FileSubTasks epic={epic} count={toFile} onClose={() => setFiling(false)} />}
       {startWork}
+      {reader}
     </div>
   );
 }
@@ -200,16 +214,25 @@ function NotHereYet({
   more,
   tracker,
   onStart,
+  onRead,
 }: {
   tickets: Ticket[];
   more: boolean;
   tracker: string;
   onStart: (ticket: Ticket) => void;
+  onRead: (key: string) => void;
 }) {
   return (
     <>
       {tickets.map((t) => (
-        <div key={t.key} className="epic-row proposed">
+        <div
+          key={t.key}
+          className="epic-row proposed reads"
+          role="button"
+          tabIndex={0}
+          onClick={() => onRead(t.key)}
+          onKeyDown={pressKeys(() => onRead(t.key))}
+        >
           <span className="key">{t.key}</span>
           <span className="title">
             <span className="dot" />
@@ -221,7 +244,15 @@ function NotHereYet({
           <span className="steps" />
           <span className="state">{t.status}</span>
           <span className="act">
-            <button className="ui-button" onClick={() => onStart(t)}>
+            {/* Its own action, not the row's: the row opens the ticket. */}
+            <button
+              className="ui-button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onStart(t);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
               Start work
             </button>
           </span>
@@ -233,7 +264,15 @@ function NotHereYet({
 }
 
 /** One sub-task: ticket, title, steps, requirements, and state with its action. */
-function SubTaskRow({ sub, all }: { sub: SubTaskView; all: SubTaskView[] }) {
+function SubTaskRow({
+  sub,
+  all,
+  onRead,
+}: {
+  sub: SubTaskView;
+  all: SubTaskView[];
+  onRead?: () => void;
+}) {
   const task = useStore((s) => s.tasks.find((t) => t.id === sub.task_id));
   const prs = useStore((s) => s.prs);
   const agents = useTaskAgents(sub.task_id ?? "");
@@ -246,20 +285,17 @@ function SubTaskRow({ sub, all }: { sub: SubTaskView; all: SubTaskView[] }) {
   );
   const select = useStore((s) => s.select);
   const dot = state === "waits" ? "queued" : agents.waiting ? "idle" : agents.busy ? "live" : "";
-  // One filed opens its task: a div, not a button, as it holds Start.
+  // One filed opens its task, one with only a ticket opens the ticket
+  // (EPIC-14): a div, not a button, as it holds Start.
   const id = sub.task_id;
-  const opens = id
-    ? {
-        role: "button",
-        tabIndex: 0,
-        onClick: () => select(id),
-        onKeyDown: pressKeys(() => select(id)),
-      }
+  const open = id ? () => select(id) : onRead;
+  const opens = open
+    ? { role: "button", tabIndex: 0, onClick: open, onKeyDown: pressKeys(open) }
     : {};
 
   return (
     <div
-      className={`epic-row${sub.task_id ? "" : " proposed"}${state === "waits" ? " queued" : ""}`}
+      className={`epic-row${sub.task_id ? "" : " proposed"}${open && !id ? " reads" : ""}${state === "waits" ? " queued" : ""}`}
       {...opens}
     >
       <ItemColorBar details={task?.details} />

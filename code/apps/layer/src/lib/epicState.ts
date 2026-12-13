@@ -183,3 +183,15 @@ export function firstChatAgent(
 export function chatAgentLabel(c: ChatAgent): string {
   return c.acp ? `${c.name} · conversation (ACP)` : c.name;
 }
+
+/**
+ * What File leads with (EPIC-7): how many sub-tasks the spec still makes.
+ * Before, with some already filed, the count came twice: "makes 2 more 2
+ * sub-tasks".
+ */
+export function specMakes(toFile: number, all: number): string {
+  const more = toFile < all ? " more" : "";
+  return toFile === 1
+    ? `The spec makes one${more} sub-task.`
+    : `The spec makes ${toFile}${more} sub-tasks.`;
+}

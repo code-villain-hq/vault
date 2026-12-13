@@ -155,6 +155,13 @@
 .epic-row.proposed:hover {
   background: transparent;
 }
+/* A ticket with no task here still opens, to be read (EPIC-14). */
+.epic-row.proposed.reads {
+  cursor: pointer;
+}
+.epic-row.proposed.reads:hover {
+  background: var(--hover);
+}
 .epic-row .key {
   font-family: var(--font-mono);
   font-size: var(--type-ui-small-size);

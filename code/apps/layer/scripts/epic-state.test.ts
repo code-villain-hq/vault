@@ -4,6 +4,7 @@ import {
   epicChatOffered,
   firstChatAgent,
   openWaits,
+  specMakes,
   subTaskState,
 } from "../src/lib/epicState";
 import type { AgentStatus, CheckoutPr, SubTaskView } from "../src/lib/types";
@@ -158,5 +159,14 @@ describe("the epic's chat (EPIC-11)", () => {
       id: "codex",
       acp: false,
     });
+  });
+});
+
+describe("what File leads with (EPIC-7)", () => {
+  test("counts what is left to file once, with more when some are filed", () => {
+    expect(specMakes(2, 5)).toBe("The spec makes 2 more sub-tasks.");
+    expect(specMakes(3, 3)).toBe("The spec makes 3 sub-tasks.");
+    expect(specMakes(1, 4)).toBe("The spec makes one more sub-task.");
+    expect(specMakes(1, 1)).toBe("The spec makes one sub-task.");
   });
 });

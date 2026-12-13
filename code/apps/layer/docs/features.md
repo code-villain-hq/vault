@@ -4670,7 +4670,10 @@ paper.
      are under ACME-300 in Jira") and Open the spec. With either, they come last,
      under "Under ACME-300 in Jira, not in the spec". They are read again
      when the plan or the sub-tasks change, and a failure to read them is
-     said under them.
+     said under them. A click on one, or on a sub-task with a Jira ticket
+     but no task yet, opens that ticket over the list, read and moved as
+     the Ticket tab does (TKT-25, TKT-26). Before, these rows showed only a
+     key and a summary, and reading one meant the browser.
   2. The tasks draft (EPIC-4) is given each one's key and summary, and
      heads a group for work one of them covers with its key
      (`## ACME-301 Flight`). A heading without a key, which files a new

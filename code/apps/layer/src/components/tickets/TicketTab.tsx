@@ -7,7 +7,7 @@ import { useStore } from "../../store";
 import { Ago } from "../Ago";
 import { Markdown } from "../Markdown";
 import { ContextMenu, Floating } from "../menu";
-import { ErrorMessage, useFailure } from "../ui";
+import { ErrorMessage, Modal, useFailure } from "../ui";
 import { statusClass } from "./status";
 import "./ticket-tab.css";
 
@@ -19,10 +19,25 @@ const below = (e: { currentTarget: HTMLElement }): At => {
 };
 
 /**
+ * Any Jira ticket listed in Layer with no task of its own, read whole with
+ * its workflow, over the list (EPIC-14): an epic's tickets were only keys and
+ * summaries, and reading one meant the browser.
+ */
+export function TicketReader({ ticketKey, onClose }: { ticketKey: string; onClose: () => void }) {
+  return (
+    <Modal title={ticketKey} wide tall onClose={onClose}>
+      <TicketTab ticketKey={ticketKey} />
+    </Modal>
+  );
+}
+
+/**
  * A task's Jira ticket, read whole, with its workflow (TKT-25, TKT-26): so
  * the ticket is read and moved where the work is, not in the browser.
+ * Under a task's header it does not repeat the task's title; read with no
+ * task (`TicketReader`), it heads with the ticket's summary.
  */
-export function TicketTab({ task, ticketKey }: { task: TaskView; ticketKey: string }) {
+export function TicketTab({ task, ticketKey }: { task?: TaskView; ticketKey: string }) {
   const refreshIssues = useStore((s) => s.refreshIssues);
   const [detail, setDetail] = useState<TicketDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -100,11 +115,12 @@ export function TicketTab({ task, ticketKey }: { task: TaskView; ticketKey: stri
     : mine && detail.status_category === "new" && start
       ? { text: "It's yours and not started.", primary: "Start progress", run: () => move(start) }
       : null;
-  const name = task.details?.display_name ?? task.name;
+
+  const name = task && (task.details?.display_name ?? task.name);
 
   return (
     <div className="ticket-tab">
-      {!name.includes(detail.summary) && <h2 className="ticket-tab-title">{detail.summary}</h2>}
+      {!name?.includes(detail.summary) && <h2 className="ticket-tab-title">{detail.summary}</h2>}
       <div className="chips ticket-tab-chips">
         <button
           className={`ui-status status-pill ${statusClass(detail.status_category)}`}
