@@ -64,4 +64,20 @@ describe("a plan's limits in the corner (§27)", () => {
     expect(title).not.toContain("5-hour");
     expect(title).toContain("ask OpenAI again");
   });
+
+  test("Claude's hover separates credit spend from its weekly reading", () => {
+    const claude = {
+      provider: "claude",
+      session: null,
+      weekly: { used_percent: 100, resets_at: null },
+      credits: { spent: 1560, cap: 1200, utilization: 100, currency: "EUR" },
+      read_at: now - 3 * MIN,
+    };
+    const title = limitsTitle(claude, now);
+    expect(title).toContain("Claude plan, read 3 minutes ago");
+    expect(title).toContain("Week: 100% used");
+    const eur = new Intl.NumberFormat(undefined, { style: "currency", currency: "EUR" });
+    expect(title).toContain(`Usage credits: ${eur.format(15.6)} / ${eur.format(12)}`);
+    expect(title).toContain("Click to ask Claude again");
+  });
 });

@@ -3,7 +3,7 @@
  * as `limits.rs` keeps them, are mirrored in `types-limits.ts`.
  */
 import { ago } from "./time";
-import type { PlanLimits, PlanWindow } from "./types-limits";
+import type { PlanLimits, PlanWindow, UsageCredits } from "./types-limits";
 
 const NAMES: Record<string, string> = { claude: "Claude", openai: "OpenAI" };
 
@@ -70,6 +70,19 @@ export function limitWindows(l: PlanLimits, now: number): WindowView[] {
   );
 }
 
+/** Separately billed usage, in the provider's currency when known. */
+export function creditsText(credits: UsageCredits | null | undefined): string | null {
+  if (!credits) return null;
+  const { spent, cap, currency, utilization } = credits;
+  if (spent !== null && currency && /^[A-Z]{3}$/.test(currency)) {
+    const format = new Intl.NumberFormat(undefined, { style: "currency", currency });
+    const unit = 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2);
+    const used = format.format(spent / unit);
+    return cap === null ? `${used} spent` : `${used} / ${format.format(cap / unit)}`;
+  }
+  return utilization === null ? null : `${Math.round(utilization)}% used`;
+}
+
 /** The hover text: what each window is, exactly when it resets, and how old the reading is. */
 export function limitsTitle(l: PlanLimits, now: number): string {
   const when = (at: number) =>
@@ -84,11 +97,13 @@ export function limitsTitle(l: PlanLimits, now: number): string {
     const resets = w.resets_at === null ? "" : `, resets ${when(w.resets_at)}`;
     return `${name}: ${Math.round(w.used_percent)}% used${resets}`;
   };
+  const credits = creditsText(l.credits);
   return [
     `${providerName(l.provider)} plan, read ${ago(l.read_at, now)}`,
     say("5-hour window", l.session),
     say("Week", l.weekly),
-    l.provider === "openai" ? "Click to ask OpenAI again." : "Updates as Claude agents reply.",
+    credits && `Usage credits: ${credits}`,
+    `Click to ask ${providerName(l.provider)} again.`,
   ]
     .filter(Boolean)
     .join("\n");

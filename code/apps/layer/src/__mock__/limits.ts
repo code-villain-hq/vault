@@ -1,8 +1,8 @@
 /**
  * Plan limits (§27) for the mock harness: Claude's read a moment ago with its
  * week past the warning, OpenAI's read earlier with its five hours nearly
- * spent, so the corner shows every tone. The empty scenario has none, as a
- * Mac where no provider has said anything yet.
+ * spent, so the corner shows every tone. The empty scenario starts with
+ * no readings.
  */
 import type { PlanLimits } from "../lib/types-limits";
 
@@ -33,6 +33,18 @@ export function limitAnswers(seeded: boolean) {
     refresh_plan_limits: () => {
       limits = limits.map((l) => (l.provider === "openai" ? { ...l, read_at: Date.now() } : l));
       return structuredClone(limits);
+    },
+    refresh_claude_limits: () => {
+      const now = Date.now();
+      const claude: PlanLimits = {
+        provider: "claude",
+        session: null,
+        weekly: { used_percent: 100, resets_at: now + 133 * MIN },
+        credits: { spent: 1500, cap: 2000, utilization: 75, currency: "EUR" },
+        read_at: now,
+      };
+      limits = [claude, ...limits.filter((l) => l.provider !== "claude")];
+      return structuredClone(claude);
     },
   };
 }

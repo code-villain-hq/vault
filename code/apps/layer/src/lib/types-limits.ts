@@ -10,12 +10,21 @@ export interface PlanWindow {
   resets_at: number | null;
 }
 
+export interface UsageCredits {
+  /** Amounts in minor units of the reported currency. */
+  spent: number | null;
+  cap: number | null;
+  utilization: number | null;
+  currency: string | null;
+}
+
 export interface PlanLimits {
   /** `claude` or `openai`. */
   provider: string;
   /** The five-hour window. */
   session: PlanWindow | null;
   weekly: PlanWindow | null;
+  credits?: UsageCredits | null;
   /** Epoch milliseconds. */
   read_at: number;
 }
