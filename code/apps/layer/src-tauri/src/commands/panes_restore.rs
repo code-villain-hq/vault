@@ -421,7 +421,8 @@ fn put_back(app: &AppHandle, state: &AppState, pane: &SavedPane, resumed: &mut H
         // saved before folders were per-chat has nothing of its own.
         let resume = room.as_deref().is_some_and(|d| {
             let dir = d.to_string_lossy().to_string();
-            agents::resumable(&dir).iter().any(|r| r.agent_id == agent_id) && resumed.insert((agent_id.clone(), dir))
+            (agents::resumes_unseen(&agent_id) || agents::resumable(&dir).iter().any(|r| r.agent_id == agent_id))
+                && resumed.insert((agent_id.clone(), dir))
         });
         // No remember_pane here: spawning records the pane itself.
         return match open_chat(app, state, agent_id, None, room, Resume::newest_if(resume), false) {
@@ -476,7 +477,7 @@ fn put_back(app: &AppHandle, state: &AppState, pane: &SavedPane, resumed: &mut H
                 } else {
                     (resume_dir(state, &task, &agent_id, &cwd), resumable_for(state, &task, &cwd))
                 };
-                sessions.iter().any(|r| r.agent_id == agent_id).then_some(dir)
+                (agents::resumes_unseen(&agent_id) || sessions.iter().any(|r| r.agent_id == agent_id)).then_some(dir)
             });
             let resume = match found {
                 Some(dir) => resumed.insert((agent_id.clone(), dir)),

@@ -14,7 +14,7 @@ mod usage;
 
 use opencode::OPENCODE_PLUGIN;
 pub(crate) use sessions::session_dir;
-pub use sessions::{resumable, Resumable};
+pub use sessions::{resumable, resumes_unseen, Resumable};
 pub(crate) use usage::transcript_tokens;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

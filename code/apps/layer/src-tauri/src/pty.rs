@@ -56,6 +56,11 @@ const OUTPUT_GATHER: Duration = Duration::from_millis(4);
 /// frame or two later. Past this, output is the program's own again.
 const ECHO_WINDOW: Duration = Duration::from_millis(250);
 
+/// How long `submit` waits between typing and pressing Enter. Codex 0.177
+/// takes an Enter within about 120 ms of typed characters as part of a
+/// paste; 300 ms was tried and sends.
+const SUBMIT_GAP: Duration = Duration::from_millis(300);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PaneKind {
@@ -849,6 +854,9 @@ impl PtyManager {
     /// the prompt when the characters and Enter arrive in one burst — the text
     /// shows up, but nothing is submitted until someone presses Enter again.
     /// A short gap between the two is enough for the TUI to accept the submit.
+    /// Codex needs the longest: an Enter within about 120 ms of a burst of
+    /// characters is to it a line break in a paste, and at 80 ms the
+    /// Henchman's messages sat in its box unsent (HEN-4).
     pub fn submit(&self, id: &str, text: &str) -> Result<()> {
         let pane = self.get(id)?;
         let keys = match &pane.io {
@@ -861,7 +869,7 @@ impl PtyManager {
         let payload = text.as_bytes().to_vec();
         std::thread::spawn(move || {
             if keys.send(payload).is_ok() {
-                std::thread::sleep(std::time::Duration::from_millis(80));
+                std::thread::sleep(SUBMIT_GAP);
                 let _ = keys.send(b"\r".to_vec());
             }
         });
@@ -1993,5 +2001,12 @@ mod tests {
         ptys.shutdown(Duration::from_secs(2));
         assert_eq!(agent, load::AGENT_NICE);
         assert_eq!(shell, 0);
+    }
+
+    /// Codex 0.177 read an Enter 80 ms after the text as a line break in a
+    /// paste, and the Henchman's message stayed in its box (HEN-4).
+    #[test]
+    fn enter_comes_late_enough_for_codex_to_read_it_as_send() {
+        assert!(super::SUBMIT_GAP >= Duration::from_millis(300));
     }
 }

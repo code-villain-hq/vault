@@ -553,7 +553,12 @@ Each of them can also run as a conversation the app draws, over ACP (§20).
   conversation (none by id, none in the folder) has nothing to pick up:
   Restart and Resume start the same CLI on a new one, rather than run
   `--continue`, which only said "No conversation found to continue" and
-  exited again on every press. Before this, an agent that exited said "Resume
+  exited again on every press. A CLI whose conversations the app cannot
+  find by folder (Codex, which files them by date) is always resumed,
+  here and when the app puts it back (PANE-7), with its own `resume
+  --last`, which starts a new conversation itself when the folder has
+  none: judged by what the app could find, every Codex Restart, Resume and
+  restore started a new conversation and lost the one it had. Before this, an agent that exited said "Resume
   this session with: claude --resume …" and nothing in the app could.
 - **PANE-15** Text in any terminal MUST be selectable and copied by ⌘C,
   including while the agent has the mouse. Claude Code's fullscreen mode,
@@ -4829,7 +4834,9 @@ Slack come later.
   question it asks; in a terminal, its recent output, only with "Let
   agents read terminal output" on (MCP-4). `pane_tell` sends one message
   to a running agent or chat, typed into its terminal or sent as a prompt
-  over ACP, and refuses a shell, a pane that has exited, a terminal at a
+  over ACP; typed, Enter follows the text 300 ms later, since Codex reads
+  an Enter within about 120 ms of typed text as a line break in a paste and
+  left the message unsent in its box. It refuses a shell, a pane that has exited, a terminal at a
   permission question (typed into one, a message picks an answer) and
   the Henchman itself. `chat_start` opens a new chat in Chat over ACP,
   with its first message. `order_add`, `order_remove` and `leave_alone`

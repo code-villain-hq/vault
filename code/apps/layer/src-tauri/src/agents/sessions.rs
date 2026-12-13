@@ -29,6 +29,15 @@ pub(crate) fn session_dir(agent_id: &str, cwd: &str) -> Option<std::path::PathBu
     Some(home.join(dir).join(slug(cwd)))
 }
 
+/// Whether `agent_id` resumes but keeps its conversations where the app
+/// cannot find them by folder (Codex, filed by date), so only the CLI can
+/// say whether there is one to pick up. Its `resume --last` starts a new
+/// one when there is none; judged by what the app found, every Codex
+/// Restart, Resume and restore started a new conversation (PANE-7, PANE-14).
+pub fn resumes_unseen(agent_id: &str) -> bool {
+    find(agent_id).is_some_and(|a| a.resume_args.is_some() && a.session_store.is_none())
+}
+
 /// Which agents have something to resume in this directory.
 ///
 /// Read from each CLI's own transcript store rather than remembered by the

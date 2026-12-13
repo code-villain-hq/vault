@@ -45,7 +45,7 @@ pub(crate) fn restart(app: &AppHandle, state: &AppState, id: &str) -> Result<Pan
     // Stopped before its agent named its conversation, it goes back to the
     // one it was opened on (ACP-9), which its saved record keeps.
     let session = state.ptys.session(id)?.or_else(|| state.config.with(|c| saved_session(&c.saved_panes, id)));
-    let saved = agents::resumable(&old.cwd).iter().any(|r| r.agent_id == def.id);
+    let saved = may_have_saved(def, &old.cwd);
     let resume = on_restart(old.cwd.clone(), session, old.acp, saved);
     let session = resume.session();
     // Without its id, `--continue` takes the folder's newest conversation,
@@ -96,6 +96,11 @@ pub(crate) fn restart(app: &AppHandle, state: &AppState, id: &str) -> Result<Pan
     state.ptys.info(&pane.id)
 }
 
+/// Whether `def` may have a conversation in `cwd` to pick up.
+fn may_have_saved(def: &agents::AgentDef, cwd: &str) -> bool {
+    agents::resumes_unseen(def.id) || agents::resumable(cwd).iter().any(|r| r.agent_id == def.id)
+}
+
 /// How a restarted agent picks its conversation up (PANE-14). An agent that
 /// exited before it saved any conversation has none: `--continue` then only
 /// said "No conversation found to continue" and exited, every time Resume
@@ -124,5 +129,15 @@ mod tests {
         assert_eq!(on_restart("/t".into(), None, false, true), newest);
         // Over ACP the agent lists its own conversations (ACP-9).
         assert_eq!(on_restart("/t".into(), None, true, false), newest);
+    }
+
+    #[test]
+    fn codex_resumes_its_newest_conversation_though_the_app_cannot_see_it() {
+        assert!(agents::resumes_unseen("codex") && !agents::resumes_unseen("claude"));
+        // Nothing to resume at all.
+        assert!(!agents::resumes_unseen("gemini"));
+        let nowhere = "/nowhere/villain-layer-no-such-folder";
+        assert!(may_have_saved(agents::find("codex").unwrap(), nowhere));
+        assert!(!may_have_saved(agents::find("claude").unwrap(), nowhere));
     }
 }
