@@ -2,17 +2,25 @@ import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../../lib/api";
 import { dragGrip, gripMove } from "../../lib/drag";
-import { useEpicViews } from "../../lib/epicState";
+import {
+  chatAgentLabel,
+  chatAgents,
+  firstChatAgent,
+  useEpicViews,
+  type ChatAgent,
+} from "../../lib/epicState";
 import { read, write } from "../../lib/persist";
 import type { TaskView } from "../../lib/types";
 import { useStore } from "../../store";
 import { PaneView } from "../AcpPane";
+import { ContextMenu } from "../menu";
 import { PaneExited, useRestart } from "../Restart";
 import { ErrorMessage, useFailure } from "../ui";
 
 /**
- * The epic's chat (EPIC-11): one conversation over ACP in the epic's folder,
- * whose context file says it orchestrates the sub-tasks and writes no code.
+ * The epic's chat (EPIC-11): one agent in the epic's folder, in its terminal
+ * or over ACP, whose context file says it orchestrates the sub-tasks and
+ * writes no code.
  * Its tools are EPIC-12's.
  */
 export function EpicChat({ epic }: { epic: TaskView }) {
@@ -30,7 +38,13 @@ export function EpicChat({ epic }: { epic: TaskView }) {
   const { restart, restarting } = useRestart(() => {});
   // The one running, else the last: an exited one says so and offers Resume.
   const pane = panes.find((p) => p.running) ?? panes[panes.length - 1];
-  const agent = agents.find((a) => a.installed && a.acp);
+  const choices = chatAgents(agents);
+  const [last, setLast] = useState(() =>
+    read<Pick<ChatAgent, "id" | "acp"> | null>("epicChatAgent", null),
+  );
+  const agent = firstChatAgent(choices, last);
+  const otherRef = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   // Asked for from the epic's menu in Tickets before this page showed
   // (EPIC-11). Taken from the store, not the render, so that a second run of
@@ -45,18 +59,23 @@ export function EpicChat({ epic }: { epic: TaskView }) {
     // oxlint-disable-next-line react/exhaustive-deps -- once per ask; `pane` and `start` are read as they are then
   }, [asked, ready, key]);
 
-  async function start() {
-    if (!agent || starting) return;
+  async function start(chosen: ChatAgent | undefined = agent) {
+    if (!chosen || starting) return;
+    if (chosen !== agent) {
+      const pick = { id: chosen.id, acp: chosen.acp };
+      setLast(pick);
+      write("epicChatAgent", pick);
+    }
     setStarting(true);
     failure.clear();
     try {
       await api.spawnAgent(
         epic.id,
-        agent.id,
+        chosen.id,
         null,
         `You are the chat of the epic ${epic.name}. Call epic_subtasks, then say in a few lines where its sub-tasks stand and which can start next.`,
         false,
-        true,
+        chosen.acp,
       );
       await refreshPanes();
     } catch (e) {
@@ -123,17 +142,50 @@ export function EpicChat({ epic }: { epic: TaskView }) {
               It reads the epic's spec and its sub-tasks, starts them in order, and brings their
               questions to you.
             </p>
-            <button
-              className="ui-button ui-button-primary"
-              disabled={!agent || starting}
-              onClick={() => void start()}
-            >
-              {starting
-                ? "Starting…"
-                : agent
-                  ? `Start the chat with ${agent.name}`
-                  : "No agent that talks over ACP"}
-            </button>
+            <div className="epic-chat-start">
+              <button
+                className="ui-button ui-button-primary"
+                disabled={!agent || starting}
+                onClick={() => void start()}
+              >
+                {starting
+                  ? "Starting…"
+                  : agent
+                    ? `Start the chat with ${chatAgentLabel(agent)}`
+                    : "No agent installed"}
+              </button>
+              {choices.length > 1 && (
+                <button
+                  ref={otherRef}
+                  className="ui-button"
+                  disabled={starting}
+                  aria-haspopup="menu"
+                  aria-expanded={!!menu}
+                  onClick={() =>
+                    setMenu((open) => {
+                      if (open) return null;
+                      const r = otherRef.current?.getBoundingClientRect();
+                      return r ? { x: r.left, y: r.bottom + 4 } : null;
+                    })
+                  }
+                >
+                  Other agent ▾
+                </button>
+              )}
+            </div>
+            {menu && (
+              <ContextMenu
+                x={menu.x}
+                y={menu.y}
+                ignore={otherRef}
+                items={choices.map((c, i) => ({
+                  label: chatAgentLabel(c),
+                  onSelect: () => void start(c),
+                  separated: c.acp && !choices[i - 1]?.acp && i > 0,
+                }))}
+                onClose={() => setMenu(null)}
+              />
+            )}
             <ErrorMessage>{failure.error}</ErrorMessage>
           </div>
         )}

@@ -3,7 +3,7 @@ import { useStore } from "../store";
 import { api, failureText } from "./api";
 import { taskReview, type TaskReview } from "./derive";
 import type { EpicOf } from "./grouping";
-import type { CheckoutPr, EpicView, PaneInfo, SubTaskView, TaskView } from "./types";
+import type { AgentStatus, CheckoutPr, EpicView, PaneInfo, SubTaskView, TaskView } from "./types";
 
 /** Where a sub-task stands, in the order EPIC-10 asks the questions. */
 export type SubTaskState =
@@ -141,4 +141,45 @@ export async function chatWithEpic(epic: EpicOf, noRepos: () => void) {
   useEpicViews.setState({ chatFor: epic.key });
   if (made) select(made.id);
   else await openJiraEpic(epic, repos);
+}
+
+/** An agent the epic's chat can start: in its terminal, or over ACP (EPIC-11). */
+export interface ChatAgent {
+  id: string;
+  name: string;
+  acp: boolean;
+}
+
+/**
+ * What the epic's chat offers to start (EPIC-11): each installed agent in its
+ * terminal, then each that can talk over ACP as a conversation, as a task's
+ * add menu lists them. Before, it offered only the first over ACP, so an epic
+ * could not be driven by Claude Code or Codex in a terminal.
+ */
+export function chatAgents(agents: readonly AgentStatus[]): ChatAgent[] {
+  const installed = agents.filter((a) => a.installed);
+  return [
+    ...installed.map((a) => ({ id: a.id, name: a.name, acp: false })),
+    ...installed.filter((a) => a.acp).map((a) => ({ id: a.id, name: a.name, acp: true })),
+  ];
+}
+
+/**
+ * The one Start starts: the last one picked while it is still installed,
+ * else the first over ACP, as before, else the first in a terminal.
+ */
+export function firstChatAgent(
+  choices: readonly ChatAgent[],
+  last: Pick<ChatAgent, "id" | "acp"> | null,
+): ChatAgent | undefined {
+  return (
+    choices.find((c) => last && c.id === last.id && c.acp === last.acp) ??
+    choices.find((c) => c.acp) ??
+    choices[0]
+  );
+}
+
+/** How a choice reads: a conversation is named as one. */
+export function chatAgentLabel(c: ChatAgent): string {
+  return c.acp ? `${c.name} · conversation (ACP)` : c.name;
 }

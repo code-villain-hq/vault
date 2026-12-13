@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { epicChatOffered, openWaits, subTaskState } from "../src/lib/epicState";
-import type { CheckoutPr, SubTaskView } from "../src/lib/types";
+import {
+  chatAgents,
+  epicChatOffered,
+  firstChatAgent,
+  openWaits,
+  subTaskState,
+} from "../src/lib/epicState";
+import type { AgentStatus, CheckoutPr, SubTaskView } from "../src/lib/types";
 
 const idle = { waiting: false, live: 0 };
 
@@ -102,5 +108,55 @@ describe("Start the epic's chat in an epic's menu (EPIC-11)", () => {
   test("follows the epic, not an ordinary task on its ticket beside it", () => {
     const ordinary = { ...epic, id: "t-0", epic: false };
     expect(epicChatOffered("ACME-300", [ordinary, epic], [])).toBe(true);
+  });
+});
+
+function agent(id: string, over: Partial<AgentStatus> = {}): AgentStatus {
+  return {
+    id,
+    name: id,
+    program: id,
+    installed: true,
+    path: null,
+    resumes: false,
+    acp: false,
+    plans: false,
+    ...over,
+  };
+}
+
+describe("the epic's chat (EPIC-11)", () => {
+  const agents = [
+    agent("claude", { acp: true }),
+    agent("codex"),
+    agent("opencode", { acp: true }),
+    agent("gemini", { installed: false }),
+  ];
+
+  test("offers every installed agent in its terminal, then those over ACP", () => {
+    expect(chatAgents(agents).map((c) => `${c.id}${c.acp ? "/acp" : ""}`)).toEqual([
+      "claude",
+      "codex",
+      "opencode",
+      "claude/acp",
+      "opencode/acp",
+    ]);
+  });
+
+  test("starts the last one picked, else the first over ACP", () => {
+    const choices = chatAgents(agents);
+    expect(firstChatAgent(choices, { id: "codex", acp: false })).toMatchObject({
+      id: "codex",
+      acp: false,
+    });
+    expect(firstChatAgent(choices, null)).toMatchObject({ id: "claude", acp: true });
+    expect(firstChatAgent(choices, { id: "gemini", acp: false })).toMatchObject({
+      id: "claude",
+      acp: true,
+    });
+    expect(firstChatAgent(chatAgents([agent("codex")]), null)).toMatchObject({
+      id: "codex",
+      acp: false,
+    });
   });
 });

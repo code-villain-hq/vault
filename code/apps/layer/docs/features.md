@@ -4554,9 +4554,13 @@ paper.
 
 ### The epic's chat
 
-- **EPIC-11** Beside the epic's tabs MUST be the epic's chat: a
-  conversation over ACP (§20) in the epic's folder, started from there
-  with the default agent and kept as any pane is. Its context file says it
+- **EPIC-11** Beside the epic's tabs MUST be the epic's chat: an agent
+  in the epic's folder, in its terminal or as a conversation over ACP
+  (§20), kept as any pane is. Its Start starts the one last picked, else
+  the first over ACP; Other agent lists every installed agent in its
+  terminal, then those over ACP, as a task's add menu does. Before, it
+  offered only the first agent over ACP, and an epic could not be driven
+  by Claude Code or Codex in a terminal. Its context file says it
   orchestrates the sub-tasks: it reads the spec and their state, starts
   them in order, passes messages to their agents, and brings their
   questions to the user; it writes no code and changes no file. A

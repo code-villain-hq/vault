@@ -267,6 +267,11 @@
   gap: 12px;
   padding: 18px;
 }
+.epic-chat-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .epic-chat-empty p {
   margin: 0;
   line-height: 1.55;
