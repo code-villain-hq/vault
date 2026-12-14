@@ -144,6 +144,7 @@ const agents: AgentStatus[] = [
     resumes: true,
     acp: true,
     plans: true,
+    terminal: true,
   },
   {
     id: "copilot",
@@ -154,6 +155,7 @@ const agents: AgentStatus[] = [
     resumes: false,
     acp: true,
     plans: false,
+    terminal: true,
   },
   {
     id: "opencode",
@@ -164,6 +166,7 @@ const agents: AgentStatus[] = [
     resumes: false,
     acp: false,
     plans: false,
+    terminal: true,
   },
   {
     id: "gemini",
@@ -174,6 +177,18 @@ const agents: AgentStatus[] = [
     resumes: false,
     acp: false,
     plans: false,
+    terminal: true,
+  },
+  {
+    id: "cursor",
+    name: "Cursor",
+    program: "cursor-agent",
+    installed: true,
+    path: "/Users/me/.local/bin/cursor-agent",
+    resumes: false,
+    acp: true,
+    plans: false,
+    terminal: false,
   },
 ];
 

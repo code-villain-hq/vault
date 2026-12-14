@@ -185,6 +185,7 @@ export const Terminals = memo(function Terminals({ task }: { task: TaskView }) {
   }, [ids, active, tab]);
 
   const installed = agents.filter((a) => a.installed);
+  const inTerminal = installed.filter((a) => a.terminal);
   const offerResume = resumable.filter(
     (r) => !panes.some((p) => p.running && p.agent_id === r.agent_id),
   );
@@ -201,7 +202,7 @@ export const Terminals = memo(function Terminals({ task }: { task: TaskView }) {
       label: `⟲ Resume ${r.name}${r.last_active ? ` · ${ago(r.last_active * 1000)}` : ""}`,
       onSelect: () => void resume(r.agent_id),
     })),
-    ...installed.map((a, i) => ({
+    ...inTerminal.map((a, i) => ({
       label: a.name,
       onSelect: () => {
         chooseAcp(false);

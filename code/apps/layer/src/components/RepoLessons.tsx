@@ -98,7 +98,7 @@ export function RepoLessons({
   const task = lessons?.task ?? null;
   const [reading, setReading] = useState(false);
   const proposing = !!lessons?.proposing || reading;
-  const agent = agents.find((a) => a.installed);
+  const agent = agents.find((a) => a.installed && a.terminal);
   const shown = all ? list : list.slice(0, SHOWN);
 
   async function run(work: Promise<Lessons>) {

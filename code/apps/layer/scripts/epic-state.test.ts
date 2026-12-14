@@ -122,6 +122,7 @@ function agent(id: string, over: Partial<AgentStatus> = {}): AgentStatus {
     resumes: false,
     acp: false,
     plans: false,
+    terminal: true,
     ...over,
   };
 }
@@ -132,15 +133,17 @@ describe("the epic's chat (EPIC-11)", () => {
     agent("codex"),
     agent("opencode", { acp: true }),
     agent("gemini", { installed: false }),
+    agent("cursor", { acp: true, terminal: false }),
   ];
 
-  test("offers every installed agent in its terminal, then those over ACP", () => {
+  test("offers every installed agent in its terminal, then those over ACP (Cursor only as a conversation)", () => {
     expect(chatAgents(agents).map((c) => `${c.id}${c.acp ? "/acp" : ""}`)).toEqual([
       "claude",
       "codex",
       "opencode",
       "claude/acp",
       "opencode/acp",
+      "cursor/acp",
     ]);
   });
 

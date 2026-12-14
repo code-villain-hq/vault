@@ -159,7 +159,7 @@ export interface ChatAgent {
 export function chatAgents(agents: readonly AgentStatus[]): ChatAgent[] {
   const installed = agents.filter((a) => a.installed);
   return [
-    ...installed.map((a) => ({ id: a.id, name: a.name, acp: false })),
+    ...installed.filter((a) => a.terminal).map((a) => ({ id: a.id, name: a.name, acp: false })),
     ...installed.filter((a) => a.acp).map((a) => ({ id: a.id, name: a.name, acp: true })),
   ];
 }

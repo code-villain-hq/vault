@@ -434,9 +434,13 @@ another order chosen at its top.
 | `codex` | Codex (ChatGPT) | hooks, passed with `-c hooks.<event>` and trusted for that launch; off its shared background server (`--no-daemon`) | `-c mcp_servers` + `VILLAIN_MCP_TOKEN` | `resume --last`, per folder |
 | `pi` | Pi (pi.dev) | an extension folder posting its state, passed with `-e` | registered by that extension + `VILLAIN_MCP_TOKEN` | `--continue`, per folder |
 | `omp` | oh-my-pi (omp.sh), Pi's fork | an extension folder posting its state, passed with `-e` | `.mcp.json` beside that extension + `VILLAIN_MCP_TOKEN` | `--continue`, per folder |
+| `cursor` | Cursor (`cursor-agent`) | only as a conversation over ACP (§20): no terminal | in `session/new` (ACP-3) | by id (ACP-9) |
 
 Each of them but Pi can also run as a conversation the app draws, over
-ACP (§20). Pi speaks no ACP.
+ACP (§20). Pi speaks no ACP. Cursor runs only that way: its CLI has no
+event for asking, so in a terminal its state would be a guess (PANE-1).
+Every list that starts a terminal leaves it out, and starting one in a
+terminal anyway is refused.
 
 - **PANE-1** Only a CLI that can report its own state MUST be offered.
   Output alone cannot tell working from idle: Claude Code repaints every
@@ -3441,6 +3445,7 @@ count and banner treats it like any other.
 | `gemini` | `gemini --acp` | load | 0.63.0, `initialize` only: it would not open a conversation for a personal Google account |
 | `codex` | `codex-acp`, installed separately (Homebrew `codex-acp`); signed in with a ChatGPT login of the app's own (PANE-26) | load, resume, list | adapter 2.13.0, with Codex 0.174.0 on a ChatGPT account |
 | `omp` | `omp acp` | load, resume, list | 19.6.0, against a stand-in model, signed in to nothing |
+| `cursor` | `cursor-agent --trust acp` (`--trust`: it refuses folders it was not told to trust), signed in with `cursor-agent login`; no `authenticate` call needed | load, list | 2026.11.22, a turn with a command asking for permission (allow once, always, reject) |
 
 - **ACP-1** ACP MUST be offered only for an agent whose catalogue entry
   has an ACP command, and only when that command is on the PATH. A
@@ -3620,6 +3625,7 @@ Code: `acp/` (`conn.rs` the protocol, `user.rs`, `conversation.rs`,
 `VILLAIN_ACP_AGENT="opencode acp" cargo test --lib real_agent -- --ignored`.
 
 Known gaps:
+- Cursor has no mode that works without asking (only `agent`, `plan` and `ask`), so a loop (§21) cannot run on it unattended and Layer's `auto` is skipped (PANE-18). Plan, then build (ACP-23) is not tried with it.
 - Claude Code runs over ACP only through the `claude-agent-acp`
   adapter, which bundles its own Claude Agent SDK: its models and features
   are that version's, not those of the `claude` on the PATH. An old one

@@ -327,6 +327,7 @@ pub(crate) fn start_agent(
         Resume::Restart { cwd: ran, .. } => cwd = ran.clone(),
         _ => {}
     }
+    refuse_terminal_for_acp_only(def, acp)?;
     let title = format!("{} · {scope}{}", def.name, if resume != Resume::No { " (resumed)" } else { "" });
 
     if acp {
@@ -460,6 +461,15 @@ fn plug_in(
         env.push(("VILLAIN_MCP_TOKEN".into(), endpoint.token.clone()));
     }
     env
+}
+
+/// An agent that runs only over ACP has no terminal to start (PANE-1): its
+/// state there would be a guess.
+fn refuse_terminal_for_acp_only(def: &agents::AgentDef, acp: bool) -> Result<()> {
+    if !acp && def.integration == agents::Integration::AcpOnly {
+        return Err(Error::Other(format!("{} runs only as a conversation (ACP), not in a terminal.", def.name)));
+    }
+    Ok(())
 }
 
 /// Panes that belong to the standing chat rather than to any task.
@@ -789,6 +799,7 @@ pub(crate) fn open_chat(
     let written = if henchman { super::henchman::write_context(state, &dir) } else { write_chat_context(state, &dir) };
     context_written(henchman, written)?;
     let _ = crate::mcp::write_config(&dir);
+    refuse_terminal_for_acp_only(def, acp)?;
     let name = if henchman { "Henchman" } else { def.name };
     let title = format!("{name}{}", if resume != Resume::No { " (resumed)" } else { "" });
 

@@ -15,7 +15,7 @@ export function useAgentTarget(task: TaskView) {
   const setTab = useStore((s) => s.setTab);
 
   const running = useRunningAgentsOf(task.id);
-  const installed = useMemo(() => agents.filter((a) => a.installed), [agents]);
+  const installed = useMemo(() => agents.filter((a) => a.installed && a.terminal), [agents]);
   const [target, setTarget] = useState("");
   const [agentId, setAgentId] = useState("");
   const [scope, setScope] = useState<string | null>(null);

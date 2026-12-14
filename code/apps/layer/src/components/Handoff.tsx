@@ -15,7 +15,7 @@ export function useHandoff(task: TaskView, setActive: (paneId: string) => void) 
   // briefing and the start fail in the dialog, above its buttons (NOTE-6).
   const fail = useStore((s) => s.fail);
   const failure = useFailure();
-  const installed = agents.filter((a) => a.installed);
+  const installed = agents.filter((a) => a.installed && a.terminal);
   const [handoff, setHandoff] = useState<{ from: PaneInfo; agentId: string } | null>(null);
   const [handoffPrompt, setHandoffPrompt] = useState("");
   const [handoffLoading, setHandoffLoading] = useState(false);

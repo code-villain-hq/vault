@@ -732,7 +732,7 @@ const CEILINGS: Record<string, number> = {
   // pane replaces its old entry in the write that records it: 660.
   "src-tauri/src/commands/panes_restore.rs": 660,
   "src-tauri/src/integrations/jira.rs": 900,
-  "src-tauri/src/agents.rs": 850,
+  "src-tauri/src/agents.rs": 880, // Cursor: a catalogue entry, its integration and a test
   "src-tauri/src/git.rs": 1150,
   "src-tauri/src/commands/diff.rs": 700,
   // Every field of config.json is declared here, each with its reason and
@@ -752,7 +752,7 @@ const CEILINGS: Record<string, number> = {
   "src/components/tickets/TicketsView.tsx": 660,
   // Settings gained spec_first (SPEC-38), the one line that is the mirror of the backend.
   // Linking a ticket to a task (TASK-21) mirrors its result, event and search: 664.
-  "src/lib/types.ts": 670,
+  "src/lib/types.ts": 675, // AgentStatus.terminal
   // Every event listener lives here (push, don't poll); a linked ticket's
   // event (TASK-21) took it to 607; Layer's review of someone else's pull
   // request (REV-15) added its two, to 630.

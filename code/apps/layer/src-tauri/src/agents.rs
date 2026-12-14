@@ -134,6 +134,10 @@ pub enum Integration {
     /// The same for omp, Pi's fork, under its own event names; the server in
     /// the `.mcp.json` beside the extension.
     Omp,
+    /// No terminal at all: only as a conversation over ACP, whose state
+    /// comes from the protocol (ACP-2). Cursor's CLI has no event for asking,
+    /// so in a terminal its state would be a guess (PANE-1).
+    AcpOnly,
 }
 
 /// Accept Claude Code's workspace-trust dialog for a directory up front, and
@@ -420,6 +424,8 @@ pub fn prepare_launch(
         }
         Integration::Pi => launch.args = pi::pi_args(dir, mcp.map(|m| m.url))?,
         Integration::Omp => launch.args = pi::omp_args(dir, mcp.map(|m| m.url))?,
+        // Nothing for a terminal: the app's server reaches it in `session/new` (ACP-3).
+        Integration::AcpOnly => {}
     }
     Ok(launch)
 }
@@ -497,7 +503,8 @@ pub fn hook_activity(
                 _ => None,
             }
         }
-        Integration::Gemini => None,
+        // Gemini reports through its title, Cursor through ACP (ACP-2): neither by a hook.
+        Integration::Gemini | Integration::AcpOnly => None,
     }
 }
 
@@ -725,6 +732,32 @@ pub const AGENTS: &[AgentDef] = &[
         // skipped (PANE-18), and `default` is its own.
         acp: Some(AcpCommand { program: "omp", args: &["acp"], checked: "19.6.0", modes: &[], planning: None }),
     },
+    AgentDef {
+        id: "cursor",
+        name: "Cursor",
+        // `agent` is the same binary under a name too generic to look for.
+        program: "cursor-agent",
+        base_args: &[],
+        prompt: PromptMode::Positional,
+        integration: Integration::AcpOnly,
+        resume_args: None,
+        resume_by_id: None,
+        session_store: None,
+        // Checked with 2026.11.22 signed in: `session/new` needs no
+        // `authenticate`. `--trust` because it refuses any folder it has not
+        // been told to trust ("Workspace Trust Required"), and every task
+        // folder is new: the same question Claude Code asks (PANE-10). It
+        // trusts the folder only; commands outside its allowlist still ask. Its modes are `agent`, `plan` and `ask`: no `auto`,
+        // so Layer's is skipped (PANE-18), and `agent` asks about commands
+        // outside its allowlist.
+        acp: Some(AcpCommand {
+            program: "cursor-agent",
+            args: &["--trust", "acp"],
+            checked: "2026.11.22",
+            modes: &[("default", "agent")],
+            planning: None,
+        }),
+    },
 ];
 
 #[derive(Debug, Clone, Serialize)]
@@ -742,6 +775,9 @@ pub struct AgentStatus {
     pub acp: bool,
     /// Whether it can plan on one model and build on another (ACP-23).
     pub plans: bool,
+    /// Whether it can run in a terminal. False for an agent that only runs
+    /// over ACP: every list that starts a terminal leaves it out.
+    pub terminal: bool,
 }
 
 pub fn find(id: &str) -> Option<&'static AgentDef> {
@@ -763,6 +799,7 @@ pub fn available() -> Vec<AgentStatus> {
                 resumes: a.resume_args.is_some(),
                 acp: a.acp.is_some_and(|c| shellenv::which(c.program).is_some()),
                 plans: a.acp.is_some_and(|c| c.planning.is_some()),
+                terminal: a.integration != Integration::AcpOnly,
             }
         })
         .collect()
@@ -1180,5 +1217,22 @@ mod tests {
         for a in AGENTS.iter().filter(|a| a.id != "claude") {
             assert!(task_folder_args(a, folder).is_empty(), "{}", a.id);
         }
+    }
+
+    #[test]
+    fn cursor_runs_only_as_a_conversation_and_gets_nothing_written_for_a_terminal() {
+        let def = find("cursor").unwrap();
+        assert_eq!(def.integration, Integration::AcpOnly);
+        assert_eq!(def.acp.map(|a| (a.program, a.args)), Some(("cursor-agent", &["--trust", "acp"][..])));
+        // Layer's "ask first" is Cursor's `agent` mode; it has no `auto` to map.
+        assert_eq!(acp_mode("cursor", "default"), "agent");
+        assert_eq!(acp_mode("cursor", "auto"), "auto");
+        let dir = std::env::temp_dir().join(format!("vl-acp-only-{}", uuid::Uuid::new_v4()));
+        let launch = prepare_launch(Integration::AcpOnly, &dir, None, None, None).unwrap();
+        assert!(launch.args.is_empty() && launch.env.is_empty());
+        assert!(hook_activity(Integration::AcpOnly, &serde_json::json!({"state": "working"}), None).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(available().iter().filter(|a| a.id != "cursor").all(|a| a.terminal));
+        assert!(available().iter().any(|a| a.id == "cursor" && !a.terminal));
     }
 }

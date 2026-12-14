@@ -91,7 +91,7 @@ export function SignalCard({ p }: { p: SignalProblem }) {
 
   function chooseAgent(e: MouseEvent<HTMLButtonElement>) {
     e.stopPropagation();
-    const installed = agents.filter((a) => a.installed);
+    const installed = agents.filter((a) => a.installed && a.terminal);
     const r = e.currentTarget.getBoundingClientRect();
     setMenu({
       x: r.left,

@@ -48,7 +48,7 @@ export function StartWorkDialog({
   /** The toolset picked; none until one is, which follows the suggestion. */
   const [chosenToolset, setChosenToolset] = useState<string | null>(null);
 
-  const installed = agents.filter((a) => a.installed);
+  const installed = agents.filter((a) => a.installed && a.terminal);
   // An epic-level ticket is made an epic: its spec makes the sub-tasks, and
   // no agent starts on it (EPIC-2).
   const epic = isEpicType(types, issue.issue_type);

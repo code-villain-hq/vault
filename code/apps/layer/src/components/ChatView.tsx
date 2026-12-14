@@ -154,7 +154,9 @@ export function ChatView() {
 
   const addItems: MenuItem[] = installed.length
     ? [
-        ...installed.map((a) => ({ label: a.name, onSelect: () => void start(a.id) })),
+        ...installed
+          .filter((a) => a.terminal)
+          .map((a) => ({ label: a.name, onSelect: () => void start(a.id) })),
         // The same agents as a conversation the app draws (§20).
         ...installed
           .filter((a) => a.acp)

@@ -276,6 +276,8 @@ export interface AgentStatus {
   acp: boolean;
   /** Its conversations can plan on one model and build on another (ACP-23). */
   plans: boolean;
+  /** It can run in a terminal: false for an agent that only runs over ACP. */
+  terminal: boolean;
 }
 
 export interface Resumable {

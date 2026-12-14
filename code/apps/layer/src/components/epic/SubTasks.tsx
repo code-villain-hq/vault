@@ -352,7 +352,7 @@ function StartSubTask({ sub, waits }: { sub: SubTaskView; waits: string[] }) {
   const failure = useFailure();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const agent = agents.find((a) => a.installed);
+  const agent = agents.find((a) => a.installed && a.terminal);
 
   async function start(anyway: boolean) {
     if (!agent || !sub.task_id) return;

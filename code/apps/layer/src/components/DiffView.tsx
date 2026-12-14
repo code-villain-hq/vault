@@ -64,7 +64,7 @@ export function DiffView({ task }: { task: TaskView }) {
   const setTab = useStore((s) => s.setTab);
   const agents = useStore((s) => s.agents);
   const agentPanes = useRunningAgentsOf(task.id);
-  const installed = useMemo(() => agents.filter((a) => a.installed), [agents]);
+  const installed = useMemo(() => agents.filter((a) => a.installed && a.terminal), [agents]);
 
   const [files, setFiles] = useState<ChangedFile[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
