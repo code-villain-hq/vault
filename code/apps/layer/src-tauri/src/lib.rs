@@ -488,6 +488,7 @@ pub fn run() {
             commands::grafana_set_datasource,
             commands::posthog_connect,
             commands::posthog_projects,
+            commands::locize_connect,
             commands::signals_view,
             commands::signals_refresh,
             commands::signal_dismiss,

@@ -264,6 +264,7 @@ async fn dispatch(app: &AppHandle, method: &str, params: Value, caller: Option<&
                     .chain(commands::grafana_tools())
                     .chain(commands::slack_read_tools())
                     .chain(commands::posthog_tools())
+                    .chain(commands::locize_tools())
                     .chain(commands::signals_tools())
                     .chain(commands::s3_logs_tools())
                     .chain(commands::spec_tools())
@@ -357,8 +358,17 @@ pub(crate) fn bool_prop(desc: &str) -> Value {
 /// need an explicit second call with `confirm: true` after the user agrees.
 /// What changes Jira, GitHub or Slack, or pushes, is the person's to answer
 /// for instead, not the agent's word (MCP-10, `commands/approvals.rs`).
-const DANGER: &[&str] =
-    &["forget_repo", "task_link_ticket", "remember", "forget_note", "add_lesson", "spec_commit", "delete_routine"];
+const DANGER: &[&str] = &[
+    "forget_repo",
+    "task_link_ticket",
+    "remember",
+    "forget_note",
+    "add_lesson",
+    "spec_commit",
+    "delete_routine",
+    "locize_update",
+    "locize_publish",
+];
 
 pub(crate) fn confirm_prop() -> Value {
     bool_prop(
@@ -759,6 +769,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
         n if commands::grafana_owns(n) => commands::grafana_call(&state, n, args).await,
         n if commands::slack_read_owns(n) => commands::slack_read_call(&state, n, args).await,
         n if commands::posthog_owns(n) => commands::posthog_call(&state, n, args).await,
+        n if commands::locize_owns(n) => commands::locize_call(&state, n, args).await,
         n if commands::signals_owns(n) => commands::signals_call(app, n, args).await,
         n if commands::s3_logs_owns(n) => commands::s3_logs_call(&state, n, args).await,
         n if commands::spec_owns(n) => commands::spec_call(app, args, caller).await,
@@ -966,6 +977,7 @@ mod tests {
                 .into_iter()
                 .chain(commands::slack_read_tools())
                 .chain(commands::posthog_tools())
+                .chain(commands::locize_tools())
                 .chain(commands::signals_tools())
                 .chain(commands::s3_logs_tools())
                 .chain(commands::spec_tools())

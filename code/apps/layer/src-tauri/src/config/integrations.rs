@@ -236,6 +236,20 @@ pub struct PosthogConfig {
     pub host: String,
 }
 
+/// The Locize project agents read and write translations in (LOC-1). Its API
+/// key is in the keychain. Kept on this Mac, as PostHog's is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LocizeConfig {
+    pub project_id: String,
+    /// The version tools use when they name none; Locize's own is `latest`.
+    #[serde(default = "latest")]
+    pub version: String,
+}
+
+fn latest() -> String {
+    "latest".into()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

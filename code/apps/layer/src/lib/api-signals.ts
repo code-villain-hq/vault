@@ -18,6 +18,9 @@ export const signalsApi = {
     invoke<PaneInfo>("signal_investigate", { id, agentId, prompt }),
   /** How many projects the key can read; verified before it is kept (SIG-2). */
   posthogConnect: (host: string, key: string) => invoke<number>("posthog_connect", { host, key }),
+  /** How many languages the project has; verified before the key is kept (LOC-1). */
+  locizeConnect: (projectId: string, version: string, key: string) =>
+    invoke<number>("locize_connect", { projectId, version, key }),
   posthogProjects: () => invoke<PosthogProject[]>("posthog_projects"),
   /** Checked against Grafana's labels or PostHog's projects before it is saved (SIG-3). */
   setSignalSources: (projectId: string, sources: SignalSource[]) =>

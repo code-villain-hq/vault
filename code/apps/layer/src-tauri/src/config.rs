@@ -27,8 +27,8 @@ mod ui;
 pub use browser::{BrowserConfig, SavedSignIn, SavedTabs};
 pub use henchman::{HenchmanAgent, HenchmanConfig, StandingOrder};
 pub use integrations::{
-    AthenaTable, FlowStatus, GithubConfig, GrafanaConfig, JiraConfig, LogSource, ModelChoice, PosthogConfig,
-    SlackBotConfig, SlackConfig, SlackThread, StartTo, TicketFlow,
+    AthenaTable, FlowStatus, GithubConfig, GrafanaConfig, JiraConfig, LocizeConfig, LogSource, ModelChoice,
+    PosthogConfig, SlackBotConfig, SlackConfig, SlackThread, StartTo, TicketFlow,
 };
 pub use layer_domain::TrackerKind;
 pub use phone::{PhoneConfig, PhoneDevice};
@@ -290,6 +290,9 @@ pub struct AppConfig {
     /// workspace does not share it yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posthog: Option<PosthogConfig>,
+    /// Where agents read and write translations (LOC-1). Kept on this Mac.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locize: Option<LocizeConfig>,
     /// Which connection the workspace's tickets come from, as its `tracker`
     /// connection says (TKT-15). Read through `tracker_in_use`.
     #[serde(default)]

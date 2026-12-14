@@ -485,6 +485,14 @@ const answer: Record<string, Answer> = {
     world.settings.posthog_connected = true;
     return POSTHOG_PROJECTS.length;
   },
+  locize_connect: (a) => {
+    world.settings.locize = {
+      project_id: a.projectId as string,
+      version: (a.version as string) || "latest",
+    };
+    world.settings.locize_connected = true;
+    return 2;
+  },
   posthog_projects: () => structuredClone(POSTHOG_PROJECTS),
   grafana_connect: (a) => {
     world.settings.grafana = {
@@ -588,7 +596,7 @@ const answer: Record<string, Answer> = {
       void emit("slackbot:changed");
       return null;
     }
-    const which = a.which as "jira" | "grafana" | "posthog";
+    const which = a.which as "jira" | "grafana" | "posthog" | "locize";
     world.settings[which] = null;
     world.settings[`${which}_connected`] = false;
     return null;

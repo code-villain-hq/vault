@@ -95,6 +95,12 @@ export interface PosthogConfig {
   host: string;
 }
 
+/** The Locize project agents read and write translations in (LOC-1). */
+export interface LocizeConfig {
+  project_id: string;
+  version: string;
+}
+
 /** A project the PostHog key can read. */
 export interface PosthogProject {
   id: string;

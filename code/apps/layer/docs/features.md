@@ -1920,6 +1920,10 @@ never hold credentials themselves.
 | `grafana_logs` | log lines for a LogQL query or a Grafana Explore link, newest first, paged (OBS-3, OBS-4) | |
 | `grafana_labels` | a Loki datasource's label names, or one label's values | |
 | `posthog_issue` | one PostHog error tracking issue: its days' counts and people, and its 5 newest exceptions with their stacks (SIG-13) | |
+| `locize_languages` | the connected Locize project's languages (LOC-2) | |
+| `locize_get` | one namespace in one language as key → text, at most 200 keys, optionally by prefix (LOC-2) | |
+| `locize_update` | set translations in a namespace and language; changes the shared project (LOC-3) | confirm |
+| `locize_publish` | publish a version so its translations go live (LOC-3) | confirm |
 | `signals_list` | the problems Signals shows, in a range: where each stands, its counts and its link (SIG-13) | |
 | `signal_get` | one problem with its chart's buckets, its newest lines or stack, and its releases (SIG-13) | |
 | `signal_dismiss` | dismiss a problem, as its Dismiss button does; when the person tells the chat to (SIG-13) | |
@@ -5979,6 +5983,34 @@ Known gaps:
   they are, not their states, so a teammate's Dismiss is not yours.
 
 ---
+
+## 31a. Locize
+
+Agents translating a product need the team's Locize project, not a browser
+tab. Layer holds the key and gives them tools, as it does for PostHog.
+
+- **LOC-1** Settings → Logs MUST connect one Locize project: its id, a
+  version (default `latest`) and an API key. Connecting reads the
+  project's languages first and saves nothing if there are none. The key
+  is kept in the keychain, goes only to `api.locize.app`, and is never
+  shown to an agent. It stays on this Mac, not in the workspace.
+- **LOC-2** `locize_languages` and `locize_get` MUST read the connected
+  project and change nothing. `locize_get` answers at most 200 keys, in
+  order, and says `more: true` when there are more; `prefix` narrows it.
+- **LOC-3** `locize_update` and `locize_publish` change a shared project,
+  so they MUST be refused without `confirm: true` after the person agrees.
+  An update sends at most 200 keys, each text; it is not live until
+  published.
+- **LOC-4** A language, namespace, version or project id MUST be checked
+  (letters, digits, `-_.`) before it reaches a URL.
+
+Code: `integrations/locize.rs` (the API), `commands/locize.rs` (connecting,
+the tools), `LocizeSettings.tsx`.
+
+Known gaps:
+- No tool lists a project's namespaces: the agent has to know the name.
+- The endpoints are written from Locize's docs and were not called with a
+  real key; the key itself is first tried by the first read or write.
 
 ## 32. Lessons
 

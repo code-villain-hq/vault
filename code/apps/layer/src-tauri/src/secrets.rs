@@ -39,6 +39,8 @@ pub const SLACK: &str = "slack-token";
 pub const GRAFANA: &str = "grafana-token";
 /// A PostHog personal API key (`phx_`), read-only scopes (SIG-2).
 pub const POSTHOG: &str = "posthog-key";
+/// A Locize project API key (LOC-1).
+pub const LOCIZE: &str = "locize-key";
 /// The Slack bot's own bot token (`xoxb-`), which notifications post with
 /// too, and its app-level token (`xapp-`, which only opens the Socket Mode
 /// connection) (§24).

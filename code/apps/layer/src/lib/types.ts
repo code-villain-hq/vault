@@ -5,6 +5,7 @@ import type {
   GithubSource,
   GrafanaConfig,
   JiraConfig,
+  LocizeConfig,
   LogSource,
   ModelChoice,
   PosthogConfig,
@@ -525,6 +526,7 @@ export interface Settings extends SpecSettings {
   grafana: GrafanaConfig | null;
   /** Kept on this Mac only: not shared through the workspace. */
   posthog: PosthogConfig | null;
+  locize: LocizeConfig | null;
   slack_bot: SlackBotConfig | null;
   /** The models each ACP agent last offered, by agent id (BOT-17). */
   agent_models: Record<string, ModelChoice[]>;
@@ -545,6 +547,7 @@ export interface Settings extends SpecSettings {
   slack_connected: boolean;
   grafana_connected: boolean;
   posthog_connected: boolean;
+  locize_connected: boolean;
   /** Logs in S3 agents read (OBS-9). */
   log_sources: LogSource[];
   /** What each source's queries scanned today, in bytes, by id (OBS-14). */

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { GrafanaDatasource } from "../lib/types";
 import { useStore } from "../store";
+import { LocizeSource } from "./LocizeSettings";
 import { PosthogSource } from "./PosthogSettings";
 import { S3LogSources } from "./S3LogSources";
 import {
@@ -31,6 +32,7 @@ export function ObservabilitySettings() {
       </p>
       <GrafanaSource />
       <PosthogSource />
+      <LocizeSource />
       <S3LogSources />
     </>
   );
