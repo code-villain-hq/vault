@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { readOneOf, write } from "../../lib/persist";
 import { SOURCE_NAMES, sourceWords } from "../../lib/signal-words";
-import { NEEDS_A_LOOK, needsALook, useSignals } from "../../lib/signals";
+import { hasTicket, NEEDS_A_LOOK, needsALook, useSignals } from "../../lib/signals";
 import { ago } from "../../lib/time";
 import {
   SIGNAL_RANGES,
@@ -15,7 +15,7 @@ import { BusyLabel } from "../ui";
 import { RANGE_LABEL, SignalCard } from "./SignalCard";
 import "./signals.css";
 
-const TABS = ["look", "known", "dismissed"] as const;
+const TABS = ["look", "ticket", "known", "dismissed"] as const;
 type Tab = (typeof TABS)[number];
 const GROUPS = ["state", "repo", "source"] as const;
 type Group = (typeof GROUPS)[number];
@@ -47,9 +47,11 @@ export function SignalsView() {
   if (empty) return empty;
 
   const look = view.problems.filter(needsALook);
-  const known = view.problems.filter((p) => p.state === "known");
+  const ticketed = view.problems.filter(hasTicket);
+  const known = view.problems.filter((p) => p.state === "known" && !hasTicket(p));
   const dismissed = view.problems.filter((p) => p.state === "dismissed");
-  const shown = tab === "look" ? look : tab === "known" ? known : dismissed;
+  const shown =
+    tab === "look" ? look : tab === "ticket" ? ticketed : tab === "known" ? known : dismissed;
   const sections: { id: string; heading: string; problems: SignalProblem[] }[] =
     group === "repo"
       ? [...new Set(shown.map((p) => p.repoName))].sort().map((name) => ({
@@ -126,6 +128,7 @@ export function SignalsView() {
         {(
           [
             ["look", "Needs a look", look.length],
+            ["ticket", "Has ticket", ticketed.length],
             ["known", "Known", known.length],
             ["dismissed", "Dismissed", dismissed.length],
           ] as const
@@ -246,7 +249,11 @@ function Quiet({ view, tab }: { view: View; tab: Tab }) {
   if (tab !== "look")
     return (
       <p className="review-note">
-        {tab === "known" ? "Nothing else in this range." : "Nothing is dismissed."}
+        {tab === "ticket"
+          ? "No problem has a ticket yet."
+          : tab === "known"
+            ? "Nothing else in this range."
+            : "Nothing is dismissed."}
       </p>
     );
   return (

@@ -5904,7 +5904,10 @@ settings (SIG-3, SIG-8: the defaults are what the app uses).
   problem's, and the card says so after its line on where it stands
   ("· ACME-152 ↗ filed", opening the ticket). A task started from that
   chat or on that ticket is linked to the problem, and its card offers
-  **Open task** instead of Investigate. **Fix** MUST file a ticket for the problem in the
+  **Open task** instead of Investigate. While that chat is still open,
+  the card offers **Open chat** instead of Investigate, which goes to it. A
+  problem with a ticket moves from Needs a look to its own tab, **Has
+  ticket** (not counted in SIG-1; a dismissed one stays in Dismissed). **Fix** MUST file a ticket for the problem in the
   repository's Jira project (the new-ticket dialog of §9, filled in with
   the same and open to change) and then Start work on it (TKT-1) in that
   repository, with the problem as the agent's first prompt. The new task

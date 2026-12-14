@@ -77,7 +77,12 @@ export const NEEDS_A_LOOK: { state: SignalState; heading: string }[] = [
 ];
 
 export function needsALook(p: SignalProblem): boolean {
-  return NEEDS_A_LOOK.some((n) => n.state === p.state);
+  return p.ticket === null && NEEDS_A_LOOK.some((n) => n.state === p.state);
+}
+
+/** A problem that has a ticket moves to its own tab (SIG-10), unless dismissed. */
+export function hasTicket(p: SignalProblem): boolean {
+  return p.ticket !== null && p.state !== "dismissed";
 }
 
 /** The top bar's count (SIG-1). */

@@ -61,6 +61,10 @@ export function SignalCard({ p }: { p: SignalProblem }) {
           (p.ticket !== null && t.issue_key === p.ticket.key),
       )?.id ?? null,
   );
+  // The Investigate chat, while its pane is still there (SIG-10).
+  const chat = useStore(
+    (s) => (p.chat !== null ? s.panes.find((x) => x.cwd === p.chat)?.id : undefined) ?? null,
+  );
   const [open, setOpen] = useState(false);
   // Lines for Loki, the stack for PostHog: one toggle shows either.
   const [shown, setShown] = useState(true);
@@ -204,6 +208,18 @@ export function SignalCard({ p }: { p: SignalProblem }) {
           {task ? (
             <button type="button" className="ui-button" onClick={() => select(task)}>
               Open task
+            </button>
+          ) : chat ? (
+            <button
+              type="button"
+              className="ui-button"
+              onClick={() => {
+                const s = useStore.getState();
+                s.setView("chat");
+                s.showPane(chat);
+              }}
+            >
+              Open chat
             </button>
           ) : (
             <button type="button" className="ui-button" onClick={chooseAgent}>
