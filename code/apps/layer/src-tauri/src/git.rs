@@ -22,6 +22,8 @@ mod snapshot;
 mod store;
 mod tags;
 mod upkeep;
+mod worktree_removal;
+
 pub use landed::{all_landed, have_commit, landed_through};
 pub(crate) use no_push::refusing_pushes;
 pub use only::{commit_only, committed_texts, head_commit};
@@ -47,6 +49,9 @@ pub use upkeep::{
     only_here, origin_branches, origin_default, origin_url, rebase_onto_origin, remote_key, same_remote, standing,
     synced_at, update_style, user_email, Forwarded, OriginBranch, Rebased,
 };
+pub use worktree_removal::remove_worktree;
+#[cfg(test)]
+use worktree_removal::stop_watching;
 
 fn command(dir: &Path, args: &[&str]) -> Command {
     let mut cmd = Command::new("git");
@@ -421,35 +426,6 @@ pub fn is_ancestor(dir: &Path, a: &str, b: &str) -> bool {
 /// Delete a local branch, for undoing one this app just created.
 pub fn delete_branch(repo: &Path, branch: &str) -> Result<()> {
     run(repo, &["branch", "-D", "--", branch]).map(|_| ())
-}
-
-/// Stop the fsmonitor daemon watching `dir`, if one is. With `core.fsmonitor`
-/// on in the user's config, every worktree git has run in has one, and
-/// deleting the folder does not stop it: each finished task left a daemon
-/// behind for as long as the Mac ran. None there, or no fsmonitor, is fine.
-fn stop_watching(dir: &Path) {
-    let _ = run(dir, &["fsmonitor--daemon", "stop"]);
-}
-
-pub fn remove_worktree(repo: &Path, path: &str, force: bool) -> Result<()> {
-    // git's own "is it clean" check honours `status.showUntrackedFiles=no`,
-    // and with that set it removed a worktree holding new files the agent had
-    // not committed — silently, without --force.
-    let mut args = vec!["-c", "status.showUntrackedFiles=normal", "worktree", "remove"];
-    // A worktree with submodules is always refused without --force, however
-    // clean. Our own status counts a submodule's changes, so when it finds
-    // none, forcing takes nothing that git would have kept.
-    let clean_with_submodules = !force
-        && Path::new(path).join(".gitmodules").is_file()
-        && status(Path::new(path)).is_ok_and(|s| s.dirty_files == 0);
-    if force || clean_with_submodules {
-        args.push("--force");
-    }
-    args.push(path);
-    stop_watching(Path::new(path));
-    run(repo, &args)?;
-    let _ = run(repo, &["worktree", "prune"]);
-    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1907,5 +1883,23 @@ mod tests {
         let patch = commit_file_diff(&dir, sha.trim(), "a.txt").unwrap();
         assert!(patch.contains("--- a/a.txt\n+++ b/a.txt"), "{patch}");
         std::fs::remove_dir_all(dir.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn a_folder_the_repository_forgot_is_deleted_with_force_and_kept_without() {
+        let repo = fixture();
+        let wt = repo.parent().unwrap().join("wt");
+        add_worktree(&repo, &wt, "feature/orphan", "main").unwrap();
+        // The repository loses its entry for the folder, as a re-made repo does.
+        std::fs::remove_dir_all(repo.join(".git").join("worktrees")).unwrap();
+
+        let refused = remove_worktree(&repo, &wt.to_string_lossy(), false);
+        assert!(refused.is_err());
+        assert!(wt.exists(), "without force the folder stays");
+
+        remove_worktree(&repo, &wt.to_string_lossy(), true).unwrap();
+        assert!(!wt.exists(), "force must finish, git cannot");
+
+        std::fs::remove_dir_all(repo.parent().unwrap()).ok();
     }
 }
