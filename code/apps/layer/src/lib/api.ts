@@ -152,8 +152,12 @@ export const api = {
    * Worktrees, then local branches, then the ticket. `landed` is each
    * checkout's merged PR head; a branch it does not contain is kept.
    */
-  finishTask: (taskId: string, transitionId: string | null, landed: Record<string, string>) =>
-    invoke<Finished>("finish_task", { taskId, transitionId, landed }),
+  finishTask: (
+    taskId: string,
+    transitionId: string | null,
+    landed: Record<string, string>,
+    force = false,
+  ) => invoke<Finished>("finish_task", { taskId, transitionId, landed, force }),
   addCheckout: (taskId: string, projectId: string) =>
     invoke<AddedRepo>("add_checkout", { taskId, projectId }),
   removeCheckout: (checkoutId: string, force = false) =>

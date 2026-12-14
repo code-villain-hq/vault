@@ -802,12 +802,17 @@ pub struct Finished {
 /// GitHub, and the remote branch is the repository's business — many delete
 /// it on merge themselves. `landed` is each checkout's merged PR head; a
 /// branch is deleted only when that head contains it.
+///
+/// `force` discards uncommitted changes in the worktrees. Only the dialog
+/// sends it, after it showed the count and the person confirmed; agents and
+/// the automatic finish never do (TASK-8).
 #[tauri::command]
 pub async fn finish_task(
     app: AppHandle,
     task_id: String,
     transition_id: Option<String>,
     landed: std::collections::HashMap<String, String>,
+    force: bool,
 ) -> Result<Finished> {
     let state = app.state::<AppState>();
     let task = state.config.task(&task_id)?;
@@ -840,7 +845,7 @@ pub async fn finish_task(
                     Some((c.id, p.name, home, c.base))
                 })
                 .collect();
-            let repos = delete_task_inner(state, task_id.clone(), false, true)?;
+            let repos = delete_task_inner(state, task_id.clone(), force, true)?;
             if repos.iter().any(|r| !r.ok) {
                 return Ok((repos, Vec::new()));
             }

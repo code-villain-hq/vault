@@ -236,7 +236,10 @@ count, running agents, uncommitted changes and the review verdict.
   change of every commit on it the base lacks (a branch rebased here after
   it was pushed), then move the ticket to the chosen done-category status.
   Each step only runs if the one before succeeded. Remote branches are
-  never touched.
+  never touched. A worktree with uncommitted changes keeps the task, and the
+  dialog says how many (read again when it opens, not from the sidebar's cache).
+  Only the person, on a second confirm in the dialog, can have them discarded;
+  agents and the automatic finish (TASK-23) never do.
 - **TASK-9** The finish dialog MUST offer only transitions into the `done`
   category. It pre-selects the one into the project's after-merge status
   (TKT-8), or else one only when there is exactly one; otherwise it defaults

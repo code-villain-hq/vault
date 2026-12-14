@@ -19,6 +19,10 @@ export function FinishTask({ task, onClose }: { task: TaskView; onClose: () => v
   const jiraConnected = useStore((s) => s.settings?.tracker === "jira");
   const paneCount = useStore((s) => s.panes.filter((p) => p.task_id === task.id).length);
   const rows = useStore((s) => s.prs[task.id]);
+  // The task as it is now: the one passed in is from when Finish was clicked,
+  // and its git status can be minutes old.
+  const live = useStore((s) => s.tasks.find((t) => t.id === task.id)) ?? task;
+  const refreshTaskPrs = useStore((s) => s.refreshTaskPrs);
   const selected = useStore((s) => s.selectedTask);
   const select = useStore((s) => s.select);
   const refreshTasks = useStore((s) => s.refreshTasks);
@@ -34,7 +38,32 @@ export function FinishTask({ task, onClose }: { task: TaskView; onClose: () => v
   const [ticketError, setTicketError] = useState<string | null>(null);
   const [transition, setTransition] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmedRows] = useState(rows ?? []);
+  const [confirmedRows, setConfirmedRows] = useState(rows ?? []);
+  // What git refused to remove on the last try, and whether the person is now
+  // being asked to discard it (TASK-8).
+  const [stuck, setStuck] = useState<{ repo: string; detail: string }[]>([]);
+  const [discarding, setDiscarding] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // The sidebar's status is cached; read it again so the warning is true.
+  useEffect(() => {
+    void refreshTasks();
+  }, [refreshTasks]);
+
+  async function refreshProof() {
+    setRefreshing(true);
+    failure.clear();
+    try {
+      await refreshTaskPrs(task.id);
+      // Adopted as what the person now sees. The backend still checks the
+      // merged heads again before it removes anything.
+      setConfirmedRows(useStore.getState().prs[task.id] ?? []);
+    } catch (e) {
+      failure.fail(e);
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   useEffect(() => {
     if (!key) return;
@@ -72,7 +101,7 @@ export function FinishTask({ task, onClose }: { task: TaskView; onClose: () => v
       .filter((r) => r.pr?.merged && r.pr.head_sha)
       .map((r) => [r.checkout_id, r.pr!.head_sha]),
   );
-  const totals = taskTotals(task);
+  const totals = taskTotals(live);
   const edited = totals.dirty + totals.staged;
   const repos = task.checkouts.map((c) => {
     const source = rows?.find((r) => r.checkout_id === c.id)?.source;
@@ -86,19 +115,20 @@ export function FinishTask({ task, onClose }: { task: TaskView; onClose: () => v
         !rows?.some((r) => r.checkout_id === id && r.pr?.merged && r.pr.head_sha === sha),
     );
 
-  async function finish() {
+  async function finish(force = false) {
     setBusy(true);
     failure.clear();
     try {
-      const out = await api.finishTask(task.id, transition || null, landed);
+      const out = await api.finishTask(task.id, transition || null, landed, force);
       await Promise.all([refreshTasks(), refreshPanes()]);
-      const stuck = out.repos.filter((r) => !r.ok);
-      // The task is kept, so the dialog is too: the reason stays in it, and
-      // Finish task tries again once it is dealt with.
-      if (stuck.length > 0) {
-        failure.fail(
-          `Kept ${task.name}: git wouldn't remove ${stuck.map((r) => `${r.repo} (${r.detail})`).join(", ")}`,
-        );
+      const refused = out.repos
+        .filter((r) => !r.ok)
+        .map((r) => ({ repo: r.repo, detail: r.detail }));
+      // The task is kept, so the dialog is too: the reason stays in it, with
+      // the way out — commit, or discard on a second confirm.
+      if (refused.length > 0) {
+        setStuck(refused);
+        setDiscarding(false);
         setBusy(false);
         return;
       }
@@ -134,7 +164,7 @@ export function FinishTask({ task, onClose }: { task: TaskView; onClose: () => v
             disabled={busy || done === null || proofChanged || unreadable.length > 0}
             onClick={() => void finish()}
           >
-            {busy ? "Finishing…" : "Finish task"}
+            {busy ? "Finishing…" : stuck.length > 0 ? "Try again" : "Finish task"}
           </button>
         </>
       }
@@ -143,8 +173,22 @@ export function FinishTask({ task, onClose }: { task: TaskView; onClose: () => v
         className="muted"
         style={{ marginTop: 0, lineHeight: 1.55, fontSize: "var(--type-ui-small-size)" }}
       >
-        {proofChanged || unreadable.length > 0 ? (
-          "Layer could not confirm the pull requests shown when you opened this dialog. Refresh pull requests, then reopen Finish task."
+        {unreadable.length > 0 ? (
+          <>
+            Layer could not read the pull requests of {unreadable.map((r) => r.repo).join(", ")}:{" "}
+            {unreadable[0]?.error}.{" "}
+            <button className="ui-link" disabled={refreshing} onClick={() => void refreshProof()}>
+              {refreshing ? "Refreshing…" : "Refresh pull requests"}
+            </button>
+          </>
+        ) : proofChanged ? (
+          <>
+            The pull requests are not the ones shown when you opened this dialog, or none of them
+            shows as merged now.{" "}
+            <button className="ui-link" disabled={refreshing} onClick={() => void refreshProof()}>
+              {refreshing ? "Refreshing…" : "Refresh pull requests"}
+            </button>
+          </>
         ) : (
           <>
             Every pull request for <code>{task.branch}</code> has merged. This puts the task away:
@@ -178,7 +222,36 @@ export function FinishTask({ task, onClose }: { task: TaskView; onClose: () => v
       {edited > 0 && (
         <div className="confirm-detail" style={{ marginBottom: 12 }}>
           {edited} uncommitted change{edited === 1 ? "" : "s"} since the merge. git will not remove
-          a worktree holding them, so the task will be kept — commit or discard them first.
+          a worktree holding them, so the task will be kept until you commit them or choose to
+          discard them.
+        </div>
+      )}
+
+      {stuck.length > 0 && (
+        <div className="confirm-detail" style={{ marginBottom: 12 }}>
+          <p style={{ margin: 0 }}>
+            Kept {task.name}: git won't remove{" "}
+            {stuck.map((r) => `${r.repo} (${r.detail})`).join(", ")}. Commit them, or discard them
+            and finish.
+          </p>
+          {discarding ? (
+            <p style={{ margin: "8px 0 0" }}>
+              Discarding deletes these changes for good. Commits are not touched.{" "}
+              <button
+                className="ui-button ui-button-danger"
+                disabled={busy}
+                onClick={() => void finish(true)}
+              >
+                {busy ? "Finishing…" : "Discard and finish"}
+              </button>
+            </p>
+          ) : (
+            <p style={{ margin: "8px 0 0" }}>
+              <button className="ui-button" disabled={busy} onClick={() => setDiscarding(true)}>
+                Discard changes…
+              </button>
+            </p>
+          )}
         </div>
       )}
 

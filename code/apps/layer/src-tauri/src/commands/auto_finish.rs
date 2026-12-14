@@ -86,7 +86,7 @@ async fn finish(app: &AppHandle, task_id: &str) -> Option<New> {
         None => None,
     };
     let transition = ticket.as_ref().and_then(|(_, c)| c.chosen.as_ref()).map(|t| t.id.clone());
-    let done = match super::finish_task(app.clone(), task_id.to_string(), transition, landed).await {
+    let done = match super::finish_task(app.clone(), task_id.to_string(), transition, landed, false).await {
         Ok(d) => d,
         Err(e) => return Some(kept(e.to_string())),
     };

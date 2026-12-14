@@ -71,7 +71,7 @@ pub async fn finish_call(app: &AppHandle, args: Value, caller: Option<&str>) -> 
     };
     let transition_id = ticket.as_ref().and_then(|(_, c)| c.chosen.as_ref()).map(|t| t.id.clone());
 
-    let finished = super::finish_task(app.clone(), task.id.clone(), transition_id, landed).await?;
+    let finished = super::finish_task(app.clone(), task.id.clone(), transition_id, landed, false).await?;
     let kept = finished.repos.iter().any(|r| !r.ok);
     let mut out = json!({
         "finished": !kept,
