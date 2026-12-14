@@ -403,7 +403,7 @@ fn stream_selector(query: &str) -> &str {
 }
 
 pub fn signals_owns(name: &str) -> bool {
-    matches!(name, "signals_list" | "signal_get")
+    matches!(name, "signals_list" | "signal_get" | "signal_dismiss")
 }
 
 pub fn signals_tools() -> Vec<Value> {
@@ -427,10 +427,25 @@ pub fn signals_tools() -> Vec<Value> {
             json!({ "id": str_prop("The problem's id from signals_list"), "range": range }),
             vec!["id"],
         ),
+        tool(
+            "signal_dismiss",
+            "Dismiss a problem in Layer's Signals view, the same as its Dismiss button: it leaves \
+             Needs a look until it spikes or comes back after 7 quiet days, and the person can \
+             Restore it. Use it when the person says to dismiss it, and not otherwise.",
+            json!({ "id": str_prop("The problem's id from signals_list") }),
+            vec!["id"],
+        ),
     ]
 }
 
 pub async fn signals_call(app: &AppHandle, name: &str, args: Value) -> Result<Value> {
+    if name == "signal_dismiss" {
+        let id =
+            arg(&args, "id").ok_or_else(|| Error::Other("give the problem's id from signals_list".into()))?.to_string();
+        signal_dismiss(app.clone(), id.clone(), true).await?;
+        let _ = app.emit("signals:changed", ());
+        return Ok(json!({ "dismissed": id }));
+    }
     let range = range_ms(arg(&args, "range").unwrap_or("24h"));
     let id = arg(&args, "id").map(str::to_string);
     let name = name.to_string();

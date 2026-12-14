@@ -1922,6 +1922,7 @@ never hold credentials themselves.
 | `posthog_issue` | one PostHog error tracking issue: its days' counts and people, and its 5 newest exceptions with their stacks (SIG-13) | |
 | `signals_list` | the problems Signals shows, in a range: where each stands, its counts and its link (SIG-13) | |
 | `signal_get` | one problem with its chart's buckets, its newest lines or stack, and its releases (SIG-13) | |
+| `signal_dismiss` | dismiss a problem, as its Dismiss button does; when the person tells the chat to (SIG-13) | |
 | `s3_logs_sources` | the S3 log sources the user set up, with their Athena tables' columns (OBS-9) | |
 | `s3_logs_list` | the folders and files under a path in a source, paged (OBS-11) | |
 | `s3_logs_read` | a file's text, unpacked, cut, or only its lines containing some text (OBS-11) | |
@@ -5926,8 +5927,10 @@ settings (SIG-3, SIG-8: the defaults are what the app uses).
   The first read after the app starts is a snapshot, not news (NOTE-2).
   Its click opens Signals on that card (NOTE-4).
 - **SIG-13** Agents MUST reach problems only through the app's MCP tools
-  (`signals_list`, `signal_get`, `posthog_issue`), never holding a key.
-  None of them writes, so none needs `confirm`. A chat or task started
+  (`signals_list`, `signal_get`, `posthog_issue`, `signal_dismiss`), never
+  holding a key. Only `signal_dismiss` writes: it dismisses a problem
+  (SIG-11) when the person tells the chat to, and Restore undoes it, so it
+  needs no `confirm`. A chat or task started
   from a card has them, beside the logs tools (OBS-2).
 - **SIG-14** The view MUST say plainly why it is empty: no source
   connected (with the way to Settings → Logs); sources connected but no

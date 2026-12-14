@@ -163,7 +163,7 @@ export function investigatePrompt(p: SignalProblem, rangeLabel: string, now = Da
           "```",
         ];
   return [
-    `Look into this production problem from ${SOURCE_NAMES[p.source]} and tell me what causes it and how to fix it. Change nothing yet.`,
+    `Look into this production problem from ${SOURCE_NAMES[p.source]} and tell me what causes it and how to fix it. Change nothing yet. If I tell you to dismiss it, call signal_dismiss (id ${p.id}).`,
     "",
     p.name,
     "",
