@@ -140,8 +140,9 @@ pub(crate) async fn follow(
     };
     match move_to(client, key, &target, stage == Stage::Review).await {
         Ok(moved) => out.moved_to = moved,
-        // The network: tried again next sweep.
-        Err(e @ Error::Http(_)) => {
+        // The network, or Jira busy or down: tried again next sweep. Only a
+        // refusal is final, and said once.
+        Err(e) if e.is_transient() => {
             out.error = Some(e.to_string());
             return Some(out);
         }

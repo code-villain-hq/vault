@@ -129,7 +129,7 @@ impl Jira {
             return Err(token_refused(&body));
         }
         if !status.is_success() {
-            return Err(Error::Other(super::failed("Jira", status, &body, trim)));
+            return Err(super::failed_error("Jira", status, &body, trim));
         }
         if body.trim().is_empty() {
             return Ok(Value::Null);

@@ -41,8 +41,21 @@ pub enum Error {
     #[error("{0} needs the saved token authorized for single sign-on")]
     TokenNeedsSso(&'static str),
 
+    /// The service was not there to answer: a 429 or a 5xx. Nothing about
+    /// the request was refused, so asking again later can work (TKT-8).
+    #[error("{0}")]
+    Unavailable(String),
+
     #[error("{0}")]
     Other(String),
+}
+
+impl Error {
+    /// Whether the same request may succeed when repeated later: the network
+    /// failed, or the service said it was busy or down. A refusal never is.
+    pub fn is_transient(&self) -> bool {
+        matches!(self, Error::Http(_) | Error::Unavailable(_))
+    }
 }
 
 impl Serialize for Error {

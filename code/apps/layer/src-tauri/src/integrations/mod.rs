@@ -119,9 +119,39 @@ pub(crate) fn failed(service: &str, status: reqwest::StatusCode, body: &str, tri
     }
 }
 
+/// What a service's non-success answer is as an error: busy or down (429,
+/// 5xx) is not a refusal, and a caller that can wait should
+/// (`Error::is_transient`).
+pub(crate) fn failed_error(
+    service: &str,
+    status: reqwest::StatusCode,
+    body: &str,
+    trim: fn(&str) -> String,
+) -> crate::error::Error {
+    let said = failed(service, status, body, trim);
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS || status.is_server_error() {
+        crate::error::Error::Unavailable(said)
+    } else {
+        crate::error::Error::Other(said)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_service_busy_or_down_is_worth_asking_again_and_a_refusal_is_not() {
+        use reqwest::StatusCode as S;
+        let trim = |s: &str| s.to_string();
+        for status in [S::TOO_MANY_REQUESTS, S::BAD_GATEWAY, S::SERVICE_UNAVAILABLE, S::INTERNAL_SERVER_ERROR] {
+            assert!(failed_error("Jira", status, "", trim).is_transient(), "{status}");
+        }
+        for status in [S::BAD_REQUEST, S::FORBIDDEN, S::NOT_FOUND] {
+            assert!(!failed_error("Jira", status, "no", trim).is_transient(), "{status}");
+        }
+        assert!(failed_error("Jira", S::BAD_REQUEST, "no", trim).to_string().starts_with("Jira 400"));
+    }
 
     #[test]
     fn a_home_folder_on_this_mac_never_reaches_slack() {

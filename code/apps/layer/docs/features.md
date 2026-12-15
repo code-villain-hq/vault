@@ -1333,8 +1333,10 @@ offers Start work.
   project and stage, and moves nothing. Each stage moves the ticket once per
   task (`Task.ticket_stage`), so a ticket moved by hand afterwards stays
   where it was put; a review never takes a ticket out of done. A workflow
-  with no transition to the chosen status is said once, not retried. It
-  runs with the PR sweep (PR-8). Before this, tickets sat In Progress with
+  with no transition to the chosen status is said once, not retried. A
+  move that failed because Jira or the network was not there to answer (no
+  connection, 429, 5xx) is not a refusal: it is tried again at the next
+  sweep. It runs with the PR sweep (PR-8). Before this, tickets sat In Progress with
   their pull requests merged weeks before.
 - **TKT-9** Deleting a task MUST show its ticket's status and offer its
   transitions. It leaves the ticket as it is by default, since a deleted
