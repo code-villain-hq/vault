@@ -706,7 +706,7 @@ const CEILINGS: Record<string, number> = {
   "src-tauri/src/pty.rs": 1350,
   "src-tauri/src/commands/github.rs": 1100,
   "src-tauri/src/integrations/github.rs": 1050,
-  "src-tauri/src/commands/tasks.rs": 1050,
+  "src-tauri/src/commands/tasks.rs": 1060,
   // Every MCP tool is defined and dispatched here, and docs-sync reads the
   // definitions from this file; the repo-notes tools took it past 1000.
   // Grafana's tools (OBS-2) are defined in commands/grafana.rs; only their

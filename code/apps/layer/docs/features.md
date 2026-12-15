@@ -239,7 +239,7 @@ count, running agents, uncommitted changes and the review verdict.
   never touched. A worktree with uncommitted changes keeps the task, and the
   dialog says how many (read again when it opens, not from the sidebar's cache).
   Only the person, on a second confirm in the dialog, can have them discarded;
-  agents and the automatic finish (TASK-23) never do.
+  agents and the automatic finish (TASK-23) never do. Only one finish of a task runs at a time; a task another finish already put away closes the dialog, not an error.
 - **TASK-9** The finish dialog MUST offer only transitions into the `done`
   category. It pre-selects the one into the project's after-merge status
   (TKT-8), or else one only when there is exactly one; otherwise it defaults

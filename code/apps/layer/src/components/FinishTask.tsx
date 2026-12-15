@@ -21,7 +21,15 @@ export function FinishTask({ task, onClose }: { task: TaskView; onClose: () => v
   const rows = useStore((s) => s.prs[task.id]);
   // The task as it is now: the one passed in is from when Finish was clicked,
   // and its git status can be minutes old.
-  const live = useStore((s) => s.tasks.find((t) => t.id === task.id)) ?? task;
+  const stored = useStore((s) => s.tasks.find((t) => t.id === task.id));
+  const live = stored ?? task;
+  // Once the task has been in the list, its leaving the list means it is put
+  // away (by this dialog, the automatic finish or an agent): nothing is left
+  // to ask, and a "Not found" for it would only be noise.
+  const [seen, setSeen] = useState(!!stored);
+  useEffect(() => {
+    if (stored) setSeen(true);
+  }, [stored]);
   const refreshTaskPrs = useStore((s) => s.refreshTaskPrs);
   const selected = useStore((s) => s.selectedTask);
   const select = useStore((s) => s.select);
@@ -49,6 +57,13 @@ export function FinishTask({ task, onClose }: { task: TaskView; onClose: () => v
   useEffect(() => {
     void refreshTasks();
   }, [refreshTasks]);
+
+  useEffect(() => {
+    if (seen && !stored && !busy) {
+      if (selected === task.id) select(null);
+      onClose();
+    }
+  }, [seen, stored, busy, selected, select, task.id, onClose]);
 
   async function refreshProof() {
     setRefreshing(true);
@@ -145,6 +160,14 @@ export function FinishTask({ task, onClose }: { task: TaskView; onClose: () => v
       }
       onClose();
     } catch (e) {
+      // Read the list again: if the task is gone, something else finished it
+      // and the effect above closes the dialog; otherwise say what failed.
+      await refreshTasks();
+      if (!useStore.getState().tasks.some((t) => t.id === task.id)) {
+        if (selected === task.id) select(null);
+        onClose();
+        return;
+      }
       failure.fail(e);
       setBusy(false);
     }

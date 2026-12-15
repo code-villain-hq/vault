@@ -779,7 +779,7 @@ fn remove_checkout_inner(state: &AppState, checkout_id: String, force: bool) -> 
 }
 
 /// What finishing a task did.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Default)]
 pub struct Finished {
     /// One row per worktree. Any that failed means the task was kept, and
     /// nothing after it was done.
@@ -814,8 +814,26 @@ pub async fn finish_task(
     landed: std::collections::HashMap<String, String>,
     force: bool,
 ) -> Result<Finished> {
+    // One finish at a time: this call's own PR read can start TASK-23's.
+    let Some(_claim) = super::auto_finish::claim(&task_id) else {
+        return Err(Error::Other("Layer is already finishing this task. Give it a moment.".into()));
+    };
+    finish_claimed(app, task_id, transition_id, landed, force).await
+}
+
+/// `finish_task` for a caller that already holds the task's claim.
+pub(crate) async fn finish_claimed(
+    app: AppHandle,
+    task_id: String,
+    transition_id: Option<String>,
+    landed: std::collections::HashMap<String, String>,
+    force: bool,
+) -> Result<Finished> {
     let state = app.state::<AppState>();
-    let task = state.config.task(&task_id)?;
+    // Gone already: another finish got there first.
+    let Ok(task) = state.config.task(&task_id) else {
+        return Ok(Finished::default());
+    };
     // A cached PR card can predate a disconnect or an origin change.
     // Never use it as proof that the current source has landed the work.
     let landed = if state.config.with(|c| !c.github_source_list().is_empty()) {

@@ -14,8 +14,31 @@ use super::github::CheckoutPr;
 use super::ticket_flow::{stage, Stage};
 use super::AppState;
 
-/// Tasks being finished now: two reads seeing the same merge finish once.
+/// Tasks being finished now, by any of the three ways (the dialog, an agent,
+/// this module): two reads seeing the same merge finish once, and a click on
+/// Finish task never runs beside the automatic finish it raced. That race
+/// left the dialog saying "Not found: task …" about a task the other run had
+/// already put away.
 static FINISHING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The right to finish one task, held until dropped.
+pub(crate) struct Claim(String);
+
+/// `None` while another finish of this task is running.
+pub(crate) fn claim(task_id: &str) -> Option<Claim> {
+    let mut on = FINISHING.lock();
+    if on.iter().any(|t| t == task_id) {
+        return None;
+    }
+    on.push(task_id.to_string());
+    Some(Claim(task_id.to_string()))
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        FINISHING.lock().retain(|t| t != &self.0);
+    }
+}
 
 /// A task's pull requests were read again: finish it if this read is the
 /// one that saw the last of them merge.
@@ -25,17 +48,11 @@ pub(crate) fn seen(task_id: &str, before: &[CheckoutPr], now: &[CheckoutPr]) {
     }
     // Nothing finishes in tests, which have no app.
     let Some(app) = crate::workspace::app().cloned() else { return };
-    {
-        let mut on = FINISHING.lock();
-        if on.iter().any(|t| t == task_id) {
-            return;
-        }
-        on.push(task_id.to_string());
-    }
+    let Some(claim) = claim(task_id) else { return };
     let id = task_id.to_string();
     tauri::async_runtime::spawn(async move {
         let news = finish(&app, &id).await;
-        FINISHING.lock().retain(|t| t != &id);
+        drop(claim);
         if let Some(news) = news {
             crate::messages::record_all(&app, vec![news]);
         }
@@ -86,7 +103,7 @@ async fn finish(app: &AppHandle, task_id: &str) -> Option<New> {
         None => None,
     };
     let transition = ticket.as_ref().and_then(|(_, c)| c.chosen.as_ref()).map(|t| t.id.clone());
-    let done = match super::finish_task(app.clone(), task_id.to_string(), transition, landed, false).await {
+    let done = match super::tasks::finish_claimed(app.clone(), task_id.to_string(), transition, landed, false).await {
         Ok(d) => d,
         Err(e) => return Some(kept(e.to_string())),
     };
@@ -155,6 +172,16 @@ mod tests {
             to_reply: 0,
             error: None,
         }
+    }
+
+    #[test]
+    fn one_finish_of_a_task_runs_at_a_time() {
+        let first = claim("task-once");
+        assert!(first.is_some());
+        assert!(claim("task-once").is_none());
+        assert!(claim("task-other").is_some());
+        drop(first);
+        assert!(claim("task-once").is_some());
     }
 
     #[test]
