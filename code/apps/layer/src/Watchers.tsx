@@ -19,6 +19,7 @@ import type { InstallState, Target, TaskTicketLinked } from "./lib/types";
 import type { HenchmanLair } from "./lib/types-henchman";
 import type { ReviewProgress } from "./lib/types-review";
 import type { Routines } from "./lib/types-routines";
+import { useIssueReads, usePrSweeps } from "./lib/watch-away";
 import { startWorkspaceSync, useSession } from "./lib/workspace-sync";
 import { exitIsNews, selectedTask, useStore } from "./store";
 
@@ -75,6 +76,9 @@ export function Watchers() {
    */
   const sweptAt = useRef({ prs: 0, reviews: 0 });
 
+  const readIssues = useIssueReads();
+  usePrSweeps();
+
   /** The last PR state each repo was seen in, so only changes are announced. */
   const seenPrs = useRef(new Map<string, { verdict: string; comments: number; merged: boolean }>());
 
@@ -121,6 +125,7 @@ export function Watchers() {
     let quiet = false;
     let lastInput = Date.now();
     const QUIET_AFTER_MS = 45_000;
+    const MIN_BACK_MS = 30_000;
 
     const clear = () => {
       if (tasksT !== undefined) clearInterval(tasksT);
@@ -177,6 +182,7 @@ export function Watchers() {
           lastInput = Date.now();
           void refreshTasks({ poll: true }).catch(() => {});
           void refreshPanes({ poll: true }).catch(() => {});
+          readIssues(MIN_BACK_MS);
         }
         // Back in front: what GitHub says is refreshed at once if it is
         // overdue, pull requests included (they were left to the timer).
@@ -248,6 +254,7 @@ export function Watchers() {
     refreshReviewQueue,
     setAppActive,
     githubConnected,
+    readIssues,
     view,
   ]);
 
@@ -262,18 +269,6 @@ export function Watchers() {
   useEffect(() => {
     sweptAt.current.reviews = Date.now();
   }, [githubConnectionRevision]);
-
-  // Your tickets, every three minutes while the window is in front. While it
-  // is away the backend looks for itself, for the banners: a hidden
-  // webview's timers are the ones macOS throttles or stops.
-  useEffect(() => {
-    // guard: allow poll — Jira cannot push to a desktop app, and this skips itself while away.
-    const t = setInterval(() => {
-      const s = useStore.getState();
-      if (s.appActive && s.settings?.tracker != null) void s.refreshIssues({ quiet: true });
-    }, 180_000);
-    return () => clearInterval(t);
-  }, []);
 
   // An agent exiting is the moment worth telling someone about.
   useEffect(() => {

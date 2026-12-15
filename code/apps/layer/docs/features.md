@@ -1112,7 +1112,13 @@ send feedback to an agent, and finish a merged task.
   found it settled. Its PR tab still asks at once when opened, and opening
   its PRs from the app puts it back in every sweep. The first sweep is
   silent. After it, a new approval, request for changes, new comment or
-  merge is announced as a toast.
+  merge is announced as a toast. While the window is not the front one
+  (in the background, on a second screen, minimized) the backend sweeps
+  every 3 minutes itself, with the same rules, and sends the rows to the
+  window as `prs:swept`, so the window is current when it is looked at
+  and tickets follow merged pull requests (TKT-8) without it. The window
+  takes those rows as it takes its own, and a late one never overwrites a
+  newer one (PR-9).
 - **PR-9** A late answer MUST NOT overwrite a newer one. A sweep that
   started before a PR was opened does not put back "no PR".
 - **PR-10** The feedback picker MUST show each item in full, with no
@@ -1321,8 +1327,10 @@ offers Start work.
   validated first. A ticket's text is written by anyone.
 - **TKT-6** "Improve description" MUST stream a rewrite of the ticket or
   epic description into the field, for the user to accept or edit.
-- **TKT-7** Your ticket list is re-read every 3 minutes while the window is
-  in front. While it is away, the backend looks for itself (NOTE-3).
+- **TKT-7** Your ticket list is re-read every 3 minutes while the window
+  can be seen, in front or not, and at once when it comes back to the front
+  (at most every 30 seconds, so switching apps does not ask Jira each
+  time). While it is hidden, the backend looks for itself (NOTE-3).
 - **TKT-8** A task's ticket MUST follow its pull requests: to the project's
   review status once one of them is ready for review (not a draft), and to
   its after-merge status once every one has merged, with nothing left
@@ -1336,7 +1344,8 @@ offers Start work.
   with no transition to the chosen status is said once, not retried. A
   move that failed because Jira or the network was not there to answer (no
   connection, 429, 5xx) is not a refusal: it is tried again at the next
-  sweep. It runs with the PR sweep (PR-8). Before this, tickets sat In Progress with
+  sweep. It runs with the PR sweep (PR-8), the backend's included. Before
+  this, tickets sat In Progress with
   their pull requests merged weeks before.
 - **TKT-9** Deleting a task MUST show its ticket's status and offer its
   transitions. It leaves the ticket as it is by default, since a deleted

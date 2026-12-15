@@ -188,15 +188,21 @@ pub async fn github_task_prs(state: State<'_, AppState>, task_id: String) -> Res
 /// it. The Henchman may have read it before a new window or after a reconnect.
 #[tauri::command]
 pub async fn github_all_prs(state: State<'_, AppState>, known_task_ids: HashSet<String>) -> Result<Vec<TaskPrs>> {
-    let gate = github_gate(&state).await;
-    let ids = sweep_ids(&state, &gate, Some(&known_task_ids)).await;
+    Ok(sweep_all(&state, Some(&known_task_ids)).await)
+}
+
+/// One sweep of every task, for the window's timer and for the backend's
+/// while the window is away (PR-8). Tickets follow in it, so both move them.
+/// `known_task_ids` is the rows a window has; None reads only what is due.
+pub(crate) async fn sweep_all(state: &AppState, known_task_ids: Option<&HashSet<String>>) -> Vec<TaskPrs> {
+    let gate = github_gate(state).await;
+    let ids = sweep_ids(state, &gate, known_task_ids).await;
 
     // A few tasks at a time rather than one after another: with every task's
     // repos in series a sweep of a dozen tasks took longer than the interval
     // between sweeps. Not all at once either — GitHub throttles a client that
     // opens dozens of requests together.
     use futures_util::stream::{self, StreamExt};
-    let state = &*state;
     let gate = &gate;
     // Tickets follow only with Jira connected; the sweep runs without it.
     let jira = super::jira_client(state).ok().map(|(j, _)| j);
@@ -217,7 +223,7 @@ pub async fn github_all_prs(state: State<'_, AppState>, known_task_ids: HashSet<
         .await;
     // The Henchman's own sweep waits while the window's runs (HEN-12).
     super::henchman_watch::swept(state, gate).await;
-    Ok(out)
+    out
 }
 
 /// The tasks a sweep reads: every one but a review task left from 0.5.0,

@@ -318,3 +318,40 @@ test("review team metadata keeps task snapshots and their in-flight reads", asyn
   expect(savedState().prs["team-change-task"]).toEqual(newRows);
   expect(savedState().githubConnectionRevision).toBe(store.githubConnectionRevision);
 });
+
+test("rows the backend swept while the window was away fill the panels", () => {
+  const store = start();
+  store.applyPrSweep([{ task_id: "swept-away", rows: newRows, ticket: null }]);
+  expect(savedState().prs["swept-away"]).toEqual(newRows);
+});
+
+test("a backend sweep does not put back what a read in flight is about to show", async () => {
+  const task = Promise.withResolvers<CheckoutPr[]>();
+  api.githubTaskPrs = () => task.promise;
+  const store = start();
+  const read = store.refreshTaskPrs("read-in-flight");
+  store.applyPrSweep([{ task_id: "read-in-flight", rows: oldRows, ticket: null }]);
+  task.resolve(newRows);
+  await read;
+  expect(savedState().prs["read-in-flight"]).toEqual(newRows);
+});
+
+test("a ticket the backend moved while the window was away is told and your list is read again", () => {
+  let issueReads = 0;
+  start();
+  useStore.setState({
+    refreshIssues: async () => {
+      issueReads += 1;
+    },
+  });
+  const before = savedState().toasts.length;
+  savedState().applyPrSweep([
+    {
+      task_id: "ticket-moved",
+      rows: newRows,
+      ticket: { key: "ACME-1", stage: "merged", moved_to: "Done", unchosen: false, error: null },
+    },
+  ]);
+  expect(issueReads).toBe(1);
+  expect(savedState().toasts.length).toBeGreaterThan(before);
+});

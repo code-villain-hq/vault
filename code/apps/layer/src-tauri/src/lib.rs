@@ -265,6 +265,8 @@ pub fn run() {
             signals::run::spawn(handle.clone());
             // Pull requests read for the Henchman while the window is away (HEN-12).
             commands::spawn_henchman_watch(handle.clone());
+            // Every task's pull requests, and the tickets that follow them, while the window is not in front (PR-8).
+            commands::spawn_away_sweep(handle.clone());
             // The Slack bot's connection, when it is set up and on (BOT-1).
             handle.state::<AppState>().slack_bot.spawn(handle.clone());
             // Pull requests still saying the step of a review the app quit in

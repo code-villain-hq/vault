@@ -29,6 +29,7 @@ import type {
   Target,
   TaskTicketLinked,
   TaskView,
+  TaskPrs,
   TicketMove,
   WaitingPane,
 } from "./lib/types";
@@ -187,6 +188,8 @@ export interface State extends ItemDetailsState, TaskPrSnapshots {
   refreshPanes: (opts?: { poll?: boolean }) => Promise<void>;
   refreshWaiting: () => Promise<void>;
   refreshPrs: () => Promise<void>;
+  /** Rows the backend swept while the window was away (PR-8, `prs:swept`). */
+  applyPrSweep: (all: TaskPrs[], began?: number) => void;
   refreshTaskPrs: (taskId: string) => Promise<void>;
   /** `quiet` is a timer tick: no toast, and no spinner if a queue is already shown. */
   refreshReviewQueue: (opts?: { quiet?: boolean }) => Promise<void>;
@@ -549,6 +552,30 @@ export const useStore = create<State>((set, get) => {
       set((s) => (sameJson(s.waiting, waiting) ? s : { waiting }));
     },
 
+    applyPrSweep: (all, began) => {
+      // Rows from the backend were read at a time the window cannot tell.
+      // Taken as read just now they would beat a read of the window's own
+      // that is still on its way with newer ones, so that task is left to it.
+      const backend = began === undefined;
+      began ??= ++prReadSequence;
+      // Merged, not replaced: a task the sweep could not read is left out of
+      // its result, and dropping it here would blank a panel that had just
+      // fetched those rows for itself. An explicit read can also land while
+      // the sweep is still reading other tasks, even if that read began first.
+      set((s) => {
+        const fresh = all.filter(
+          ({ task_id: id }) =>
+            (latestTaskPrRequest.get(id) ?? 0) < began &&
+            (s.prReadRevision[id] ?? 0) < began &&
+            !(backend && (latestTaskPrRequest.get(id) ?? 0) > (s.prReadRevision[id] ?? 0)),
+        );
+        return fresh.length === 0 ? s : acceptTaskPrReads(s, fresh, ++prReadSequence);
+      });
+      const moves = all.map((t) => t.ticket).filter((m): m is TicketMove => m !== null);
+      reportTickets(moves, get().toast, get().fail);
+      if (moves.some((m) => m.moved_to)) void get().refreshIssues({ quiet: true });
+    },
+
     /**
      * Ask GitHub what has happened to every task's pull requests.
      *
@@ -569,20 +596,7 @@ export const useStore = create<State>((set, get) => {
       try {
         const all = await api.githubAllPrs(Object.keys(prs));
         if (slot !== sweepSlot) return;
-        // Merged, not replaced: a task the sweep could not read is left out of
-        // its result, and dropping it here would blank a panel that had just
-        // fetched those rows for itself. An explicit read can also land while
-        // the sweep is still reading other tasks, even if that read began first.
-        set((s) => {
-          const fresh = all.filter(
-            ({ task_id: id }) =>
-              (latestTaskPrRequest.get(id) ?? 0) < began && (s.prReadRevision[id] ?? 0) < began,
-          );
-          return fresh.length === 0 ? s : acceptTaskPrReads(s, fresh, ++prReadSequence);
-        });
-        const moves = all.map((t) => t.ticket).filter((m): m is TicketMove => m !== null);
-        reportTickets(moves, get().toast, get().fail);
-        if (moves.some((m) => m.moved_to)) void get().refreshIssues({ quiet: true });
+        get().applyPrSweep(all, began);
       } catch {
         // Left as it was: stale rows beat empty ones.
       } finally {
