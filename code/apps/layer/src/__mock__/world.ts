@@ -87,6 +87,7 @@ const ui: UiPrefs = {
   notify_waiting_agents: true,
   agents_read_panes: false,
   agents_auto_mode: true,
+  agents_sandbox: false,
   keep_awake: false,
   review_after_push: true,
   review_diagram: false,

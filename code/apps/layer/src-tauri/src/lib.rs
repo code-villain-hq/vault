@@ -173,6 +173,7 @@ pub fn run() {
             };
             // Before anything can start a pane: the restore, the Slack bot, MCP.
             state.ptys.set_limit(state.config.with(|c| c.ui.pane_limit));
+            state.ptys.set_sandboxed(state.config.with(|c| c.ui.agents_sandbox));
             app.manage(state);
             // Each plan's limits as last read (§27).
             app.manage(limits::Limits::load(handle.state::<AppState>().config.folder()));

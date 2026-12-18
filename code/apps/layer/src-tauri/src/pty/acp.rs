@@ -148,7 +148,17 @@ impl PtyManager {
     ) -> Result<PaneInfo> {
         let slot = self.reserve(&opts.cwd, opts.kind)?;
         let id = uuid::Uuid::new_v4().to_string();
-        let started = acp::start(&opts.program, &opts.args, &opts.cwd, &opts.env, launch, &id)?;
+        // In the sandbox, the agent's command is `sandbox-exec`'s (PANE-27).
+        let (program, args) = match self.sandbox_for(&opts) {
+            Some(sandbox) => {
+                let mut args = sandbox.args();
+                args.push(opts.program.clone());
+                args.extend(opts.args.iter().cloned());
+                (super::sandbox::SANDBOX_EXEC.to_string(), args)
+            }
+            None => (opts.program.clone(), opts.args.clone()),
+        };
+        let started = acp::start(&program, &args, &opts.cwd, &opts.env, launch, &id)?;
         super::load::lower_priority(started.pid);
         let (info, pane) = Self::new_pane(&opts, &id, Some(started.pid), Io::Acp(started.conn.clone()));
         self.panes.lock().insert(id.clone(), pane.clone());

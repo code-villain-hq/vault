@@ -810,13 +810,17 @@ pub fn available() -> Vec<AgentStatus> {
 /// Code's `auto` judges each command and edit itself and asks only about the
 /// rest. It is also where Claude Code starts when nothing names a mode, so
 /// turning `auto` off has to name `manual` (`default` before 2.1.200).
-pub fn mode_args(def: &AgentDef, auto: bool) -> &'static [&'static str] {
-    match (def.integration, auto) {
-        (Integration::Claude, true) => &["--permission-mode", "auto"],
-        (Integration::Claude, false) => &["--permission-mode", "manual"],
+pub fn mode_args(def: &AgentDef, auto: bool, sandboxed: bool) -> &'static [&'static str] {
+    match (def.integration, auto, sandboxed) {
+        (Integration::Claude, true, _) => &["--permission-mode", "auto"],
+        (Integration::Claude, false, _) => &["--permission-mode", "manual"],
         // Its questions go to its own reviewer, in the sandbox that lets it
         // write only in the workspace. Without it, it asks.
-        (Integration::Codex, true) => &["--approve-for-me"],
+        (Integration::Codex, true, false) => &["--approve-for-me"],
+        // Its own sandbox cannot start inside the app's (PANE-27): started as
+        // Codex keeps for a sandbox from outside.
+        (Integration::Codex, true, true) => &["--dangerously-bypass-approvals-and-sandbox"],
+        (Integration::Codex, false, true) => &["--sandbox", "danger-full-access"],
         _ => &[],
     }
 }
@@ -1199,15 +1203,24 @@ mod tests {
 
     #[test]
     fn claude_code_and_codex_are_given_their_mode_on_their_command_line() {
-        assert_eq!(mode_args(find("claude").unwrap(), true), ["--permission-mode", "auto"]);
-        assert_eq!(mode_args(find("claude").unwrap(), false), ["--permission-mode", "manual"]);
+        assert_eq!(mode_args(find("claude").unwrap(), true, false), ["--permission-mode", "auto"]);
+        assert_eq!(mode_args(find("claude").unwrap(), false, false), ["--permission-mode", "manual"]);
+        assert_eq!(mode_args(find("claude").unwrap(), true, true), ["--permission-mode", "auto"]);
         // Codex asks unless told otherwise.
-        assert_eq!(mode_args(find("codex").unwrap(), true), ["--approve-for-me"]);
-        assert!(mode_args(find("codex").unwrap(), false).is_empty());
+        assert_eq!(mode_args(find("codex").unwrap(), true, false), ["--approve-for-me"]);
+        assert!(mode_args(find("codex").unwrap(), false, false).is_empty());
         for a in AGENTS.iter().filter(|a| a.id != "claude" && a.id != "codex") {
-            assert!(mode_args(a, true).is_empty(), "{}", a.id);
-            assert!(mode_args(a, false).is_empty(), "{}", a.id);
+            for (auto, sandboxed) in [(true, false), (false, false), (true, true), (false, true)] {
+                assert!(mode_args(a, auto, sandboxed).is_empty(), "{}", a.id);
+            }
         }
+    }
+
+    #[test]
+    fn codex_in_the_apps_sandbox_starts_without_its_own() {
+        let codex = find("codex").unwrap();
+        assert_eq!(mode_args(codex, true, true), ["--dangerously-bypass-approvals-and-sandbox"]);
+        assert_eq!(mode_args(codex, false, true), ["--sandbox", "danger-full-access"]);
     }
 
     #[test]

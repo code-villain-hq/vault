@@ -175,6 +175,7 @@ fn set_ui_prefs_inner(app: &AppHandle, state: &AppState, ui: UiPrefs) -> Result<
         pane_limit: ui.pane_limit.clamp(crate::pty::PANE_LIMIT, crate::pty::MAX_PANES),
         agents_read_panes: ui.agents_read_panes,
         agents_auto_mode: ui.agents_auto_mode,
+        agents_sandbox: ui.agents_sandbox,
         trust_agent_dirs: ui.trust_agent_dirs,
         sync_jira_status: ui.sync_jira_status,
         system_notifications: ui.system_notifications,
@@ -188,9 +189,10 @@ fn set_ui_prefs_inner(app: &AppHandle, state: &AppState, ui: UiPrefs) -> Result<
     };
     let before = state.config.with(|c| c.ui.theme.clone());
     let theme = ui.theme.clone();
-    let pane_limit = ui.pane_limit;
+    let (pane_limit, sandbox) = (ui.pane_limit, ui.agents_sandbox);
     state.config.update(|c| c.ui = ui)?;
     state.ptys.set_limit(pane_limit);
+    state.ptys.set_sandboxed(sandbox);
     crate::theme::apply(app, &theme);
     // A paired phone draws in the app's theme too, and would otherwise not
     // know until a pane changed.

@@ -674,8 +674,45 @@ terminal anyway is refused.
   and each refresh retires the last, so a shared one would sign the
   other out. It signs in once on its own: a terminal pane shows Codex's
   sign-in, and a conversation opened before then says to sign in there.
+- **PANE-27** While "Keep agents in their task folder" is on (off by
+  default), every agent the app starts after that, in a terminal or over
+  ACP, for a task, a chat, a routine or the Henchman, MUST run in macOS's
+  sandbox (`sandbox-exec`), with everything it starts; a shell does not.
+  It MAY write only to:
+  - its task folder: the folder under the task folder location that it
+    started in (the chat rooms' folder, for a chat), or only the folder it
+    started in when that is somewhere else;
+  - the app's copies of the repos (`.repos` beside the task folders,
+    REPO-4), where its commits go;
+  - temporary folders and `/dev`;
+  - the agents' own folders in the home folder (`~/.claude` and
+    `~/.claude.json`, `~/.gemini`, `~/.copilot`, `~/.pi`, `~/.omp`,
+    OpenCode's under `~/.local`, Codex's `CODEX_HOME` from PANE-26), but
+    not their settings and hooks files (`~/.claude/settings.json`,
+    `~/.gemini/settings.json`, Codex's `config.toml` and `hooks.json`),
+    whose hooks would run outside the sandbox in the user's own sessions;
+  - package and build caches (`~/.cache`, `~/Library/Caches`, `~/.npm`,
+    `~/.bun/install/cache`, Cargo's registry and git, Go's modules,
+    Xcode's DerivedData);
+  - the login keychain (`~/Library/Keychains`): Claude Code keeps its
+    sign-in there and writes it itself, so without it an agent was signed
+    out when its token ran out.
 
-Code: `pty.rs`, `pty/load.rs` (PANE-20..22), `agents.rs`, `commands/panes.rs` (`restart_pane`),
+  It MUST NOT read `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`,
+  `~/.config/gh`, `~/.netrc` or `~/.git-credentials`: the app pushes,
+  with the user's keys, so an agent needs none. It MUST NOT run
+  `launchctl` or `crontab`, which leave a command to run outside it
+  later. The network stays open: an
+  agent reaches its model over it, and the sandbox can only open or close
+  it whole. Codex's own sandbox cannot start inside another, so Codex is
+  started without it: in auto mode with
+  `--dangerously-bypass-approvals-and-sandbox`, which Codex keeps for a
+  sandbox from outside, otherwise with `--sandbox danger-full-access`. An
+  agent already running keeps how it started. Before, an agent could
+  change anything the user could: their clones, their shell's settings,
+  other tasks.
+
+Code: `pty.rs`, `pty/load.rs` (PANE-20..22), `pty/sandbox.rs` (PANE-27), `agents.rs`, `commands/panes.rs` (`restart_pane`),
 `Terminals.tsx`, `Terminal.tsx` (links through `lib/terminalLink.ts`,
 PANE-23; drops through `lib/chatDrop.ts` and
 `commands/attachments.rs`, PANE-19), `AgentsView.tsx` (`lib/agentSort.ts`),
@@ -693,6 +730,17 @@ Known gaps:
 - Codex sends its first hook only when its first turn starts: a Codex pane
   resumed, or started without a prompt, shows no state until you type.
   Its auto mode (`--approve-for-me`) was not tried in a live session.
+- The sandbox (PANE-27) keeps an agent from the rest of the Mac while it
+  runs, not what it leaves to run later: a repository's hooks run outside
+  it when the app pushes, the task's scripts when the user runs them, and
+  the caches it wrote when the user installs. The login keychain is
+  reached as it is outside, behind the keychain's own prompts. Docker's
+  socket stays open to it, and through Docker any folder; so does `open`,
+  which starts another app outside it. It guards against an agent's
+  mistakes, not one set on getting out.
+- Tools that sandbox themselves cannot start that sandbox inside the
+  app's: Claude Code's own sandbox setting, Swift Package Manager (it has
+  `--disable-sandbox`), and Codex over ACP, which keeps its own.
 
 ## 4. Agent state and "needs you"
 
@@ -2057,6 +2105,7 @@ Known gaps:
 | Agents: Put terminals back when the app reopens | on | PANE-7 |
 | Agents: Trust the folders this app creates | on | PANE-10 |
 | Agents: Start Claude Code in auto mode | on | PANE-18 |
+| Agents: Keep agents in their task folder | off | PANE-27 |
 | Agents: Plan, then build | Claude on (Opus, Sonnet, Haiku); Codex off | per agent that plans: the models it plans, builds and does small work on (ACP-23) |
 | Agents: Let agents read terminal output | **off** | MCP `pane_output`, `handoff_prompt` |
 | Agents: Most terminals running at once | 32 | 32, 48 or 64 (PANE-2) |
@@ -5464,8 +5513,8 @@ Known gaps:
 - Agents run as the user on this Mac, with what the user can reach. A
   routine's limits hold what goes through Layer's tools, not what an
   agent can do in a shell; auto mode's classifier and the review before
-  push are the other guards. Running agents on another machine, or in a
-  sandbox, is not planned yet.
+  push are the other guards, and the sandbox when it is on (PANE-27).
+  Running agents on another machine is not planned yet.
 - Whether a time was missed because Layer was closed or because the Mac
   slept is not told apart: both are "caught up".
 

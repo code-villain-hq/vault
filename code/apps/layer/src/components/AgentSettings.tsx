@@ -109,6 +109,12 @@ export function AgentSettings() {
             onChange={(v) => void saveUi({ agents_auto_mode: v }, "terminals")}
           />
           <Switch
+            label="Keep agents in their task folder"
+            detail="macOS's sandbox lets an agent change files only in its task, the repos' copies and its own folders, and keeps it from your SSH keys. Off: it can change anything you can. Builds that need more, like a global install, fail in it. For agents started from now on."
+            checked={ui.agents_sandbox}
+            onChange={(v) => void saveUi({ agents_sandbox: v }, "terminals")}
+          />
+          <Switch
             label="Let agents read terminal output"
             detail="A dev server's log or a test run, instead of starting a second copy. Off until you want it: a shell's scrollback holds everything typed in it."
             checked={ui.agents_read_panes}

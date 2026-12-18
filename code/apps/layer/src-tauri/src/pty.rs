@@ -26,6 +26,7 @@ mod flush;
 pub(crate) mod load;
 mod output;
 mod pids;
+pub(crate) mod sandbox;
 mod screen;
 mod text;
 
@@ -469,6 +470,8 @@ pub struct PtyManager {
     starting: std::sync::atomic::AtomicUsize,
     /// What macOS says about its memory, asked before an agent starts.
     gauge: load::Gauge,
+    /// Agents start in the sandbox (PANE-27), from Settings.
+    sandbox: std::sync::atomic::AtomicBool,
 }
 
 /// A slot under `MAX_PANES`, held from the check until the pane is in the map
@@ -503,6 +506,21 @@ impl PtyManager {
     /// however the config file got its number.
     pub fn set_limit(&self, n: usize) {
         self.limit.0.store(n.clamp(PANE_LIMIT, MAX_PANES), Ordering::Release);
+    }
+
+    /// Whether agents started from now on go in the sandbox (PANE-27).
+    pub fn sandboxed(&self) -> bool {
+        self.sandbox.load(Ordering::Acquire)
+    }
+
+    pub fn set_sandboxed(&self, on: bool) {
+        self.sandbox.store(on, Ordering::Release);
+    }
+
+    /// The sandbox an agent about to start goes in, if it goes in one.
+    fn sandbox_for(&self, opts: &SpawnOptions) -> Option<sandbox::Sandbox> {
+        let agent = opts.kind == PaneKind::Agent && self.sandboxed();
+        agent.then(|| sandbox::Sandbox::for_agent(std::path::Path::new(&opts.cwd), &opts.env)).flatten()
     }
 
     /// A place under the limit for a pane about to start, in a folder that
@@ -622,7 +640,7 @@ impl PtyManager {
         .map_err(|e| Error::Pty(format!("openpty: {e}")))?;
 
         let id = uuid::Uuid::new_v4().to_string();
-        let mut cmd = load::command(&opts.program, opts.kind == PaneKind::Agent);
+        let mut cmd = load::command(&opts.program, opts.kind == PaneKind::Agent, self.sandbox_for(&opts).as_ref());
         for arg in &opts.args {
             cmd.arg(arg);
         }
@@ -2001,6 +2019,47 @@ mod tests {
         ptys.shutdown(Duration::from_secs(2));
         assert_eq!(agent, load::AGENT_NICE);
         assert_eq!(shell, 0);
+    }
+
+    #[test]
+    fn an_agent_in_the_sandbox_writes_only_in_its_task_and_a_shell_anywhere() {
+        let nested = std::process::Command::new(sandbox::SANDBOX_EXEC)
+            .args(["-p", "(version 1)(allow default)", "/usr/bin/true"])
+            .status()
+            .is_ok_and(|s| s.success());
+        if !nested {
+            return; // In a sandbox already, where none can start (PANE-27).
+        }
+        // Outside the temporary folders, which every sandbox may write.
+        let exe = std::env::current_exe().unwrap();
+        let root = exe.parent().unwrap().join(format!("vl-pane-sandbox-{}", uuid::Uuid::new_v4()));
+        for dir in [".repos", "ACME-1", "ACME-2"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        let app = tauri::test::mock_app();
+        let ptys = PtyManager::default();
+        ptys.set_sandboxed(true);
+        let wrote_elsewhere = |kind, name: &str| {
+            let script = format!("touch ../ACME-2/{name}; touch {name}.done");
+            let cwd = root.join("ACME-1").to_string_lossy().to_string();
+            let opts =
+                SpawnOptions { cwd, program: "/bin/sh".into(), args: vec!["-c".into(), script], ..sleeper(kind) };
+            ptys.spawn(app.handle(), opts).unwrap();
+            let done = root.join("ACME-1").join(format!("{name}.done"));
+            for _ in 0..100 {
+                if done.exists() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            assert!(done.exists(), "the {name} did not run");
+            root.join("ACME-2").join(name).exists()
+        };
+        let (agent, shell) = (wrote_elsewhere(PaneKind::Agent, "agent"), wrote_elsewhere(PaneKind::Shell, "shell"));
+        ptys.shutdown(Duration::from_secs(2));
+        std::fs::remove_dir_all(&root).ok();
+        assert!(!agent, "the agent wrote in another task");
+        assert!(shell, "a shell is not in the sandbox");
     }
 
     /// Codex 0.177 read an Enter 80 ms after the text as a line break in a

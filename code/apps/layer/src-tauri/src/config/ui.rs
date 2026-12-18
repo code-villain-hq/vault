@@ -82,6 +82,12 @@ pub struct UiPrefs {
     /// them all day.
     #[serde(default = "yes")]
     pub agents_auto_mode: bool,
+    /// Start agents in macOS's sandbox, writing only in their task folder
+    /// (PANE-27). Off by default: an agent that needs more (a global
+    /// install, another repository, Docker's socket aside) fails in it, and
+    /// each CLI's needs were tried one by one.
+    #[serde(default)]
+    pub agents_sandbox: bool,
     /// Keep the Mac from idle sleep while an agent is working (STATE-7).
     /// Off by default: on battery, an agent left working overnight would
     /// keep the machine up until it ran flat.
@@ -156,6 +162,7 @@ impl Default for UiPrefs {
             notify_waiting_agents: true,
             agents_read_panes: false,
             agents_auto_mode: true,
+            agents_sandbox: false,
             keep_awake: false,
             review_after_push: true,
             review_diagram: false,

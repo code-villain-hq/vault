@@ -33,11 +33,24 @@ pub(crate) fn lower_priority(pid: u32) {
 /// came back to normal priority: every agent restored in a terminal ran at
 /// 0, while the same call held on anything else, and on Claude Code a moment
 /// later.
-pub(crate) fn command(program: &str, agent: bool) -> portable_pty::CommandBuilder {
+/// In the sandbox when it is given (PANE-27), which `nice` then starts in.
+pub(crate) fn command(
+    program: &str,
+    agent: bool,
+    sandbox: Option<&super::sandbox::Sandbox>,
+) -> portable_pty::CommandBuilder {
     if !agent {
         return portable_pty::CommandBuilder::new(program);
     }
-    let mut cmd = portable_pty::CommandBuilder::new("/usr/bin/nice");
+    let mut cmd = match sandbox {
+        Some(sandbox) => {
+            let mut cmd = portable_pty::CommandBuilder::new(super::sandbox::SANDBOX_EXEC);
+            cmd.args(sandbox.args());
+            cmd.arg("/usr/bin/nice");
+            cmd
+        }
+        None => portable_pty::CommandBuilder::new("/usr/bin/nice"),
+    };
     cmd.args(["-n", &AGENT_NICE.to_string(), program]);
     cmd
 }
