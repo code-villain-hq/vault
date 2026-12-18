@@ -27,7 +27,6 @@ const HOME_WRITABLE: &[&str] = &[
     ".pi",
     ".omp",
     ".local/share/opencode",
-    ".local/state/opencode",
     ".cache",
     "Library/Caches",
     ".npm",
@@ -121,6 +120,8 @@ pub(crate) struct Sandbox {
     codex_home: Option<PathBuf>,
     /// The app's copies of the repos: written, and read.
     copies: Vec<PathBuf>,
+    /// Where tools keep their state (`XDG_STATE_HOME`): written, and read.
+    state: Vec<PathBuf>,
     /// Every profile's task folder location, closed but for the task.
     roots: Vec<PathBuf>,
     /// Read only, after the locations close: the clones and the app's files.
@@ -130,15 +131,15 @@ pub(crate) struct Sandbox {
 }
 
 impl Sandbox {
-    /// The sandbox of an agent started in `cwd` with `args`, `env` over the
-    /// login shell's, and `path` its `PATH`. None without a home folder to
-    /// keep it out of.
+    /// The sandbox of an agent started in `cwd` with `args` and `env` (the
+    /// app's own variables), where `var` reads the whole environment it gets.
+    /// None without a home folder to keep it out of.
     pub(crate) fn for_agent(
         cwd: &Path,
         env: &[(String, String)],
         args: &[String],
         folders: &Folders,
-        path: Option<&str>,
+        var: &dyn Fn(&str) -> Option<String>,
     ) -> Option<Sandbox> {
         let home = real(&std::env::home_dir()?);
         let cwd = real(cwd);
@@ -166,10 +167,16 @@ impl Sandbox {
             .map(|a| real(Path::new(a)))
             .filter(|p| app.as_ref().is_some_and(|app| p.starts_with(app) && p != app));
         let reads = folders.clones.iter().map(|c| real(c)).chain(handed).collect();
-        let tools = on_path(path, &home).into_iter().chain(linked_settings(&home)).chain(git_includes(&home));
+        let tools =
+            on_path(var("PATH").as_deref(), &home).into_iter().chain(linked_settings(&home)).chain(git_includes(&home));
         let tools = tools.map(|t| real(&t)).collect();
+        // Locks shared between tasks: a dev server's, giving each task's
+        // worktree its own ports, failed to be made in a sandboxed one.
+        let state = var("XDG_STATE_HOME").filter(|s| s.starts_with('/')).map(PathBuf::from);
+        let state = state.unwrap_or_else(|| home.join(".local/state"));
         Some(Sandbox {
             copies: keep(folders.copies.iter().map(|c| real(c)).collect()),
+            state: keep(vec![real(&state)]),
             roots: keep(folders.roots.iter().map(|r| real(r)).collect()),
             reads: keep(reads),
             tools: keep(tools),
@@ -201,8 +208,14 @@ impl Sandbox {
         args
     }
 
-    fn lists(&self) -> [(&'static str, &[PathBuf]); 4] {
-        [("COPY", &self.copies), ("ROOT", &self.roots), ("READ", &self.reads), ("TOOL", &self.tools)]
+    fn lists(&self) -> [(&'static str, &[PathBuf]); 5] {
+        [
+            ("COPY", &self.copies),
+            ("STATE", &self.state),
+            ("ROOT", &self.roots),
+            ("READ", &self.reads),
+            ("TOOL", &self.tools),
+        ]
     }
 
     fn profile(&self) -> String {
@@ -222,6 +235,7 @@ impl Sandbox {
         ];
         writable.extend(HOME_WRITABLE.iter().map(|rel| home(rel)));
         writable.extend(each("COPY", &self.copies));
+        writable.extend(each("STATE", &self.state));
         let mut locked: Vec<String> =
             HOME_LOCKED.iter().map(|rel| format!("(literal (string-append (param \"HOME\") \"/{rel}\"))")).collect();
         // In the home folder: its hidden files and folders, which are the
@@ -231,6 +245,7 @@ impl Sandbox {
         settings.extend(each("TOOL", &self.tools));
         let mut own = vec![task];
         own.extend(each("COPY", &self.copies));
+        own.extend(each("STATE", &self.state));
         own.extend(each("READ", &self.reads));
         if self.codex_home.is_some() {
             writable.push("(subpath (param \"CODEX_HOME\"))".into());
@@ -388,7 +403,7 @@ mod tests {
     }
 
     fn sandboxed(cwd: &Path, folders: &Folders, script: &str) -> std::process::Output {
-        run(&Sandbox::for_agent(cwd, &[], &[], folders, None).unwrap(), cwd, script)
+        run(&Sandbox::for_agent(cwd, &[], &[], folders, &|_| None).unwrap(), cwd, script)
     }
 
     /// Files made in the home folder for a test, removed however it ends.
@@ -405,7 +420,7 @@ mod tests {
     #[test]
     fn an_agent_in_a_checkout_has_the_whole_task_the_config_records() {
         let (root, folders) = location("find");
-        let task = |cwd: &Path| Sandbox::for_agent(cwd, &[], &[], &folders, None).unwrap().task;
+        let task = |cwd: &Path| Sandbox::for_agent(cwd, &[], &[], &folders, &|_| None).unwrap().task;
         assert_eq!(task(&root.join("ACME-1/api/src")), root.join("ACME-1"));
         // No task holds a chat's room: it is its own.
         assert_eq!(task(&root.join("_chat/room")), root.join("_chat/room"));
@@ -416,7 +431,7 @@ mod tests {
     fn the_home_folder_and_folders_above_it_are_never_opened_or_closed_whole() {
         let home = real(&std::env::home_dir().unwrap());
         let folders = Folders { roots: vec![home.clone(), PathBuf::from("/")], ..Folders::default() };
-        let sandbox = Sandbox::for_agent(&home, &[], &[], &folders, Some("/usr/bin:/bin")).unwrap();
+        let sandbox = Sandbox::for_agent(&home, &[], &[], &folders, &|_| Some("/usr/bin:/bin".into())).unwrap();
         assert!(sandbox.roots.is_empty() && !sandbox.tools.iter().any(|t| home.starts_with(t)));
         assert!(!sandbox.profile().contains("ROOT"), "a rule with no paths would close everything");
     }
@@ -437,7 +452,7 @@ mod tests {
         folders.app = Some(app.clone());
         let args = ["--mcp-config".to_string(), app.join(".mcp.json").to_string_lossy().into(), "/etc/hosts".into()];
         let env = [("APP".to_string(), app.to_string_lossy().to_string())];
-        let sandbox = Sandbox::for_agent(&root.join("ACME-1"), &env, &args, &folders, None).unwrap();
+        let sandbox = Sandbox::for_agent(&root.join("ACME-1"), &env, &args, &folders, &|_| None).unwrap();
         assert_eq!(sandbox.reads, [app.join(".mcp.json"), root.join("clones/api")]);
         std::fs::remove_dir_all(&root).ok();
     }
@@ -527,6 +542,31 @@ mod tests {
     }
 
     #[test]
+    fn tools_keep_their_state_where_the_agents_environment_says_shared_by_every_task() {
+        let home = real(&std::env::home_dir().unwrap());
+        let (root, folders) = location("state");
+        let state = |var: &dyn Fn(&str) -> Option<String>| {
+            Sandbox::for_agent(&root.join("ACME-1"), &[], &[], &folders, var).unwrap().state
+        };
+        assert_eq!(state(&|_| None), [home.join(".local/state")]);
+        let elsewhere = root.join("state");
+        let var = |name: &str| (name == "XDG_STATE_HOME").then(|| elsewhere.to_string_lossy().to_string());
+        assert_eq!(state(&var), std::slice::from_ref(&elsewhere));
+        if can_sandbox() {
+            std::fs::create_dir_all(&elsewhere).unwrap();
+            for task in ["ACME-1", "ACME-2"] {
+                let sandbox = Sandbox::for_agent(&root.join(task), &[], &[], &folders, &var).unwrap();
+                let script =
+                    format!("mkdir -p '{s}/portal' && echo {task} >> '{s}/portal/ports'", s = elsewhere.display());
+                let out = run(&sandbox, &root.join(task), &script);
+                assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            }
+            assert_eq!(std::fs::read_to_string(elsewhere.join("portal/ports")).unwrap(), "ACME-1\nACME-2\n");
+        }
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
     fn a_folder_name_with_quotes_stays_a_name() {
         if !can_sandbox() {
             return;
@@ -548,7 +588,7 @@ mod tests {
         let codex = root.join("codex-home");
         std::fs::create_dir_all(&codex).unwrap();
         let env = [("CODEX_HOME".to_string(), codex.to_string_lossy().to_string())];
-        let sandbox = Sandbox::for_agent(&root.join("ACME-1"), &env, &[], &folders, None).unwrap();
+        let sandbox = Sandbox::for_agent(&root.join("ACME-1"), &env, &[], &folders, &|_| None).unwrap();
         let script = format!(
             "touch '{c}/sessions'; for f in config.toml hooks.json; do touch '{c}/'$f 2>/dev/null && echo $f; done; true",
             c = codex.display()

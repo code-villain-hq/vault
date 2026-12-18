@@ -688,10 +688,13 @@ terminal anyway is refused.
   - temporary folders and `/dev`;
   - the agents' own folders in the home folder (`~/.claude` and
     `~/.claude.json`, `~/.gemini`, `~/.copilot`, `~/.pi`, `~/.omp`,
-    OpenCode's under `~/.local`, Codex's `CODEX_HOME` from PANE-26), but
+    OpenCode's under `~/.local/share`, Codex's `CODEX_HOME` from PANE-26), but
     not their settings and hooks files (`~/.claude/settings.json`,
     `~/.gemini/settings.json`, Codex's `config.toml` and `hooks.json`),
     whose hooks would run outside the sandbox in the user's own sessions;
+  - the folder where tools keep their state, `XDG_STATE_HOME` as the
+    agent's environment has it, else `~/.local/state`: locks every task
+    shares, like a dev server's that gives each task its own ports;
   - package and build caches (`~/.cache`, `~/Library/Caches`, `~/.npm`,
     `~/.bun/install/cache`, Cargo's registry and git, Go's modules,
     Xcode's DerivedData);

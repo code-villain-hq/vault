@@ -531,9 +531,12 @@ impl PtyManager {
             return None;
         }
         let folders = self.folders.get().map(|f| f()).unwrap_or_default();
-        let path = opts.env.iter().find(|(k, _)| k == "PATH").map(|(_, v)| v.as_str());
-        let path = path.or_else(|| shellenv::user_env().get("PATH").map(String::as_str));
-        sandbox::Sandbox::for_agent(std::path::Path::new(&opts.cwd), &opts.env, &opts.args, &folders, path)
+        // The app's variables over the login shell's, as `spawn` sets them.
+        let var = |name: &str| {
+            let own = opts.env.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+            own.or_else(|| shellenv::user_env().get(name).cloned())
+        };
+        sandbox::Sandbox::for_agent(std::path::Path::new(&opts.cwd), &opts.env, &opts.args, &folders, &var)
     }
 
     /// A place under the limit for a pane about to start, in a folder that
