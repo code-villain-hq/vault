@@ -5796,8 +5796,6 @@ Known gaps:
   Review tab only.
 - Bitbucket gets no description section or status: Layer has no
   Bitbucket connection.
-- A push made outside Layer (an agent's own `git push`) starts no review;
-  the tab shows the review out of date.
 - The PR's screenshots (PR-4) are not part of the review.
 - Findings the verifiers disproved are counted, not kept, so lessons do
   not learn from them; a dismissal has no reason to learn from.
