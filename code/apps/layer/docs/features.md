@@ -4819,26 +4819,22 @@ windows, each as `5h 42%` (used), amber from 80% and red from 95%. An
 amber or red window adds the time to its reset, `5h 86% 2h 13m`: below
 that it does not matter yet, and a countdown on every window was cut short
 at the sidebar's usual width. Hovering a row says exactly when each window
-resets and how old the reading is; clicking OpenAI's asks it again. A
-provider shows once it has said something, and nothing is shown before any
-has. Without it, a usage limit was found by an agent stopping on it.
+resets and how old the reading is; clicking a provider asks it again.
+Claude offers a first check before it has a reading. Its separately billed
+usage credits show below its included usage, when reported.
 
-- **LIMIT-1** Only a plan's own windows MUST be shown, as its provider
-  states them: a percentage used and a reset time, never one estimated from
-  tokens. Claude Code's and the ChatGPT plan OpenCode signs in with are
+- **LIMIT-1** A plan's own windows MUST be shown as its provider states
+  them: a percentage used and a reset time, never one estimated from tokens.
+  Claude Code's and the ChatGPT plan OpenCode signs in with are
   read; another agent's plan is not shown.
-- **LIMIT-2** Claude's MUST come from Claude Code's status line, which is
-  handed the plan's `rate_limits` with every update: the app's settings
-  file (`claude-hooks.json`) adds a status line that posts them to
-  `/limits/claude` with the hook token, at most every 15 seconds a pane,
-  only when they are there, printing nothing and always exiting 0. Not
-  Anthropic's usage endpoint: that needs Claude Code's token from the
-  Keychain, and polling it is refused with 429s. The
-  app's settings are laid over the user's, so a user with a status line of
-  their own (`statusLine` in `~/.claude/settings.json`) keeps it and gets
-  no Claude row. A status line another tool installed and left behind
-  (`.orca/agent-hooks/claude-statusline`) is not counted as theirs: it
-  prints nothing outside that tool's own panes.
+- **LIMIT-2** Claude's MUST come from the structured `/usage` report from
+  the signed-in Claude Code CLI: the session and all-models weekly meters,
+  plus the reported usage-credit spend and cap on their own row. Model-only
+  meters are not substituted for the all-models meter. Ask on click, at most
+  once a minute per open workspace, without reading Claude's credentials or
+  running a model turn.
+  Keep the last reading and its timestamp if Claude cannot answer. Old
+  Claude status-line readings are discarded; the user's status line is left alone.
 - **LIMIT-3** OpenAI's MUST be asked of `chatgpt.com/backend-api/wham/usage`
   with the ChatGPT sign-in OpenCode keeps (`opencode.db`'s `credential`
   row for `openai`, or its older `auth.json`), only when it is an OAuth
@@ -4846,8 +4842,7 @@ has. Without it, a usage limit was found by an agent stopping on it.
   not at all once it has expired, until OpenCode renews it. The database
   is read with the system's `sqlite3`, read-only, the sign-in passing
   through a pipe and never a command line. It is asked once at start,
-  every 5 minutes while an OpenCode agent runs, and when its row is
-  clicked. Claude's row is not a button: there is nothing to ask.
+  every 5 minutes while an OpenCode agent runs, and when its row is clicked.
   Of the two windows, the one a day long or shorter is the five-hour one.
 - **LIMIT-4** The latest reading of each provider MUST be kept in
   `limits.json` beside `config.json`, so the corner has something to say
@@ -4857,23 +4852,16 @@ has. Without it, a usage limit was found by an agent stopping on it.
   number read before it: what is used since is not known until the
   provider says again.
 
-Code: `limits.rs` (the readings, the status line, OpenAI),
-`commands/limits.rs`, `mcp.rs` (`/limits/claude`), `agents.rs`
-(`claude_hook_settings`), `lib/limits.ts`, `sidebar/PlanLimits.tsx`.
+Code: `limits.rs` (the readings and OpenAI), `limits/claude.rs`
+(`/usage`), `commands/limits.rs`, `lib/limits.ts`, `sidebar/PlanLimits.tsx`.
 
 Known gaps:
-- Any status line in Claude Code hides most of its footer's keyboard hints
-  (`esc to interrupt`, `? for shortcuts`), this one too, though it prints
-  nothing.
-- Claude's numbers move only while a Claude agent is replying; between
-  sessions the corner shows the last reading, its countdown still running.
-- A status line in a project's `.claude/settings.json` is not looked for,
-  and is replaced by the app's in its panes.
-- Both sources are undocumented for this use: Claude Code documents its
-  status line's fields, but OpenAI's usage endpoint is not documented at
-  all, and a change to it shows as no OpenAI row.
-- Several Claude accounts (`CLAUDE_CONFIG_DIR`) share one row: the last
-  to reply wins.
+- Claude needs a version that returns the structured report and a sign-in
+  with access to plan usage. It uses the login shell's Claude configuration.
+- Where Claude Code requires an exclusive managed MCP configuration, use
+  `/usage` in Claude Code. The sidebar lookup starts with MCP servers disabled.
+- OpenAI's usage endpoint is undocumented; a change to it can stop the row
+  from updating.
 
 ## 28. Henchman
 

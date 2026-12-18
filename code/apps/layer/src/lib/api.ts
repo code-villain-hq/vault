@@ -513,6 +513,7 @@ export const api = {
   // each agent plan's limits (§27)
   planLimits: () => invoke<PlanLimits[]>("plan_limits"),
   refreshPlanLimits: () => invoke<PlanLimits[]>("refresh_plan_limits"),
+  refreshClaudeLimits: () => invoke<PlanLimits>("refresh_claude_limits"),
 
   // profiles (§25)
   listProfiles: () => invoke<ProfileView[]>("list_profiles"),

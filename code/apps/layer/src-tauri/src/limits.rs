@@ -1,17 +1,18 @@
 //! How much of each agent plan's limits is used, and when each window
-//! starts over (§27). Claude Code hands its own to a status line the app
-//! installs (LIMIT-2); the ChatGPT plan OpenCode signs in with is asked of
-//! OpenAI with that sign-in (LIMIT-3). The latest of each is kept in
-//! `limits.json`, so the corner has something to say before the first
-//! agent of the day has (LIMIT-4).
+//! starts over (§27). Claude Code reports its own through `/usage`
+//! (LIMIT-2); the ChatGPT plan OpenCode signs in with is asked of OpenAI
+//! with that sign-in (LIMIT-3). The latest of each is kept in `limits.json`
+//! (LIMIT-4).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
+
+mod claude;
 
 /// One window of a plan: how much of it is used, and when it starts over.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -20,6 +21,15 @@ pub struct Window {
     pub used_percent: f64,
     /// Epoch milliseconds; None when the provider did not say.
     pub resets_at: Option<i64>,
+}
+
+/// Separately billed usage, in minor units of the reported currency.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct UsageCredits {
+    pub spent: Option<f64>,
+    pub cap: Option<f64>,
+    pub utilization: Option<f64>,
+    pub currency: Option<String>,
 }
 
 /// What one provider last said of its plan.
@@ -31,6 +41,8 @@ pub struct PlanLimits {
     pub session: Option<Window>,
     /// The week.
     pub weekly: Option<Window>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credits: Option<UsageCredits>,
     /// When it was read, epoch milliseconds.
     pub read_at: i64,
 }
@@ -39,6 +51,14 @@ pub struct PlanLimits {
 pub struct Limits {
     path: PathBuf,
     latest: parking_lot::Mutex<BTreeMap<String, PlanLimits>>,
+    last_claude_attempt: parking_lot::Mutex<Option<Instant>>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SavedLimits {
+    Current(BTreeMap<String, PlanLimits>),
+    Legacy(Vec<PlanLimits>),
 }
 
 impl Limits {
@@ -46,10 +66,16 @@ impl Limits {
     /// nothing yet: it is only the last reading, and the next replaces it.
     pub fn load(dir: &Path) -> Self {
         let path = dir.join("limits.json");
-        let kept: Vec<PlanLimits> =
-            std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        let latest = kept.into_iter().map(|l| (l.provider.clone(), l)).collect();
-        Self { path, latest: parking_lot::Mutex::new(latest) }
+        let latest = match std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()) {
+            Some(SavedLimits::Current(readings)) => readings,
+            // Older Claude readings came from the status line and can
+            // disagree with the account; OpenAI's source didn't change.
+            Some(SavedLimits::Legacy(readings)) => {
+                readings.into_iter().filter(|l| l.provider != "claude").map(|l| (l.provider.clone(), l)).collect()
+            }
+            None => BTreeMap::new(),
+        };
+        Self { path, latest: parking_lot::Mutex::new(latest), last_claude_attempt: parking_lot::Mutex::new(None) }
     }
 
     /// Every provider's latest, in a steady order.
@@ -62,8 +88,7 @@ impl Limits {
     fn take(&self, limits: PlanLimits) {
         let mut latest = self.latest.lock();
         latest.insert(limits.provider.clone(), limits);
-        let all: Vec<&PlanLimits> = latest.values().collect();
-        if let Ok(bytes) = serde_json::to_vec_pretty(&all) {
+        if let Ok(bytes) = serde_json::to_vec_pretty(&*latest) {
             if let Err(e) = crate::agents::replace_file(&self.path, &bytes, None) {
                 eprintln!("limits.json could not be written: {e}");
             }
@@ -84,69 +109,25 @@ fn keep(app: &AppHandle, limits: PlanLimits) {
 // ---------------------------------------------------------------------------
 // Claude Code (LIMIT-2)
 
-/// How often a pane's status line may post. Claude Code runs it after every
-/// change, 300ms apart at the most, while a reply streams; the numbers it
-/// carries move far slower than that.
-const STATUS_LINE_EVERY_SECS: u32 = 15;
-
-/// The status line Claude Code runs: post what it was handed to the app,
-/// at most every `STATUS_LINE_EVERY_SECS` per pane, and only when it carries
-/// the plan's limits (an API key's session has none). It prints nothing, so
-/// the pane shows no status line of its own, and always exits 0.
-pub fn status_line_command() -> String {
-    format!(
-        "input=$(cat); [ -n \"$VILLAIN_HOOK_URL\" ] && [ -n \"$VILLAIN_PANE\" ] || exit 0; \
-         case \"$input\" in *'\"rate_limits\"'*) ;; *) exit 0 ;; esac; \
-         stamp=\"${{TMPDIR:-/tmp}}/villain-limits-$VILLAIN_PANE\"; now=$(date +%s); \
-         last=$(cat \"$stamp\" 2>/dev/null); case \"$last\" in ''|*[!0-9]*) last=0 ;; esac; \
-         [ $((now - last)) -lt {STATUS_LINE_EVERY_SECS} ] && exit 0; echo \"$now\" > \"$stamp\"; \
-         printf '%s' \"$input\" | curl -s -m 2 -o /dev/null -X POST \
-         -H \"Authorization: Bearer $VILLAIN_HOOK_TOKEN\" -H 'Content-Type: application/json' \
-         --data-binary @- \"${{VILLAIN_HOOK_URL%/hook}}/limits/claude\"; exit 0"
-    )
-}
-
-/// Whether the user has a status line of their own. The app's settings file
-/// is laid over theirs, so installing one would take theirs away.
-pub fn user_has_status_line() -> bool {
-    let dir = std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .or_else(|| std::env::home_dir().map(|h| h.join(".claude")));
-    dir.and_then(|d| std::fs::read_to_string(d.join("settings.json")).ok())
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .is_some_and(|v| owns_status_line(&v))
-}
-
-/// Whether these settings hold a status line that is the user's. One another
-/// tool installed and left behind is not: outside that tool's own panes it
-/// reads its input and prints nothing, so in the app's panes it shows
-/// nothing to take away.
-fn owns_status_line(settings: &Value) -> bool {
-    let Some(line) = settings.get("statusLine").filter(|s| !s.is_null()) else { return false };
-    let command = line.get("command").and_then(Value::as_str).unwrap_or_default();
-    !command.contains(".orca/agent-hooks/claude-statusline")
-}
-
-/// What a status line post says of the plan, or None when it says nothing.
-/// The windows are documented as `used_percentage` and `resets_at` in epoch
-/// seconds; the usage endpoint's `utilization`, milliseconds and dates are
-/// read too, so a rename shows as the same numbers rather than none.
-pub fn from_status_line(payload: &Value, read_at: i64) -> Option<PlanLimits> {
-    let limits = payload.get("rate_limits")?;
-    let window = |key: &str| {
-        let w = limits.get(key)?;
-        let used = w.get("used_percentage").or_else(|| w.get("utilization")).and_then(Value::as_f64)?;
-        Some(Window { used_percent: used.clamp(0.0, 100.0), resets_at: epoch_ms(w.get("resets_at")) })
-    };
-    let (session, weekly) = (window("five_hour"), window("seven_day"));
-    (session.is_some() || weekly.is_some()).then(|| PlanLimits { provider: "claude".into(), session, weekly, read_at })
-}
-
-/// A post from a pane's status line.
-pub fn take_status_line(app: &AppHandle, payload: &Value) {
-    if let Some(limits) = from_status_line(payload, now_ms()) {
-        keep(app, limits);
+/// Only keep complete lookups. The cooldown also covers failed lookups,
+/// since consecutive clicks can hit Claude's usage endpoint rate limit.
+pub async fn refresh_claude(app: AppHandle) -> crate::error::Result<PlanLimits> {
+    {
+        let limits = app.state::<Limits>();
+        let mut last_attempt = limits.last_claude_attempt.lock();
+        if last_attempt.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) {
+            return Err(crate::error::Error::Other(
+                "Claude usage can be checked once a minute. Try again shortly.".into(),
+            ));
+        }
+        *last_attempt = Some(Instant::now());
     }
+    let reading = claude::ask().await?;
+    crate::commands::off_runtime(move || {
+        keep(&app, reading.clone());
+        reading
+    })
+    .await
 }
 
 /// A time as epoch milliseconds, from seconds, milliseconds (anything past
@@ -246,7 +227,13 @@ fn from_chatgpt(body: &Value, read_at: i64) -> Option<PlanLimits> {
             session = Some(window);
         }
     }
-    (session.is_some() || weekly.is_some()).then(|| PlanLimits { provider: "openai".into(), session, weekly, read_at })
+    (session.is_some() || weekly.is_some()).then(|| PlanLimits {
+        provider: "openai".into(),
+        session,
+        weekly,
+        credits: None,
+        read_at,
+    })
 }
 
 /// Ask OpenAI how much of the ChatGPT plan is used. None, saying why on
@@ -308,102 +295,11 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn a_status_line_post_reads_both_windows_as_documented() {
-        let post = json!({
-            "model": {"display_name": "Opus"},
-            "rate_limits": {
-                "five_hour": {"used_percentage": 23.5, "resets_at": 1738425600},
-                "seven_day": {"used_percentage": 41.2, "resets_at": 1738857600}
-            }
-        });
-        let read = from_status_line(&post, 7).unwrap();
-        assert_eq!(read.provider, "claude");
-        assert_eq!(read.session, Some(Window { used_percent: 23.5, resets_at: Some(1_738_425_600_000) }));
-        assert_eq!(read.weekly, Some(Window { used_percent: 41.2, resets_at: Some(1_738_857_600_000) }));
-        assert_eq!(read.read_at, 7);
-    }
-
-    #[test]
-    fn a_status_line_without_limits_says_nothing_and_a_dropped_window_is_none() {
-        // An API key's session, or one before its first reply.
-        assert_eq!(from_status_line(&json!({"model": {}}), 0), None);
-        assert_eq!(from_status_line(&json!({"rate_limits": {}}), 0), None);
-        // Claude Code drops a window once it has reset.
-        let one = from_status_line(&json!({"rate_limits": {"seven_day": {"used_percentage": 3}}}), 0).unwrap();
-        assert_eq!(one.session, None);
-        assert_eq!(one.weekly, Some(Window { used_percent: 3.0, resets_at: None }));
-    }
-
-    #[test]
-    fn a_renamed_or_differently_timed_window_still_reads() {
-        let post = json!({"rate_limits": {"five_hour": {"utilization": 140, "resets_at": "2026-11-11T21:00:00Z"}}});
-        let read = from_status_line(&post, 0).unwrap().session.unwrap();
-        assert_eq!(read.used_percent, 100.0, "never past full");
-        assert_eq!(read.resets_at, Some(1_794_430_800_000));
+    fn reset_timestamps_can_be_seconds_milliseconds_or_dates() {
+        assert_eq!(epoch_ms(Some(&json!("2026-11-11T21:00:00Z"))), Some(1_794_430_800_000));
         assert_eq!(epoch_ms(Some(&json!(1_794_430_800_000_i64))), Some(1_794_430_800_000), "already milliseconds");
         assert_eq!(epoch_ms(Some(&json!("1794430800"))), Some(1_794_430_800_000));
         assert_eq!(epoch_ms(Some(&json!(null))), None);
-    }
-
-    #[test]
-    fn the_status_line_posts_to_the_limits_route_and_never_fails() {
-        let cmd = status_line_command();
-        assert!(cmd.contains("${VILLAIN_HOOK_URL%/hook}/limits/claude"));
-        assert!(cmd.contains("--data-binary @-") && cmd.ends_with("exit 0"));
-        assert!(cmd.contains("$VILLAIN_HOOK_TOKEN") && !cmd.contains("VILLAIN_MCP_TOKEN"));
-    }
-
-    #[test]
-    #[cfg(unix)]
-    fn the_status_line_posts_once_per_window_and_only_with_limits() {
-        // Run it for real, with curl swapped for a recorder.
-        let dir = std::env::temp_dir().join(format!("vl-status-line-{}", uuid::Uuid::new_v4()));
-        let bin = dir.join("bin");
-        std::fs::create_dir_all(&bin).unwrap();
-        let posts = dir.join("posts");
-        let fake = bin.join("curl");
-        std::fs::write(&fake, format!("#!/bin/sh\ncat >> '{}'; echo >> '{}'\n", posts.display(), posts.display()))
-            .unwrap();
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let run = |input: &str| {
-            use std::io::Write;
-            let mut child = std::process::Command::new("sh")
-                .arg("-c")
-                .arg(status_line_command())
-                .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-                .env("TMPDIR", &dir)
-                .env("VILLAIN_HOOK_URL", "http://127.0.0.1:1/hook")
-                .env("VILLAIN_PANE", "pane-1")
-                .env("VILLAIN_HOOK_TOKEN", "t")
-                .stdin(std::process::Stdio::piped())
-                .stdout(std::process::Stdio::piped())
-                .spawn()
-                .unwrap();
-            child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
-            let out = child.wait_with_output().unwrap();
-            assert!(out.status.success());
-            assert!(out.stdout.is_empty(), "the pane shows nothing of it");
-        };
-        let lines = || std::fs::read_to_string(&posts).unwrap_or_default().lines().count();
-        run(r#"{"model":{}}"#);
-        assert_eq!(lines(), 0, "no limits, no post");
-        run(r#"{"rate_limits":{"five_hour":{"used_percentage":1}}}"#);
-        run(r#"{"rate_limits":{"five_hour":{"used_percentage":2}}}"#);
-        assert_eq!(lines(), 1, "the second came within the window");
-        std::fs::write(dir.join("villain-limits-pane-1"), "not a time").unwrap();
-        run(r#"{"rate_limits":{"five_hour":{"used_percentage":3}}}"#);
-        assert_eq!(lines(), 2, "a stamp it cannot read does not stop it");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_status_line_of_the_users_own_is_kept_but_orcas_leftover_is_not() {
-        assert!(!owns_status_line(&json!({"model": "opus"})));
-        assert!(!owns_status_line(&json!({"statusLine": null})));
-        assert!(owns_status_line(&json!({"statusLine": {"type": "command", "command": "~/bin/line.sh"}})));
-        let orca = r#"if [ -f "${HOME-}/.orca/agent-hooks/claude-statusline.sh" ]; then /bin/sh "${HOME-}/.orca/agent-hooks/claude-statusline.sh"; fi"#;
-        assert!(!owns_status_line(&json!({"statusLine": {"type": "command", "command": orca}})));
     }
 
     #[test]
@@ -444,6 +340,24 @@ mod tests {
     }
 
     #[test]
+    fn old_status_line_readings_are_discarded_without_losing_openai() {
+        let dir = std::env::temp_dir().join(format!("vl-legacy-limits-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("limits.json"),
+            r#"[
+                {"provider":"claude","session":null,"weekly":{"used_percent":86,"resets_at":null},"read_at":1},
+                {"provider":"openai","session":null,"weekly":{"used_percent":7,"resets_at":null},"read_at":2}
+            ]"#,
+        )
+        .unwrap();
+        let kept = Limits::load(&dir).list();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(kept.iter().map(|l| l.provider.as_str()).collect::<Vec<_>>(), ["openai"]);
+        assert_eq!(kept[0].weekly.as_ref().unwrap().used_percent, 7.0);
+    }
+
+    #[test]
     fn the_latest_of_each_provider_is_kept_across_a_restart() {
         let dir = std::env::temp_dir().join(format!("vl-limits-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -451,6 +365,7 @@ mod tests {
             provider: provider.into(),
             session: Some(Window { used_percent: used, resets_at: None }),
             weekly: None,
+            credits: None,
             read_at: at,
         };
         let limits = Limits::load(&dir);
