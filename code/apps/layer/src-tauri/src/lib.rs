@@ -175,6 +175,7 @@ pub fn run() {
             state.ptys.set_limit(state.config.with(|c| c.ui.pane_limit));
             state.ptys.set_sandboxed(state.config.with(|c| c.ui.agents_sandbox));
             app.manage(state);
+            pty::sandbox::Folders::follow(handle);
             // Each plan's limits as last read (§27).
             app.manage(limits::Limits::load(handle.state::<AppState>().config.folder()));
             // The problems last read from the services' logs (§31).

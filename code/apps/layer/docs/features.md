@@ -678,12 +678,13 @@ terminal anyway is refused.
   default), every agent the app starts after that, in a terminal or over
   ACP, for a task, a chat, a routine or the Henchman, MUST run in macOS's
   sandbox (`sandbox-exec`), with everything it starts; a shell does not.
-  It MAY write only to:
-  - its task folder: the folder under the task folder location that it
-    started in (the chat rooms' folder, for a chat), or only the folder it
-    started in when that is somewhere else;
-  - the app's copies of the repos (`.repos` beside the task folders,
-    REPO-4), where its commits go;
+  Every folder of the app's that it uses comes from the app's config,
+  never from a name the app looks for. It MAY write only to:
+  - its task folder: the folder of the task, as the config records it,
+    that holds the folder it started in; or only the folder it started in
+    when no task holds it (a chat's room);
+  - the app's copies of the Repos tab's repositories (each one's copy as
+    the config records it, REPO-4), where its commits go;
   - temporary folders and `/dev`;
   - the agents' own folders in the home folder (`~/.claude` and
     `~/.claude.json`, `~/.gemini`, `~/.copilot`, `~/.pi`, `~/.omp`,
@@ -698,7 +699,30 @@ terminal anyway is refused.
     sign-in there and writes it itself, so without it an agent was signed
     out when its token ran out.
 
-  It MUST NOT read `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`,
+  In the home folder it MAY read only:
+  - its task folder, and the Repos tab's repositories: each one's clone
+    and the app's copy;
+  - the settings and tools of the agents and of what they run: every
+    hidden file and folder directly in the home folder (`~/.claude`,
+    `~/.codex`, `~/.gitconfig`, `~/.zshrc`, `~/.cargo`, ...), and where
+    those that are links lead, a linked file's folder with it (dotfiles
+    kept in a repository of their own); the same for the links directly
+    in `~/.config`;
+  - the files git's settings include, and those they include: git
+    stops at one it can't read, so a commit identity kept in another
+    folder stopped every git command in a task;
+  - the folders above, `~/Library/Preferences` and `~/Library/Developer`;
+  - the folders in the home folder on its `PATH`, and for one named `bin`,
+    the folder it is in (`~/flutter/bin` reads `~/flutter`);
+  - the files the app hands it in the profile's folder: its hooks and MCP
+    settings, and Codex's folder.
+
+  It MUST NOT read another task: every profile's task folder location,
+  as its config records it, as its default (PROF-5) or as the folder
+  holding a task it records, is closed to it, though they are hidden
+  folders, but for its own task and the copies. Outside the home folder
+  it reads what the user can: the system, Homebrew, other disks. It MUST
+  NOT read `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`,
   `~/.config/gh`, `~/.netrc` or `~/.git-credentials`: the app pushes,
   with the user's keys, so an agent needs none. It MUST NOT run
   `launchctl` or `crontab`, which leave a command to run outside it
@@ -715,7 +739,8 @@ terminal anyway is refused.
   and this sandbox is what holds it. An agent already running keeps how
   it started. Before, an agent could
   change anything the user could: their clones, their shell's settings,
-  other tasks.
+  other tasks; and until reading was limited, it could read every other
+  task, the user's documents and every repository on the Mac.
 
 Code: `pty.rs`, `pty/load.rs` (PANE-20..22), `pty/sandbox.rs` (PANE-27), `agents.rs`, `commands/panes.rs` (`restart_pane`),
 `Terminals.tsx`, `Terminal.tsx` (links through `lib/terminalLink.ts`,
@@ -743,6 +768,10 @@ Known gaps:
   socket stays open to it, and through Docker any folder; so does `open`,
   which starts another app outside it. It guards against an agent's
   mistakes, not one set on getting out.
+- What the user's settings reach outside those folders fails in the
+  sandbox: an MCP server run from an ordinary folder, a script the
+  shell's settings load from one. No setting adds a folder for reading
+  yet.
 - Tools that sandbox themselves cannot start that sandbox inside the
   app's: Claude Code's own sandbox setting and Swift Package Manager (it
   has `--disable-sandbox`). A Codex chat switched to another mode from

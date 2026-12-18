@@ -472,6 +472,9 @@ pub struct PtyManager {
     gauge: load::Gauge,
     /// Agents start in the sandbox (PANE-27), from Settings.
     sandbox: std::sync::atomic::AtomicBool,
+    /// The app's folders the sandbox opens, from its config as each agent
+    /// starts; set once at launch.
+    folders: std::sync::OnceLock<Box<dyn Fn() -> sandbox::Folders + Send + Sync>>,
 }
 
 /// A slot under `MAX_PANES`, held from the check until the pane is in the map
@@ -517,10 +520,20 @@ impl PtyManager {
         self.sandbox.store(on, Ordering::Release);
     }
 
+    /// Where the sandbox's folders come from: the app's config.
+    pub fn set_sandbox_folders(&self, folders: impl Fn() -> sandbox::Folders + Send + Sync + 'static) {
+        let _ = self.folders.set(Box::new(folders));
+    }
+
     /// The sandbox an agent about to start goes in, if it goes in one.
     fn sandbox_for(&self, opts: &SpawnOptions) -> Option<sandbox::Sandbox> {
-        let agent = opts.kind == PaneKind::Agent && self.sandboxed();
-        agent.then(|| sandbox::Sandbox::for_agent(std::path::Path::new(&opts.cwd), &opts.env)).flatten()
+        if opts.kind != PaneKind::Agent || !self.sandboxed() {
+            return None;
+        }
+        let folders = self.folders.get().map(|f| f()).unwrap_or_default();
+        let path = opts.env.iter().find(|(k, _)| k == "PATH").map(|(_, v)| v.as_str());
+        let path = path.or_else(|| shellenv::user_env().get("PATH").map(String::as_str));
+        sandbox::Sandbox::for_agent(std::path::Path::new(&opts.cwd), &opts.env, &opts.args, &folders, path)
     }
 
     /// A place under the limit for a pane about to start, in a folder that
@@ -2039,6 +2052,12 @@ mod tests {
         let app = tauri::test::mock_app();
         let ptys = PtyManager::default();
         ptys.set_sandboxed(true);
+        let (tasks, roots) = (vec![root.join("ACME-1"), root.join("ACME-2")], vec![root.clone()]);
+        ptys.set_sandbox_folders(move || sandbox::Folders {
+            tasks: tasks.clone(),
+            roots: roots.clone(),
+            ..Default::default()
+        });
         let wrote_elsewhere = |kind, name: &str| {
             let script = format!("touch ../ACME-2/{name}; touch {name}.done");
             let cwd = root.join("ACME-1").to_string_lossy().to_string();
