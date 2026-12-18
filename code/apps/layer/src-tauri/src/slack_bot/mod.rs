@@ -368,7 +368,7 @@ mod tests {
         // Codex's Auto review is its `agent`: it was warned about as an
         // adapter out of date.
         let codex = [mode("agent", &["read-only", "workspace-write", "agent", "agent-full-access"])];
-        assert_eq!(not_auto(&codex, crate::agents::acp_mode("codex", AUTO)), None);
+        assert_eq!(not_auto(&codex, crate::agents::acp_mode("codex", AUTO, false)), None);
     }
 
     #[test]

@@ -103,6 +103,18 @@ pub fn home(folder: &Path, theirs: &Path) -> std::io::Result<PathBuf> {
     Ok(home)
 }
 
+/// Codex over ACP inside the app's sandbox (PANE-27), where its own cannot
+/// start: codex-acp 2.16.1 ran every command into `sandbox_apply: Operation
+/// not permitted` in its Auto review and Read-only modes, and asked nothing.
+/// Its sandbox set off in its config, it opens in this mode, the one without.
+pub const FULL_ACCESS: &str = "agent-full-access";
+
+/// The setting that sets it off: `CODEX_CONFIG`, merged into each session's
+/// config, whose `sandbox_mode` wins over a resumed conversation's own.
+pub fn outside_sandbox_env() -> (String, String) {
+    ("CODEX_CONFIG".into(), serde_json::json!({ "sandbox_mode": "danger-full-access" }).to_string())
+}
+
 /// The user's own Codex folder: `CODEX_HOME` from their shell, or `~/.codex`.
 pub fn users_home(env: &std::collections::HashMap<String, String>) -> Option<PathBuf> {
     env.get("CODEX_HOME").map(PathBuf::from).or_else(|| std::env::home_dir().map(|h| h.join(".codex")))
@@ -221,6 +233,13 @@ mod tests {
 
         std::fs::write(home.join("auth.json"), "{}").unwrap();
         assert!(signed_in(&home));
+    }
+
+    #[test]
+    fn codex_over_acp_in_the_apps_sandbox_is_told_to_start_without_its_own() {
+        let (key, value) = outside_sandbox_env();
+        let config: serde_json::Value = serde_json::from_str(&value).unwrap();
+        assert_eq!((key.as_str(), config["sandbox_mode"].as_str()), ("CODEX_CONFIG", Some("danger-full-access")));
     }
 
     #[test]

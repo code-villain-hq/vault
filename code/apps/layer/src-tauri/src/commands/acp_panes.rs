@@ -37,6 +37,11 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
     // signs in apart from the user's, and codex-acp only says "Authentication
     // required": a Codex terminal pane shows Codex's own sign-in.
     let mut env = agents::own_env(def, &crate::profiles::current().base);
+    // Codex's own sandbox cannot start inside the app's (PANE-27).
+    let sandboxed = state.ptys.sandboxed();
+    if sandboxed && matches!(def.integration, agents::Integration::Codex) {
+        env.push(agents::codex::outside_sandbox_env());
+    }
     if !agents::codex_signed_in(&env) {
         return Err(Error::Other(format!(
             "{} in Layer isn't signed in yet. Layer keeps its conversations apart from the ChatGPT app, so it signs in once on its own: open {} in a terminal pane and sign in there.",
@@ -108,7 +113,7 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
     if let Some(pb) = &plan_build {
         presets.push(("model".to_string(), pb.build.clone()));
     }
-    let presets = in_agents_words(presets, def.id);
+    let presets = in_agents_words(presets, def.id, sandboxed);
     let meta = henchman.then(super::henchman::session_meta);
     let launch = acp::Launch { mcp, pick, prompt, presets, meta, plan_build, on_session: Some(on_session) };
     state.ptys.spawn_acp(app, opts, launch)
@@ -151,11 +156,11 @@ fn launch_presets(config: &crate::config::AppConfig, cwd: &str, henchman: bool, 
 
 /// Presets with the mode named as the agent names it: Codex's `auto` is
 /// `agent`, and it has no `default`.
-fn in_agents_words(presets: Vec<(String, String)>, agent: &str) -> Vec<(String, String)> {
+fn in_agents_words(presets: Vec<(String, String)>, agent: &str, sandboxed: bool) -> Vec<(String, String)> {
     presets
         .into_iter()
         .map(|(c, v)| {
-            let v = if c == "mode" { crate::agents::acp_mode(agent, &v).to_string() } else { v };
+            let v = if c == "mode" { crate::agents::acp_mode(agent, &v, sandboxed).to_string() } else { v };
             (c, v)
         })
         .collect()
@@ -285,10 +290,12 @@ mod tests {
         let mut presets = auto();
         presets.push(("model".into(), "auto".into()));
         assert_eq!(
-            in_agents_words(presets.clone(), "codex"),
+            in_agents_words(presets.clone(), "codex", false),
             [("mode".to_string(), "agent".to_string()), ("model".to_string(), "auto".to_string())]
         );
-        assert_eq!(in_agents_words(manual(), "codex"), [("mode".to_string(), "read-only".to_string())]);
-        assert_eq!(in_agents_words(presets.clone(), "claude"), presets);
+        assert_eq!(in_agents_words(manual(), "codex", false), [("mode".to_string(), "read-only".to_string())]);
+        assert_eq!(in_agents_words(presets.clone(), "claude", false), presets);
+        // In the app's sandbox, Codex has one mode left (PANE-27).
+        assert_eq!(in_agents_words(manual(), "codex", true), [("mode".to_string(), "agent-full-access".to_string())]);
     }
 }

@@ -218,7 +218,8 @@ pub async fn follow(app: AppHandle, pane: String, thread: SlackThread) {
         let wants_auto =
             super::presets_for(&state.config.read(), &thread.room).iter().any(|(c, v)| c == "mode" && v == super::AUTO);
         let agent = state.ptys.info(&pane).ok().and_then(|p| p.agent_id).unwrap_or_default();
-        let mut reader = Reader::new(wants_auto, crate::agents::acp_mode(&agent, super::AUTO));
+        // The mode it started in, which in the app's sandbox is Codex's one without its own (PANE-27).
+        let mut reader = Reader::new(wants_auto, crate::agents::acp_mode(&agent, super::AUTO, state.ptys.sandboxed()));
         // The turn's card and progress message, once posted.
         let mut card: Option<String> = None;
         let mut progress: Option<String> = None;

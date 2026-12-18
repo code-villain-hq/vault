@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::shellenv;
 
-mod codex;
+pub(crate) mod codex;
 mod gemini;
 mod opencode;
 mod pi;
@@ -85,11 +85,15 @@ pub struct Planning {
 }
 
 /// An ACP agent's name for one of Layer's modes; Layer's own for an agent
-/// that names none, or is not in the catalogue.
-pub fn acp_mode<'a>(agent_id: &str, layer: &'a str) -> &'a str {
-    match find(agent_id).and_then(|a| a.acp) {
-        Some(acp) => acp.modes.iter().find(|(l, _)| *l == layer).map_or(layer, |(_, own)| own),
-        None => layer,
+/// that names none, or is not in the catalogue. Codex in the app's sandbox
+/// has one mode left (PANE-27).
+pub fn acp_mode<'a>(agent_id: &str, layer: &'a str, sandboxed: bool) -> &'a str {
+    match find(agent_id) {
+        Some(a) if sandboxed && matches!(a.integration, Integration::Codex) => codex::FULL_ACCESS,
+        Some(AgentDef { acp: Some(acp), .. }) => {
+            acp.modes.iter().find(|(l, _)| *l == layer).map_or(layer, |(_, own)| own)
+        }
+        _ => layer,
     }
 }
 
@@ -1221,6 +1225,11 @@ mod tests {
         let codex = find("codex").unwrap();
         assert_eq!(mode_args(codex, true, true), ["--dangerously-bypass-approvals-and-sandbox"]);
         assert_eq!(mode_args(codex, false, true), ["--sandbox", "danger-full-access"]);
+        // Over ACP, in the one mode without it, whatever Layer asks for.
+        assert_eq!(acp_mode("codex", "auto", true), "agent-full-access");
+        assert_eq!(acp_mode("codex", "default", true), "agent-full-access");
+        assert_eq!(acp_mode("codex", "auto", false), "agent");
+        assert_eq!(acp_mode("claude", "auto", true), "auto", "Claude Code has no sandbox of its own here");
     }
 
     #[test]
@@ -1238,8 +1247,8 @@ mod tests {
         assert_eq!(def.integration, Integration::AcpOnly);
         assert_eq!(def.acp.map(|a| (a.program, a.args)), Some(("cursor-agent", &["--trust", "acp"][..])));
         // Layer's "ask first" is Cursor's `agent` mode; it has no `auto` to map.
-        assert_eq!(acp_mode("cursor", "default"), "agent");
-        assert_eq!(acp_mode("cursor", "auto"), "auto");
+        assert_eq!(acp_mode("cursor", "default", false), "agent");
+        assert_eq!(acp_mode("cursor", "auto", false), "auto");
         let dir = std::env::temp_dir().join(format!("vl-acp-only-{}", uuid::Uuid::new_v4()));
         let launch = prepare_launch(Integration::AcpOnly, &dir, None, None, None).unwrap();
         assert!(launch.args.is_empty() && launch.env.is_empty());

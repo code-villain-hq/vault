@@ -705,10 +705,15 @@ terminal anyway is refused.
   later. The network stays open: an
   agent reaches its model over it, and the sandbox can only open or close
   it whole. Codex's own sandbox cannot start inside another, so Codex is
-  started without it: in auto mode with
+  started without it: in a terminal, in auto mode with
   `--dangerously-bypass-approvals-and-sandbox`, which Codex keeps for a
-  sandbox from outside, otherwise with `--sandbox danger-full-access`. An
-  agent already running keeps how it started. Before, an agent could
+  sandbox from outside, otherwise with `--sandbox danger-full-access`;
+  over ACP with `CODEX_CONFIG` setting `sandbox_mode` to
+  `danger-full-access`, in its Full access mode (`agent-full-access`)
+  whichever mode Layer would otherwise ask for. Codex asks first only
+  through its own sandbox, so inside this one it works without asking,
+  and this sandbox is what holds it. An agent already running keeps how
+  it started. Before, an agent could
   change anything the user could: their clones, their shell's settings,
   other tasks.
 
@@ -739,8 +744,9 @@ Known gaps:
   which starts another app outside it. It guards against an agent's
   mistakes, not one set on getting out.
 - Tools that sandbox themselves cannot start that sandbox inside the
-  app's: Claude Code's own sandbox setting, Swift Package Manager (it has
-  `--disable-sandbox`), and Codex over ACP, which keeps its own.
+  app's: Claude Code's own sandbox setting and Swift Package Manager (it
+  has `--disable-sandbox`). A Codex chat switched to another mode from
+  its own menu goes back into Codex's sandbox, and its commands fail.
 
 ## 4. Agent state and "needs you"
 
