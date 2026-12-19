@@ -249,31 +249,54 @@ export interface HoldoutSaving {
   saving: number | null;
 }
 
+interface Side {
+  cost: number;
+  turns: number;
+  runs: number;
+}
+
 /**
  * Cost per turn, as the sum of cost over the sum of turns: a run's turns are
  * what it was asked to do, and a mean of per-run ratios lets a one-turn run
- * weigh as much as a day's work. Null when no run was drawn either way.
+ * weigh as much as a day's work. Each agent is measured against its own
+ * held-out runs: a Copilot turn on a small model costs a hundredth of a
+ * Claude Code one, so a draw that put more of one agent on one side would
+ * read as a saving. The spared turns are priced as each agent's held-out
+ * turns cost, and the saving is what they cost less than that; an agent with
+ * no priced run on one side counts on neither. Null when no run was drawn
+ * either way.
  */
 export function holdoutSaving(runs: Run[]): HoldoutSaving | null {
-  const side = { held: { cost: 0, turns: 0, runs: 0 }, spared: { cost: 0, turns: 0, runs: 0 } };
+  const agents = new Map<string, { held: Side; spared: Side }>();
   let drawn = false;
   for (const r of runs) {
     if (r.held_out === null || r.held_out === undefined) continue;
     drawn = true;
     if (r.cost === null || r.cost === undefined || r.turns < 1) continue;
-    const s = r.held_out ? side.held : side.spared;
+    let sides = agents.get(r.agent);
+    if (!sides) {
+      sides = { held: { cost: 0, turns: 0, runs: 0 }, spared: { cost: 0, turns: 0, runs: 0 } };
+      agents.set(r.agent, sides);
+    }
+    const s = r.held_out ? sides.held : sides.spared;
     s.cost += r.cost;
     s.turns += r.turns;
     s.runs++;
   }
   if (!drawn) return null;
-  const enough = side.held.runs >= HOLDOUT_RUNS && side.spared.runs >= HOLDOUT_RUNS;
-  const perTurn = (s: typeof side.held) => s.cost / s.turns;
-  return {
-    held: side.held.runs,
-    spared: side.spared.runs,
-    saving: enough && side.held.cost > 0 ? 1 - perTurn(side.spared) / perTurn(side.held) : null,
-  };
+  let held = 0;
+  let spared = 0;
+  let cost = 0;
+  let expected = 0;
+  for (const s of agents.values()) {
+    if (s.held.runs === 0 || s.spared.runs === 0 || s.held.cost <= 0) continue;
+    held += s.held.runs;
+    spared += s.spared.runs;
+    cost += s.spared.cost;
+    expected += (s.spared.turns * s.held.cost) / s.held.turns;
+  }
+  const enough = held >= HOLDOUT_RUNS && spared >= HOLDOUT_RUNS;
+  return { held, spared, saving: enough && expected > 0 ? 1 - cost / expected : null };
 }
 
 /** One day of the chart, by the Mac's own calendar. */

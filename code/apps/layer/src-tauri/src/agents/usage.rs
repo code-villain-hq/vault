@@ -1,7 +1,8 @@
 //! What a CLI's own transcripts say a run used (RUN-4), for an agent in a
-//! terminal, which tells the app nothing of its tokens while it runs. Only
-//! Claude Code's are read: each reply it writes carries its `usage`, and the
-//! model it went to, which prices it (ECON-1).
+//! terminal, which tells the app nothing of its tokens while it runs.
+//! Claude Code's: each reply it writes carries its `usage`, and the model
+//! it went to, which prices it (ECON-1). Codex's and Copilot CLI's are in
+//! `usage/cli.rs`.
 //!
 //! Its transcript is its own format, not a promise. A line this cannot read
 //! is passed over, so a change to it shows as fewer tokens or none, never as
@@ -13,6 +14,8 @@ use std::path::Path;
 
 use code_villain_time::Timestamp;
 use serde::Deserialize;
+
+mod cli;
 
 use super::{find, sessions::session_dir, Integration};
 use crate::economy::pricing::{cost, price_of, Billed};
@@ -40,10 +43,13 @@ pub(crate) fn transcript_tokens(
     from: Timestamp,
     to: Timestamp,
 ) -> Option<Used> {
-    if find(agent_id)?.integration != Integration::Claude || conversations.is_empty() {
+    if conversations.is_empty() {
         return None;
     }
-    tokens_in(&session_dir(agent_id, cwd)?, conversations, from, to)
+    if find(agent_id)?.integration == Integration::Claude {
+        return tokens_in(&session_dir(agent_id, cwd)?, conversations, from, to);
+    }
+    cli::tokens(crate::economy::guard::logs::Log::of(agent_id)?, cwd, conversations, from, to)
 }
 
 /// The same, in a folder of Claude Code's transcripts.
@@ -103,6 +109,8 @@ struct Reply {
     billed: Billed,
     model: Option<String>,
     fast: bool,
+    /// What the agent itself says it cost, which comes before the table.
+    dollars: Option<f64>,
 }
 
 /// Each reply's usage, once. Claude Code writes a reply as a line per
@@ -145,7 +153,7 @@ impl Replies {
                     .min(cache_write),
             };
             let fast = usage.speed.as_deref() == Some("fast");
-            self.0.insert(id, Reply { billed, model: message.model, fast });
+            self.0.insert(id, Reply { billed, model: message.model, fast, dollars: None });
         }
     }
 
@@ -169,7 +177,8 @@ impl Replies {
                 continue;
             }
             let price = reply.model.as_deref().and_then(price_of);
-            dollars = dollars.zip(price).map(|(sum, price)| sum + cost(price, &b, reply.fast));
+            let this = reply.dollars.or_else(|| price.map(|price| cost(price, &b, reply.fast)));
+            dollars = dollars.zip(this).map(|(sum, this)| sum + this);
         }
         Some(Used { tokens, cost: dollars })
     }

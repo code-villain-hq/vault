@@ -6309,11 +6309,17 @@ loops that go nowhere. It starts by measuring: a saving is only real
 against what the same work cost without it, in dollars rather than
 tokens. The plan is `openspec/changes/learn-to-spend-less`.
 
-- **ECON-1** A run of Claude Code in a terminal MUST be priced as it ends,
-  at the model's list price: each reply by the model its transcript names
-  for it, its fresh input, output, cache reads, and cache writes split
-  into the 5-minute and the 1-hour cache, which cost 1.25 and 2 times
-  input; a reply in fast mode at twice that. Tokens alone mislead: nine
+- **ECON-1** A run of Claude Code, Codex or Copilot CLI in a terminal MUST
+  be priced as it ends, at list price. Claude Code's: each reply by the
+  model its transcript names for it, its fresh input, output, cache reads,
+  and cache writes split into the 5-minute and the 1-hour cache, which
+  cost 1.25 and 2 times input; a reply in fast mode at twice that.
+  Codex's: each response in its rollout by OpenAI's price for its model,
+  its cache writes at 1.25 times input, and a request of more than
+  272,000 input tokens at twice the input and one and a half times the
+  output price. Copilot CLI's: what its log says each request cost in AI
+  credits, a cent each. Only the conversation's own log counts: Codex's
+  automatic reviewer and subagents are not read. Tokens alone mislead: nine
   in ten of a long run's are cache reads, billed at a twentieth of input
   or less, while output costs five times input. A run with a reply to a
   model the price table does not know has no cost, not part of one;
@@ -6349,10 +6355,11 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   against. Each run MUST record whether it was held out, and the Usage
   view MUST show the share of cost per turn the others saved, as the
   period's cost over its turns on each side, once each side has 20 priced
-  runs; before that, how many each has. A held-out start is also given
+  runs; before that, how many each has. Each agent is measured against
+  its own held-out runs: its spared turns are priced as its held-out
+  turns cost, and an agent priced on one side only counts on neither. A held-out start is also given
   no learned facts (ECON-4) and no loop guard (ECON-6). Codex and Copilot
-  CLI starts are drawn the same way; until their cost is read, their
-  saving is not shown.
+  CLI starts are drawn the same way.
 - **ECON-4** Claude Code in a task's terminal MUST start knowing what
   earlier sessions in the task's repositories kept running into, as
   learned facts added to its system prompt, learned from each run's shell

@@ -210,7 +210,7 @@ export function UsageView() {
                   ? stats.withTokens < stats.runs
                     ? `said by ${stats.withTokens} of ${stats.runs} runs`
                     : `over ${stats.runs} runs`
-                  : "only Claude Code and agents over ACP say"
+                  : "only Claude Code, Codex, Copilot CLI and agents over ACP say"
               }
             />
             <Stat
@@ -221,7 +221,7 @@ export function UsageView() {
                   ? stats.withCost < stats.runs
                     ? `at list price, ${stats.withCost} of ${stats.runs} runs`
                     : "at list price"
-                  : "for Claude Code in a terminal") + savedNote(saved)
+                  : "for Claude Code, Codex and Copilot CLI in a terminal") + savedNote(saved)
               }
             />
             <Stat

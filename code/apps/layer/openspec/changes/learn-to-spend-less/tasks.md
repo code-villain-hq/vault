@@ -83,8 +83,9 @@ follows the ablation: measure, then the biggest lever first.
         facts with the first prompt. Tried live: Codex 0.179 took the
         settings (collaboration's tools gone) and repeated a canary from
         the facts; Copilot 1.0.129 repeated one from the prompt hook.
-- [ ] Cost from Codex's `token_usage_record` and Copilot's
-      `session.usage_record`, so the holdout measures them.
+- [x] Cost from Codex's `token_usage_record` (OpenAI's list prices) and
+      Copilot's `session.usage_record` (its own AI credits), so the
+      holdout measures them; the holdout compares each agent with itself.
 - [ ] Checks the guard misses: `pnpm --filter … exec vitest`,
       `pnpm run check:ci` are not read as tests or a build (any agent).
 

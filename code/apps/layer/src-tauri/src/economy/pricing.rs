@@ -8,8 +8,12 @@
 //!
 //! Anthropic's published prices, read 2026-12-19. A cache write costs 1.25
 //! times input for the 5-minute cache and twice input for the 1-hour one.
-//! A model not in the table is not priced: a guess would be a wrong number
-//! that looks right.
+//! OpenAI's, for Codex, from developers.openai.com/api/docs/pricing, read
+//! the same day: its 30-minute cache write is 1.25 times input too, and a
+//! request of more than 272,000 input tokens costs twice as much input and
+//! one and a half times as much output. Copilot CLI's need no table: its
+//! log prices every request itself. A model not in the table is not
+//! priced: a guess would be a wrong number that looks right.
 
 /// Dollars per million tokens of one model.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -17,11 +21,20 @@ pub(crate) struct Price {
     pub input: f64,
     pub output: f64,
     pub cache_read: f64,
+    /// Dearer past `LONG_CONTEXT` input tokens in one request.
+    pub long: bool,
 }
+
+/// OpenAI's long-context threshold, cached input included.
+const LONG_CONTEXT: u64 = 272_000;
 
 impl Price {
     const fn new(input: f64, output: f64, cache_read: f64) -> Self {
-        Self { input, output, cache_read }
+        Self { input, output, cache_read, long: false }
+    }
+
+    const fn long(self) -> Self {
+        Self { long: true, ..self }
     }
 
     pub fn cache_write_5m(&self) -> f64 {
@@ -57,6 +70,12 @@ const PRICES: &[(&str, Price)] = &[
     ("claude-sonnet-4", Price::new(3.0, 15.0, 0.30)),
     ("claude-haiku-5-5", Price::new(0.10, 0.50, 0.01)),
     ("claude-haiku-4-5", Price::new(1.0, 5.0, 0.10)),
+    ("gpt-6-3-astra", Price::new(8.0, 40.0, 0.40).long()),
+    ("gpt-6-2-sol", Price::new(2.0, 10.0, 0.10).long()),
+    ("gpt-6-1-sol", Price::new(2.0, 10.0, 0.10).long()),
+    ("gpt-6-luna", Price::new(0.10, 0.50, 0.01).long()),
+    ("gpt-5-6-luna", Price::new(0.20, 1.20, 0.02).long()),
+    ("gpt-5-3-codex", Price::new(1.75, 14.0, 0.175)),
 ];
 
 /// The price of a model as a transcript names it. Dots read as dashes
@@ -65,7 +84,7 @@ const PRICES: &[(&str, Price)] = &[
 /// after it.
 pub(crate) fn price_of(model: &str) -> Option<Price> {
     let model = model.to_ascii_lowercase().replace('.', "-");
-    let name = &model[model.find("claude-")?..];
+    let name = &model[model.find("claude-").or_else(|| model.find("gpt-"))?..];
     PRICES
         .iter()
         .filter(|(id, _)| name.strip_prefix(id).is_some_and(|rest| !names_a_version(rest)))
@@ -91,6 +110,13 @@ pub(crate) fn cost(price: Price, used: &Billed, fast: bool) -> f64 {
         + write_5m as f64 * price.cache_write_5m()
         + used.cache_write_1h as f64 * price.cache_write_1h();
     let dollars = dollars / 1_000_000.0;
+    let sent = used.input + used.cache_read + used.cache_write;
+    let dollars = if price.long && sent > LONG_CONTEXT {
+        // Twice the whole, less the half of output that is not doubled.
+        2.0 * dollars - used.output as f64 * price.output * 0.5 / 1_000_000.0
+    } else {
+        dollars
+    };
     if fast {
         dollars * 2.0
     } else {
@@ -133,6 +159,9 @@ mod tests {
         assert_eq!(price_of("claude-sonnet-5-5").map(|p| p.cache_read), Some(0.10));
         assert_eq!(price_of("claude-sonnet-5").map(|p| p.cache_read), Some(0.20));
         assert_eq!(price_of("claude-opus-5-9"), None, "a model the table does not know is not guessed at");
+        assert_eq!(price_of("gpt-6.2-sol").map(|p| p.cache_read), Some(0.10));
+        assert_eq!(price_of("gpt-6-luna").map(|p| p.input), Some(0.10));
+        assert_eq!(price_of("codex-auto-review"), None);
     }
 
     #[test]
@@ -154,5 +183,14 @@ mod tests {
         // 4 + 20 + 0.20 + 5 (5-minute writes) + 8 (1-hour writes)
         assert!((cost(price, &used, false) - 37.2).abs() < 1e-9);
         assert!((cost(price, &used, true) - 74.4).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_long_openai_request_costs_twice_its_input_and_half_again_its_output() {
+        let sol = price_of("gpt-6.2-sol").unwrap();
+        let short = Billed { input: 100_000, output: 1_000_000, cache_read: 172_000, ..Billed::default() };
+        assert!((cost(sol, &short, false) - (0.2 + 10.0 + 0.0172)).abs() < 1e-9);
+        let long = Billed { cache_read: 172_001, ..short };
+        assert!((cost(sol, &long, false) - (0.4 + 15.0 + 0.0344002)).abs() < 1e-9);
     }
 }
