@@ -91,11 +91,17 @@ export function follow(
   const outX = content.w * c.k > view.w && (sx < pad || sx > view.w - pad);
   const outY = content.h * c.k > view.h && (sy < pad || sy > view.h - pad);
   if (!outX && !outY) return null;
-  return {
+  // Centred, but never past the map's own edge: the first step of a long
+  // flow centred left an empty band over the lanes, the margin `clamp`
+  // allows for a drag.
+  const within = (v: number, viewSize: number, size: number) =>
+    Math.min(0, Math.max(viewSize - size * c.k, v));
+  const to = {
     k: c.k,
-    x: outX ? view.w / 2 - x * c.k : c.x,
-    y: outY ? view.h / 2 - y * c.k : c.y,
+    x: outX ? within(view.w / 2 - x * c.k, view.w, content.w) : c.x,
+    y: outY ? within(view.h / 2 - y * c.k, view.h, content.h) : c.y,
   };
+  return to.x === c.x && to.y === c.y ? null : to;
 }
 
 /** The link from one step to the next: down, across, down. */
