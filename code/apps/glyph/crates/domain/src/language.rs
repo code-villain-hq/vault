@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -17,8 +17,8 @@ pub struct Language {
     pub code: String,
     /// One language per workspace is the source.
     pub is_source: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

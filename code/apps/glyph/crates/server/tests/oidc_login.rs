@@ -13,7 +13,6 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use common::App;
 use glyph_server::AppState;
 use glyph_server::oidc::OidcLogin;
-use jsonwebtoken::{EncodingKey, Header};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -53,7 +52,7 @@ async fn fake_provider() -> String {
                         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid_grant" })));
                     }
                     let mut claims = json!({
-                        "iss": iss, "aud": "glyph", "exp": chrono::Utc::now().timestamp() + 60,
+                        "iss": iss, "aud": "glyph", "exp": code_villain_time::Timestamp::now().as_second() + 60,
                         "nonce": nonce,
                     });
                     let person = match who {
@@ -69,12 +68,11 @@ async fn fake_provider() -> String {
                     for (key, value) in person.as_object().unwrap() {
                         claims[key] = value.clone();
                     }
-                    let id_token = jsonwebtoken::encode(
-                        &Header::default(),
-                        &claims,
-                        &EncodingKey::from_secret(b"the provider's key").unwrap(),
-                    )
-                    .unwrap();
+                    let id_token = format!(
+                        "{}.{}.unsigned",
+                        URL_SAFE_NO_PAD.encode(r#"{"alg":"none"}"#),
+                        URL_SAFE_NO_PAD.encode(claims.to_string()),
+                    );
                     (StatusCode::OK, Json(json!({ "access_token": "at", "id_token": id_token })))
                 },
             ),

@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -37,8 +37,8 @@ pub struct Suggestion {
     pub glossary_violations: Vec<GlossaryViolation>,
     /// Whether `{{ }}` placeholders from the source went missing.
     pub placeholders_broken: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 impl Suggestion {

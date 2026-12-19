@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -17,5 +17,5 @@ pub struct User {
     pub email: String,
     pub role: Role,
     /// When they joined the workspace.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
