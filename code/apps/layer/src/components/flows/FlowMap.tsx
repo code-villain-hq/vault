@@ -18,7 +18,8 @@ import {
 
 /** The map is as tall as its steps, between these; a longer flow scrolls in it. */
 const MIN_H = 320;
-const MAX_H = 560;
+/** `.flow-heads`' height, over the map. */
+const HEADS_H = 50;
 
 /**
  * The map (FLOW-5): services as lanes, the route's steps down them, linked
@@ -49,11 +50,12 @@ export function FlowMap({
   const glide = useRef(0);
   const moved = useRef(false);
   const [width, setWidth] = useState(700);
+  const [height, setHeight] = useState(MIN_H);
   const [hover, setHover] = useState(-1);
   const [dragging, setDragging] = useState(false);
   const [packet, setPacket] = useState<{ x: number; y: number; label: string } | null>(null);
 
-  const viewH = Math.min(MAX_H, Math.max(MIN_H, TOP + 50 + order.length * STEP));
+  const viewH = height;
   const viewHRef = useRef(viewH);
   viewHRef.current = viewH;
   const lane = laneWidth(flow.services.length, width);
@@ -107,14 +109,17 @@ export function FlowMap({
     [apply],
   );
 
-  // The view is as wide as the window gives it: its own coordinates are
-  // pixels, so a drag moves the map exactly under the pointer.
+  // The view is as wide and as tall as the window gives it, under the
+  // service names: its own coordinates are pixels, so a drag moves the map
+  // exactly under the pointer. The step below takes only what it needs.
   useLayoutEffect(() => {
     const el = wrap.current;
     if (!el) return;
     const measure = () => {
       viewW.current = Math.max(320, el.clientWidth);
+      viewHRef.current = Math.max(MIN_H, el.clientHeight - HEADS_H);
       setWidth(viewW.current);
+      setHeight(viewHRef.current);
       apply();
     };
     measure();
