@@ -89,9 +89,74 @@ pub async fn flows_list(app: AppHandle) -> Result<Vec<MeasuredFlow>> {
     super::blocking(app, |state| Ok(measured_all(state))).await
 }
 
+/// Deleting a flow closes its chat and takes its room (FLOW-12, FLOW-13).
 #[tauri::command]
 pub async fn flow_delete(app: AppHandle, id: String) -> Result<()> {
-    super::blocking(app, move |state| state.flows.delete(&id).map(|_| ())).await
+    super::blocking(app, move |state| {
+        let flow = state.flows.delete(&id)?;
+        let Some(room) = flow.chat.filter(|r| crate::flows::is_chat_room(r)) else { return Ok(()) };
+        let dir = super::panes::chat_dir(state)?.join(room);
+        for pane in panes_in(state, &dir) {
+            let _ = super::panes::close_pane_inner(state, &pane.id);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    })
+    .await
+}
+
+/// The chat panes in a room, running or not.
+fn panes_in(state: &AppState, dir: &std::path::Path) -> Vec<crate::pty::PaneInfo> {
+    let cwd = dir.to_string_lossy();
+    state.ptys.list(Some(super::CHAT_TASK_ID)).into_iter().filter(|p| p.cwd == cwd).collect()
+}
+
+/// Asks in a flow's own chat (FLOW-13): typed into it while it runs, else
+/// a new chat in its room with the question. With no flow, a new room for
+/// a flow still to be drawn: `draw_flow` from it gives the flow that chat.
+#[tauri::command]
+pub async fn flow_chat(
+    app: AppHandle,
+    id: Option<String>,
+    agent_id: String,
+    prompt: Option<String>,
+) -> Result<crate::pty::PaneInfo> {
+    let handle = app.clone();
+    super::blocking(app, move |state| {
+        let room = match &id {
+            Some(id) => {
+                let flow = state.flows.get(id)?;
+                match flow.chat.filter(|r| crate::flows::is_chat_room(r)) {
+                    Some(room) => room,
+                    None => state.flows.give_chat(id, &crate::flows::new_chat_room())?.chat.unwrap_or_default(),
+                }
+            }
+            None => crate::flows::new_chat_room(),
+        };
+        let dir = super::panes::chat_room(state, &room)?;
+        if let Some(pane) = panes_in(state, &dir).into_iter().find(|p| p.running) {
+            if let Some(text) = prompt.as_deref().filter(|t| !t.trim().is_empty()) {
+                let typed =
+                    if pane.acp { text.to_string() } else { super::panes::typeable(Some(&dir), "ask.md", text)? };
+                state.ptys.submit(&pane.id, &typed)?;
+            }
+            return Ok(pane);
+        }
+        super::panes::open_chat(&handle, state, agent_id, prompt, Some(dir), super::panes::Resume::No, false)
+    })
+    .await
+}
+
+/// The flow a chat draws becomes that chat's, when the chat is a flow's
+/// room (FLOW-13); a chat in the Chat tab leaves it with none.
+pub(crate) fn give_caller_chat(state: &AppState, flow: &str, caller_room: Option<&str>) {
+    let Some(room) = caller_room
+        .and_then(|cwd| std::path::Path::new(cwd).file_name()?.to_str().map(str::to_string))
+        .filter(|r| crate::flows::is_chat_room(r))
+    else {
+        return;
+    };
+    let _ = state.flows.give_chat(flow, &room);
 }
 
 /// A note on a step, written by hand (FLOW-8).

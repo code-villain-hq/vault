@@ -825,7 +825,14 @@ const answer: Record<string, Answer> = {
   ...lessonsAnswers(world.projects, () => world.tasks),
   ...theirReviewAnswers(),
   // Flows (§33).
-  ...flowAnswers(world.tasks.length > 0),
+  ...flowAnswers(world.tasks.length > 0, (room, args) => {
+    // A flow's chat (FLOW-13): the one running in its room, else a new one there.
+    const there = world.panes.find((p) => p.running && p.cwd.endsWith(`/_chat/${room}`));
+    if (there) return there;
+    const p = chatPane(args);
+    p.cwd = `/Users/you/.villain-worktrees/_chat/${room}`;
+    return p;
+  }),
   // Signals (§31).
   ...signalAnswers(world, chatPane),
   spawn_agent: (a) => {

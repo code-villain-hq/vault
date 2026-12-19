@@ -525,6 +525,7 @@ pub fn run() {
             commands::lessons_work,
             commands::flows_list,
             commands::flow_delete,
+            commands::flow_chat,
             commands::flow_note_add,
             commands::flow_note_delete,
             commands::set_worktree_root,

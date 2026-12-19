@@ -6,7 +6,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { useStore } from "../store";
 import { api } from "./api";
-import { useFlows } from "./flows";
+import { isFlowChat } from "./derive";
+import { roomOf, useFlows } from "./flows";
 import { isHenchman } from "./lair";
 import { isRoutineRun, useRoutines } from "./routines";
 import { route } from "./target";
@@ -45,6 +46,16 @@ export function goTo(target: string, opts: { raise?: boolean } = {}) {
             }
             break;
           }
+        }
+        // A flow's chat is beside its flow (FLOW-13): its banners open the flow.
+        const flowChat = s.panes.find((p) => p.id === step.pane && isFlowChat(p));
+        if (flowChat) {
+          s.setView("flows");
+          const flows = useFlows.getState();
+          const flow = flows.flows?.find((f) => f.chat === roomOf(flowChat.cwd));
+          if (flow) flows.show(flow.id);
+          flows.setChatShown(true);
+          break;
         }
         s.setView("chat");
         if (step.pane) s.showPane(step.pane);

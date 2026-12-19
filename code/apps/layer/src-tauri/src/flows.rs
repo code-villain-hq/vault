@@ -110,6 +110,21 @@ pub struct Flow {
     pub source: String,
     #[serde(default)]
     pub notes: Vec<StepNote>,
+    /// Its own chat's room under `_chat` (FLOW-13): the chat that drew it,
+    /// or the one opened beside it first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<String>,
+}
+
+/// Whether a chat room is a flow's (FLOW-13): `flow-` and eight letters or
+/// digits, as `new_chat_room` names them, so no name climbs out of `_chat`.
+pub fn is_chat_room(name: &str) -> bool {
+    name.strip_prefix("flow-").is_some_and(|rest| rest.len() == 8 && rest.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// A new room for a flow's chat.
+pub fn new_chat_room() -> String {
+    format!("flow-{}", &uuid::Uuid::new_v4().simple().to_string()[..8])
 }
 
 /// A flow as an agent hands it over: the repositories already resolved to
@@ -290,6 +305,7 @@ impl Book {
             drawn_at: now,
             source: d.source,
             notes,
+            chat: old.as_ref().and_then(|o| o.chat.clone()),
         };
         self.flows.retain(|f| f.id != flow.id);
         self.flows.push(flow.clone());
@@ -312,6 +328,15 @@ impl Book {
         flow.notes.retain(|n| n.id != note);
         if flow.notes.len() == before {
             return Err(Error::NotFound(format!("note {note}")));
+        }
+        Ok(flow.clone())
+    }
+
+    /// Keeps a chat it has: a flow has one chat, whoever asks later.
+    fn give_chat(&mut self, id: &str, room: &str) -> Result<Flow> {
+        let flow = self.find(id)?;
+        if flow.chat.is_none() {
+            flow.chat = Some(room.to_string());
         }
         Ok(flow.clone())
     }
@@ -372,6 +397,11 @@ impl Flows {
 
     pub fn delete(&self, id: &str) -> Result<Flow> {
         self.change(|book, _| book.delete(id))
+    }
+
+    /// The flow's chat room, given `room` when it has none yet (FLOW-13).
+    pub fn give_chat(&self, id: &str, room: &str) -> Result<Flow> {
+        self.change(|book, _| book.give_chat(id, room))
     }
 
     /// Make a change and write the whole file under one lock, so two changes
@@ -455,6 +485,26 @@ mod tests {
         let mut s = step(0, "a");
         s.end = Some("maybe".into());
         assert!(checked(drawing(vec![s])).is_err());
+    }
+
+    #[test]
+    fn a_flow_keeps_its_first_chat_when_given_another_and_when_drawn_again() {
+        let mut book = Book::default();
+        let first = book.draw(drawing(vec![step(0, "Open page")]), None, 1).expect("drawn");
+        assert_eq!(first.chat, None);
+        book.give_chat(&first.id, "flow-aaaa1111").expect("given");
+        let kept = book.give_chat(&first.id, "flow-bbbb2222").expect("given");
+        assert_eq!(kept.chat.as_deref(), Some("flow-aaaa1111"));
+        let again = book.draw(drawing(vec![step(0, "Open page")]), Some(&first.id), 2).expect("drawn again");
+        assert_eq!(again.chat.as_deref(), Some("flow-aaaa1111"));
+    }
+
+    #[test]
+    fn only_a_flow_room_name_is_a_flow_chat() {
+        assert!(is_chat_room(&new_chat_room()));
+        for bad in ["henchman", "flow-../../x", "flow-", "flow-abcd123", "flow-abcd12345", "ab12cd34"] {
+            assert!(!is_chat_room(bad), "{bad}");
+        }
     }
 
     #[test]

@@ -780,7 +780,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
         "request_review" => commands::review_call(app, args).await,
         "answer_review" => commands::answer_call(app, args, caller).await,
         n if commands::lesson_owns(n) => commands::lesson_call(app, n, args).await,
-        n if commands::flow_owns(n) => commands::flow_call(app, n, args).await,
+        n if commands::flow_owns(n) => commands::flow_call(app, n, args, caller).await,
         n if commands::epic_owns(n) => commands::epic_call(app, n, args, caller).await,
         n if commands::henchman_owns(n) => commands::henchman_call(app, n, args, caller).await,
         n if commands::routine_owns(n) => commands::routine_call(app, n, args, caller).await,

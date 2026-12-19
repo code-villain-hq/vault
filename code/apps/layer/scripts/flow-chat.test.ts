@@ -1,0 +1,17 @@
+import { describe, expect, test } from "bun:test";
+import { CHAT_TASK_ID, isFlowChat } from "../src/lib/derive";
+
+const room = "/Users/you/.villain-worktrees/_chat";
+
+describe("a flow's chat (FLOW-13)", () => {
+  test("is a chat in a flow's room", () => {
+    expect(isFlowChat({ task_id: CHAT_TASK_ID, cwd: `${room}/flow-1a2b3c4d` })).toBe(true);
+  });
+
+  test("is not an ordinary chat, the Henchman or a task's pane", () => {
+    expect(isFlowChat({ task_id: CHAT_TASK_ID, cwd: `${room}/1a2b3c4d` })).toBe(false);
+    expect(isFlowChat({ task_id: CHAT_TASK_ID, cwd: `${room}/henchman` })).toBe(false);
+    expect(isFlowChat({ task_id: "t-login", cwd: `${room}/flow-1a2b3c4d` })).toBe(false);
+    expect(isFlowChat({ task_id: CHAT_TASK_ID, cwd: null })).toBe(false);
+  });
+});

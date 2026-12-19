@@ -54,4 +54,6 @@ export interface Flow {
   stale: number[];
   /** Each step's line on GitHub, or null (FLOW-7). */
   links: (string | null)[];
+  /** Its own chat's room under `_chat` (FLOW-13), once it has one. */
+  chat?: string;
 }

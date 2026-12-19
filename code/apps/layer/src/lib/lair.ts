@@ -1,4 +1,4 @@
-import { CHAT_TASK_ID, paneName, taskTotals } from "./derive";
+import { CHAT_TASK_ID, isFlowChat, paneName, taskTotals } from "./derive";
 import { isRoutineRun } from "./routines";
 import type { CheckoutPr, PaneInfo, TaskView } from "./types";
 
@@ -27,7 +27,8 @@ export function chatAtWork(panes: readonly PaneInfo[]): boolean {
       p.running &&
       p.activity === "working" &&
       !isHenchman(p) &&
-      !isRoutineRun(p),
+      !isRoutineRun(p) &&
+      !isFlowChat(p),
   );
 }
 

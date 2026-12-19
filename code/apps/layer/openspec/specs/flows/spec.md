@@ -133,8 +133,9 @@ delete it. Notes are kept with the flow and shown with the step.
 
 The Flows view MUST have a field to ask for a flow. Asking starts a new
 chat with the agent chats start with, telling it to read the code and draw
-the flow with `draw_flow`, and shows that chat. Ask about this step does the
-same with the step's question, and Redraw with the flow's id.
+the flow with `draw_flow`, and shows that chat on the right of the view.
+Ask about this step and Redraw ask in the flow's own chat (FLOW-13), with
+the step's question or the flow's id.
 
 ### Requirement: Copy as Mermaid (FLOW-10)
 
@@ -150,3 +151,27 @@ A file that cannot be read is kept aside, and Layer starts with none.
 ### Requirement: Deleting a flow (FLOW-12)
 
 You MUST be able to delete a flow from its menu in the list. It asks first.
+Its chat is closed and its room removed with it.
+
+### Requirement: Each flow has its own chat (FLOW-13)
+
+Each flow MUST have one chat of its own, on the right of the flow. Its ✕
+and the flow's Chat button hide and show it, for every flow at once, and
+Layer keeps that and the width it is dragged to across restarts. The chat
+runs in a room of its own, `_chat/flow-<8 letters>`, which the flow names
+(`chat`), so it is the same chat after a restart; an exited one is resumed
+from the panel. Flows' chats are not in the Chat tab, and their banners
+open the flow.
+
+#### Scenario: The chat that draws a flow keeps it
+
+- **GIVEN** a question asked in the view's ask field
+- **WHEN** the new chat it starts calls `draw_flow`
+- **THEN** the flow it draws names that chat as its own
+- **AND** the flow opens beside it
+
+#### Scenario: A question goes to the running chat
+
+- **GIVEN** a flow whose chat is running
+- **WHEN** Ask about this step is clicked
+- **THEN** the question is typed into that chat, and no second chat starts

@@ -18,6 +18,11 @@ interface FlowsStore {
   /** One flow as a command answered it, in its place. */
   put: (flow: Flow) => void;
   show: (id: string | null) => void;
+  /** Whether the open flow's chat shows on the right (FLOW-13), for every flow. */
+  chatShown: boolean;
+  setChatShown: (shown: boolean) => void;
+  /** The room of a chat asked for a new flow, shown until it draws one. */
+  drawing: string | null;
 }
 
 export const useFlows = create<FlowsStore>((set) => ({
@@ -27,9 +32,20 @@ export const useFlows = create<FlowsStore>((set) => ({
   put: (flow) => set((s) => ({ flows: (s.flows ?? []).map((f) => (f.id === flow.id ? flow : f)) })),
   show: (id) => {
     write("openFlow", id);
-    set({ open: id });
+    set({ open: id, drawing: null });
   },
+  chatShown: read<boolean>("flowChatShown", true),
+  setChatShown: (shown) => {
+    write("flowChatShown", shown);
+    set({ chatShown: shown });
+  },
+  drawing: null,
 }));
+
+/** A chat pane's room: the last folder of its path. */
+export function roomOf(cwd: string): string {
+  return cwd.split(/[/\\]/).filter(Boolean).pop() ?? "";
+}
 
 /**
  * A flow an agent drew (FLOW-2, `flows:drawn`): the list is read again, and
@@ -38,9 +54,15 @@ export const useFlows = create<FlowsStore>((set) => ({
 export function useFlowsWatch() {
   useEffect(() => {
     const p = listen<{ id: string; title: string }>("flows:drawn", (e) => {
-      void useFlows
-        .getState()
+      const flows = useFlows.getState();
+      void flows
         .refresh()
+        .then(() => {
+          // The chat asked for a new flow drew it: the flow opens beside it.
+          const { flows: all, drawing } = useFlows.getState();
+          const drawn = all?.find((f) => f.id === e.payload.id);
+          if (drawing && drawn?.chat === drawing) useFlows.getState().show(drawn.id);
+        })
         .catch(() => {});
       useStore.getState().toast("success", `Flow drawn: ${e.payload.title}`, {
         target: `flow:${e.payload.id}`,
@@ -150,18 +172,27 @@ export function stepPrompt(flow: Flow, i: number): string {
   );
 }
 
+/** A question of the user's about a flow, with the flow named (FLOW-13). */
+export function aboutPrompt(flow: Flow, question: string): string {
+  return `About the flow "${flow.title}" (flow id ${flow.id}; read it with flow): ${question.trim()}`;
+}
+
 /**
- * Asks a new chat, with the agent the user would pick first: Claude Code
+ * Asks in the flow's own chat, or with no flow in a new chat for a flow
+ * still to draw, with the agent the user would pick first: Claude Code
  * when it is installed, else the first agent that runs in a terminal
- * (FLOW-9). The chat opens, so the answer is seen as it comes.
+ * (FLOW-9, FLOW-13). The chat shows on the right, so the answer is seen
+ * as it comes.
  */
-export async function askInChat(prompt: string): Promise<void> {
+export async function askInFlowChat(flow: string | null, prompt: string): Promise<void> {
   const s = useStore.getState();
   const usable = s.agents.filter((a) => a.installed && a.terminal);
   const agent = usable.find((a) => a.id === "claude") ?? usable[0];
   if (!agent) throw new Error("No agent is installed. Install one in Settings → Agents.");
-  const pane = await api.spawnChat(agent.id, prompt, false);
+  const pane = await api.flowChat(flow, agent.id, prompt);
   await s.refreshPanes();
-  useStore.getState().showPane(pane.id);
-  useStore.getState().setView("chat");
+  const flows = useFlows.getState();
+  flows.setChatShown(true);
+  if (flow) await flows.refresh();
+  useFlows.setState({ drawing: flow ? null : roomOf(pane.cwd) });
 }

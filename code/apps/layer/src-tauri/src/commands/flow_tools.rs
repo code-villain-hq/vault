@@ -1,7 +1,7 @@
 //! The agents' flow tools (FLOW-2): `draw_flow`, `flows` and `flow`.
 
 use serde_json::{json, Value};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::error::{Error, Result};
 use crate::flows::{Drawing, Service, Step, KINDS, MAX_DATA, MAX_ROUTES, MAX_SERVICES, MAX_STEPS};
@@ -94,7 +94,7 @@ pub fn flow_owns(name: &str) -> bool {
     matches!(name, "draw_flow" | "flows" | "flow")
 }
 
-pub async fn flow_call(app: &AppHandle, name: &str, args: Value) -> Result<Value> {
+pub async fn flow_call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) -> Result<Value> {
     match name {
         "flows" => {
             let all = super::blocking(app.clone(), |state| Ok(super::flows::measured_all(state))).await?;
@@ -106,11 +106,12 @@ pub async fn flow_call(app: &AppHandle, name: &str, args: Value) -> Result<Value
             let f = super::blocking(app.clone(), move |state| super::flows::measured_one(state, &id)).await?;
             Ok(whole(&f))
         }
-        _ => draw(app, args).await,
+        _ => draw(app, args, caller).await,
     }
 }
 
-async fn draw(app: &AppHandle, args: Value) -> Result<Value> {
+async fn draw(app: &AppHandle, args: Value, caller: Option<&str>) -> Result<Value> {
+    let room = crate::mcp::caller_chat(&app.state::<super::AppState>().ptys, caller);
     let replace = arg(&args, "id").map(str::to_string);
     let task_id = arg(&args, "task_id").map(str::to_string);
     let agent = arg(&args, "agent").map(str::to_string);
@@ -136,7 +137,9 @@ async fn draw(app: &AppHandle, args: Value) -> Result<Value> {
         }
         let task = task_id.and_then(|id| state.config.task(&id).ok());
         drawing.source = super::agent_source(agent.as_deref(), task.as_ref());
-        state.flows.draw(drawing, replace.as_deref())
+        let flow = state.flows.draw(drawing, replace.as_deref())?;
+        super::flows::give_caller_chat(state, &flow.id, room.as_deref());
+        state.flows.get(&flow.id)
     })
     .await?;
     crate::flows::drawn(app, &flow);

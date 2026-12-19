@@ -21,6 +21,13 @@ import type {
 /** Panes started from the Chat view carry this instead of a real task id. */
 export const CHAT_TASK_ID = "chat";
 
+/** A flow's own chat (FLOW-13): beside its flow, not in the Chat tab. */
+export function isFlowChat(p: { task_id: string; cwd: string | null }): boolean {
+  return (
+    p.task_id === CHAT_TASK_ID && !!p.cwd && /[/\\]_chat[/\\]flow-[a-z0-9]{8}[/\\]?$/.test(p.cwd)
+  );
+}
+
 /**
  * What a pane is doing, in a word and a colour.
  *
@@ -106,7 +113,8 @@ export function canEditChatDetails(
     pane.kind === "agent" &&
     !!pane.cwd &&
     !pane.checkout_id &&
-    !/[/\\]_chat[/\\](?:henchman|routines)(?:[/\\]|$)/.test(pane.cwd)
+    // A flow's chat is beside its flow (FLOW-13), not in the Chat tab.
+    !/[/\\]_chat[/\\](?:henchman|routines|flow-[a-z0-9]{8})(?:[/\\]|$)/.test(pane.cwd)
   );
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import { copyAndSay } from "../../lib/clipboard";
 import {
-  askInChat,
+  askInFlowChat,
   askPrompt,
   redrawPrompt,
   routeSteps,
@@ -12,6 +12,7 @@ import {
 import { ago } from "../../lib/time";
 import type { Flow } from "../../lib/types-flows";
 import { Confirm, ErrorMessage, useFailure } from "../ui";
+import { FlowChat } from "./FlowChat";
 import { FlowMap } from "./FlowMap";
 import { FlowStepPanel } from "./FlowStepPanel";
 import "./flows.css";
@@ -19,13 +20,16 @@ import "./flows.css";
 /**
  * Flows (§33): how a request goes through the services, step by step, as
  * an agent read it from the code. A list of the flows drawn on the left,
- * the open one on the right; a question at the top asks a chat to draw one.
+ * the open one in the middle, and its own chat on the right (FLOW-13); a
+ * question at the top asks a new chat to draw one.
  */
 export function FlowsView() {
   const flows = useFlows((s) => s.flows);
   const open = useFlows((s) => s.open);
   const show = useFlows((s) => s.show);
   const refresh = useFlows((s) => s.refresh);
+  const chatShown = useFlows((s) => s.chatShown);
+  const drawing = useFlows((s) => s.drawing);
   const failure = useFailure();
 
   useEffect(() => {
@@ -68,18 +72,19 @@ export function FlowsView() {
         )}
         {failure.error && <ErrorMessage>{failure.error}</ErrorMessage>}
       </main>
+      {chatShown && (flow || drawing) && <FlowChat flow={drawing ? undefined : flow} />}
     </div>
   );
 }
 
-/** Asks a chat to draw a flow (FLOW-9). */
+/** Asks a new chat to draw a flow, which keeps that chat (FLOW-9, FLOW-13). */
 function AskField() {
   const [q, setQ] = useState("");
   const failure = useFailure();
   const ask = () => {
     if (!q.trim()) return;
     failure.clear();
-    askInChat(askPrompt(q))
+    askInFlowChat(null, askPrompt(q))
       .then(() => setQ(""))
       .catch(failure.fail);
   };
@@ -112,6 +117,8 @@ function OpenFlow({ flow }: { flow: Flow }) {
   const [playing, setPlaying] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const refresh = useFlows((s) => s.refresh);
+  const chatShown = useFlows((s) => s.chatShown);
+  const setChatShown = useFlows((s) => s.setChatShown);
   const failure = useFailure();
   const order = routeSteps(flow, route);
   const shown = Math.min(at, Math.max(0, order.length - 1));
@@ -171,7 +178,7 @@ function OpenFlow({ flow }: { flow: Flow }) {
             <button
               type="button"
               className="ui-button"
-              onClick={() => askInChat(redrawPrompt(flow)).catch(failure.fail)}
+              onClick={() => askInFlowChat(flow.id, redrawPrompt(flow)).catch(failure.fail)}
             >
               Redraw
             </button>
@@ -186,6 +193,15 @@ function OpenFlow({ flow }: { flow: Flow }) {
           </button>
           <button type="button" className="ui-button" onClick={() => setDeleting(true)}>
             Delete
+          </button>
+          <button
+            type="button"
+            className="ui-button"
+            aria-pressed={chatShown}
+            title={chatShown ? "Hide this flow's chat" : "Show this flow's chat"}
+            onClick={() => setChatShown(!chatShown)}
+          >
+            Chat
           </button>
         </div>
       </header>
@@ -262,7 +278,7 @@ function OpenFlow({ flow }: { flow: Flow }) {
       {deleting && (
         <Confirm
           title={`Delete “${flow.title}”?`}
-          body="Its notes go with it. An agent can draw it again from the code."
+          body="Its notes and its chat go with it. An agent can draw it again from the code."
           confirmLabel="Delete flow"
           busyLabel="Deleting…"
           onConfirm={remove}

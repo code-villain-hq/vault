@@ -379,3 +379,53 @@
   flex: 1;
   min-width: 0;
 }
+
+/* A flow's own chat, on the right (FLOW-13), shaped as the epic's chat. */
+.flow-chat {
+  flex: none;
+  min-width: 300px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  overflow: hidden;
+}
+.flow-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 0 18px;
+  font-size: var(--type-ui-small-size);
+}
+.flow-chat-head b {
+  white-space: nowrap;
+  color: var(--fg);
+  font-weight: 600;
+  font-size: var(--type-ui-size);
+}
+.flow-chat-head .flow-muted {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow-chat .pane-stack {
+  flex: 1;
+}
+.flow-chat-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  margin: 0;
+  line-height: 1.55;
+}
+.flow-chat-empty .ui-field {
+  width: 100%;
+  resize: vertical;
+}

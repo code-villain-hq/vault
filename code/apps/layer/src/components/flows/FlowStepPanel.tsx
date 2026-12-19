@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api } from "../../lib/api";
 import { copyText } from "../../lib/clipboard";
 import {
-  askInChat,
+  askInFlowChat,
   dataDiff,
   formatMs,
   msSoFar,
@@ -36,7 +36,7 @@ export function FlowStepPanel({ flow, order, at }: { flow: Flow; order: number[]
 
   const ask = (prompt: string) => {
     failure.clear();
-    askInChat(prompt).catch(failure.fail);
+    askInFlowChat(flow.id, prompt).catch(failure.fail);
   };
   const add = async () => {
     const text = note.trim();

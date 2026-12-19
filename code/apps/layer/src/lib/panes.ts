@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useStore } from "../store";
 import { fleetAgents, taskAgents } from "./derive";
+import { isFlowChat } from "./derive";
 import { isHenchman } from "./lair";
 import { isRoutineRun } from "./routines";
 import type { PaneInfo } from "./types";
@@ -18,10 +19,13 @@ import type { PaneInfo } from "./types";
 export function usePanesOf(taskId: string): { panes: PaneInfo[]; ids: string[] } {
   // The store keeps each pane that did not change (`refreshPanes`), so
   // compared item by item this is the same list until one of these moves.
-  // The Henchman is a chat with a tab of its own (HEN-2), not one of Chat's.
+  // The Henchman is a chat with a tab of its own (HEN-2), not one of Chat's,
+  // and a flow's chat sits beside its flow (FLOW-13).
   const panes = useStore(
     useShallow((s) =>
-      s.panes.filter((p) => p.task_id === taskId && !isHenchman(p) && !isRoutineRun(p)),
+      s.panes.filter(
+        (p) => p.task_id === taskId && !isHenchman(p) && !isRoutineRun(p) && !isFlowChat(p),
+      ),
     ),
   );
   // What depends on which panes there are, not on what they are doing,

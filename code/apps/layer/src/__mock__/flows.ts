@@ -3,6 +3,7 @@
  * with two routes, a branch, a note and one step whose file changed since;
  * none in the empty world.
  */
+import type { PaneInfo } from "../lib/types";
 import type { Flow, FlowStep } from "../lib/types-flows";
 
 type Args = Record<string, unknown>;
@@ -185,7 +186,7 @@ function longFlow(): Flow {
   };
 }
 
-export function flowAnswers(seeded: boolean) {
+export function flowAnswers(seeded: boolean, chatIn: (room: string, args: Args) => PaneInfo) {
   let flows: Flow[] = seeded ? [signIn(), longFlow()] : [];
   let next = 2;
   const find = (a: Args) => {
@@ -198,6 +199,13 @@ export function flowAnswers(seeded: boolean) {
     flow_delete: (a: Args) => {
       flows = flows.filter((f) => f.id !== a.id);
       return null;
+    },
+    flow_chat: (a: Args) => {
+      const room = () => `flow-${Math.random().toString(16).slice(2, 10).padEnd(8, "0")}`;
+      if (!a.id) return chatIn(room(), a);
+      const f = find(a);
+      f.chat ??= room();
+      return chatIn(f.chat, a);
     },
     flow_note_add: (a: Args) => {
       const f = find(a);
