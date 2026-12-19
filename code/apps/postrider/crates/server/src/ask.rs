@@ -21,9 +21,9 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use chrono::{Local, Utc};
 use code_villain_claude::mcp::{self, Called, Tools};
 use code_villain_claude::{App, Failure, Question, bearer};
+use code_villain_time::{TimeZone, Timestamp};
 use mail_parser::MessageParser;
 use postrider_domain::{Answer, Asked, FolderLink, FolderRole, MailAccount, MailSummary};
 use serde_json::{Value, json};
@@ -458,7 +458,9 @@ impl Asking {
             let _ = writeln!(
                 found,
                 "{} · {} <{}> · {} — {} [account {}, folder {}, uid {}]",
-                mail.date.with_timezone(&Local).format("%a %e %b %Y %H:%M"),
+                mail.date
+                    .to_zoned_datetime(TimeZone::system())
+                    .strftime("%a %e %b %Y %H:%M"),
                 mail.from_name,
                 mail.from_address,
                 mail.subject,
@@ -829,7 +831,7 @@ impl Asking {
                     folder: place.name.clone(),
                     path: place.path.clone(),
                     about: about.clone(),
-                    created_at: Utc::now(),
+                    created_at: Timestamp::now(),
                 };
                 self.mail.add_reading_rule(&rule).await.map_err(kept)?;
                 done.reading_made.push(rule.id);
@@ -1169,7 +1171,7 @@ pub(crate) fn as_read(raw: &[u8], account_id: Uuid, at_most: usize) -> String {
         from_address: String::new(),
         subject: String::new(),
         snippet: String::new(),
-        date: Utc::now(),
+        date: Timestamp::now(),
         seen: true,
         flagged: false,
         to_name: None,
@@ -1275,7 +1277,10 @@ async fn prompt(
         }
         let _ = writeln!(sorting, "- {}: {rules}", account.name);
     }
-    let now = Local::now().format("%A, %e %B %Y, %H:%M");
+    let now = Timestamp::now()
+        .to_zoned_datetime(TimeZone::system())
+        .strftime("%A, %e %B %Y, %H:%M")
+        .to_string();
     format!(
         "You are Postrider, the mail and calendar app on this Mac. The person asks you \
          something about their mail, or tells you what to do, in the field at the foot of \

@@ -23,7 +23,7 @@ use std::sync::{Mutex, OnceLock};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use chrono::{DateTime, Duration, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use mail_parser::MessageParser;
 use postrider_domain::{FolderRole, MailSummary, Parcel, ParcelDelivered, ParcelState, Parcels};
 use uuid::Uuid;
@@ -208,7 +208,7 @@ impl Mail {
             String,
             String,
             String,
-            chrono::DateTime<Utc>,
+            Timestamp,
             bool,
             bool,
         );
@@ -312,7 +312,7 @@ impl Mail {
         })
         .await
         .map_err(|error| AppError::internal(format!("reading parcels: {error}")))?;
-        let marks: Marks = sqlx::query_as::<_, (String, DateTime<Utc>)>(
+        let marks: Marks = sqlx::query_as::<_, (String, Timestamp)>(
             "SELECT key, created_at FROM delivered_parcels WHERE workspace_id = $1",
         )
         .bind(workspace_id)
@@ -332,23 +332,19 @@ impl Mail {
             .flat_map(|(mail, seen)| seen.iter().map(move |sighting| (mail, sighting)))
             .collect();
         ordered.sort_by_key(|(mail, _)| mail.date);
-        let parcels = gather(ordered, &marks, Utc::now());
+        let parcels = gather(ordered, &marks, Timestamp::now());
         Ok(Parcels { parcels })
     }
 }
 
 /// The parcels you said came, by key, and when you said so.
-type Marks = HashMap<String, DateTime<Utc>>;
+type Marks = HashMap<String, Timestamp>;
 
 /// One parcel per number, oldest mail first in: its newest mail, the
 /// furthest state any mail gave it, and the link to follow it. An order
 /// without a number is one parcel with the number its shop gives it later.
 /// One you said came is delivered from then on, until a mail says so too.
-fn gather(
-    ordered: Vec<(&MailSummary, &Sighting)>,
-    marks: &Marks,
-    now: DateTime<Utc>,
-) -> Vec<Parcel> {
+fn gather(ordered: Vec<(&MailSummary, &Sighting)>, marks: &Marks, now: Timestamp) -> Vec<Parcel> {
     struct Gathered {
         parcel: Parcel,
         shop: String,
@@ -438,8 +434,8 @@ fn gather(
         let last = parcel.mail.date;
         let age = now - parcel.marked_at.map_or(last, |at| at.max(last));
         match parcel.state {
-            ParcelState::Delivered => age < Duration::days(DELIVERED_DAYS),
-            _ => age < Duration::days(STALE_DAYS),
+            ParcelState::Delivered => age < SignedDuration::from_hours(24 * DELIVERED_DAYS),
+            _ => age < SignedDuration::from_hours(24 * STALE_DAYS),
         }
     });
     parcels.sort_by(|a, b| {
@@ -1243,7 +1239,7 @@ mod tests {
             from_address: from.into(),
             subject: String::new(),
             snippet: String::new(),
-            date: Utc::now() - Duration::days(days),
+            date: Timestamp::now() - SignedDuration::from_hours(24 * days),
             seen: true,
             flagged: false,
             to_name: None,
@@ -1399,7 +1395,7 @@ mod tests {
         let parcels = gather(
             vec![(&old, &ordered[0]), (&new, &numbered[0])],
             &Marks::new(),
-            Utc::now(),
+            Timestamp::now(),
         );
         assert_eq!(parcels.len(), 1);
         assert_eq!(parcels[0].number.as_deref(), Some("00123456789012345678"));
@@ -1410,7 +1406,7 @@ mod tests {
         );
 
         // Alone, the order is followed on the shop's page for it.
-        let parcels = gather(vec![(&old, &ordered[0])], &Marks::new(), Utc::now());
+        let parcels = gather(vec![(&old, &ordered[0])], &Marks::new(), Timestamp::now());
         assert_eq!(
             parcels[0].track_url.as_deref(),
             Some("https://www.shop.example/p/order/detail.html?orderId=1234567890123456&x=1")
@@ -1421,7 +1417,7 @@ mod tests {
         let parcels = gather(
             vec![(&old, &ordered[0]), (&elsewhere, &ordered[0])],
             &Marks::new(),
-            Utc::now(),
+            Timestamp::now(),
         );
         assert_eq!(parcels.len(), 2);
     }
@@ -1460,7 +1456,7 @@ mod tests {
 
     #[test]
     fn a_parcel_takes_its_newest_mail_and_furthest_state() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let seen = |state| Sighting {
             number: Some("00340434123456789012".into()),
             order: None,
@@ -1492,7 +1488,7 @@ mod tests {
 
     #[test]
     fn a_parcel_you_said_came_is_delivered_until_you_take_it_back() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let seen = |number: Option<&str>| Sighting {
             number: number.map(Into::into),
             order: Some("123456".into()),
@@ -1525,7 +1521,7 @@ mod tests {
         assert_eq!(parcels[0].key, "shop.example 123456");
 
         // It goes a week after you said so.
-        let week_ago = now - Duration::days(8);
+        let week_ago = now - SignedDuration::from_hours(24 * 8);
         assert!(gather(vec![(&mail, &order)], &marked(week_ago), now).is_empty());
 
         // Taken back, it's on its way again, by its number.

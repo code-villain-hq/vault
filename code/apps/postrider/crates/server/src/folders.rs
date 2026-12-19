@@ -20,7 +20,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use futures::future::join_all;
 use futures::{StreamExt, TryStreamExt, stream};
 use postrider_domain::{
@@ -593,7 +593,7 @@ impl Mail {
             String,
             String,
             String,
-            DateTime<Utc>,
+            Timestamp,
             bool,
             bool,
         );
@@ -1027,7 +1027,7 @@ mod tests {
             from_address: "noreply@netcup.test".into(),
             subject: "Ihre Rechnung für November".into(),
             snippet: "Den Betrag buchen wir am 5. November ab.".into(),
-            date: Utc::now(),
+            date: Timestamp::now(),
             seen: true,
             flagged: false,
             to_name: Some("Kristina".into()),

@@ -11,8 +11,8 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
 use code_villain_claude::{Adapter, Question};
+use code_villain_time::Timestamp;
 use postrider_domain::MailAccount;
 use uuid::Uuid;
 
@@ -45,10 +45,10 @@ pub struct ReadingRule {
     /// Finishes "mail that looks like …": "an invoice".
     pub about: String,
     /// Mail that came before isn't read for it.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
-type Row = (Uuid, Uuid, String, String, String, DateTime<Utc>);
+type Row = (Uuid, Uuid, String, String, String, Timestamp);
 
 fn rule((id, account_id, folder, path, about, created_at): Row) -> ReadingRule {
     ReadingRule {
@@ -351,7 +351,7 @@ mod tests {
             folder: "Rechnungen".into(),
             path: "Rechnungen".into(),
             about: "an invoice".into(),
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
         }];
         let read = vec![(4, "a@b".into(), "Subject: Invoice 12".into())];
         let fence = Fence::new();

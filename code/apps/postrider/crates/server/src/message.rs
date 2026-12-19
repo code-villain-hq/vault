@@ -288,7 +288,7 @@ fn file_name(part: &MessagePart<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Utc;
+    use code_villain_time::Timestamp;
     use uuid::Uuid;
 
     fn summary() -> MailSummary {
@@ -300,7 +300,7 @@ mod tests {
             from_address: "anna@example.test".into(),
             subject: "Layer for our team?".into(),
             snippet: String::new(),
-            date: Utc::now(),
+            date: Timestamp::now(),
             seen: false,
             flagged: false,
             to_name: None,

@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use async_imap::types::{Fetch, Flag, NameAttribute};
 use base64::Engine;
-use chrono::{DateTime, NaiveDate, Utc};
+use code_villain_time::{Date, Timestamp};
 use futures::TryStreamExt;
 use postrider_domain::FolderRole;
 use sqlx::PgPool;
@@ -380,7 +380,7 @@ pub async fn sync_inbox(
             if !seen_uids.insert(uid) {
                 continue;
             }
-            let arrived = fetch.internal_date().map(|d| d.with_timezone(&Utc));
+            let arrived = arrived_at(fetch);
             let summary = summarize(fetch.body().unwrap_or_default(), arrived);
             sqlx::query(
                 "INSERT INTO inbox_mails \
@@ -1443,7 +1443,7 @@ pub struct Filed {
 pub async fn filed(
     session: &mut Session,
     folder: &str,
-    since: NaiveDate,
+    since: Date,
     at_most: usize,
     kept: &HashSet<i64>,
     kept_validity: i64,
@@ -1451,7 +1451,7 @@ pub async fn filed(
     let mailbox = session.examine(folder).await?;
     let validity = i64::from(mailbox.uid_validity.unwrap_or(0));
     let mut there: Vec<i64> = session
-        .uid_search(format!("SINCE {}", since.format("%d-%b-%Y")))
+        .uid_search(format!("SINCE {}", since.strftime("%d-%b-%Y")))
         .await?
         .into_iter()
         .map(i64::from)
@@ -1559,7 +1559,7 @@ async fn lines(
             let Some(uid) = fetch.uid.map(i64::from) else {
                 continue;
             };
-            let arrived = fetch.internal_date().map(|d| d.with_timezone(&Utc));
+            let arrived = arrived_at(fetch);
             read.insert(uid, summarize(fetch.body().unwrap_or_default(), arrived));
         }
     }
@@ -1582,7 +1582,7 @@ async fn lines(
 #[derive(Clone)]
 pub struct Headed {
     pub uid: u32,
-    pub arrived: Option<DateTime<Utc>>,
+    pub arrived: Option<Timestamp>,
     pub seen: bool,
     pub header: Vec<u8>,
 }
@@ -1671,7 +1671,7 @@ async fn fetch_headers(
             };
             headed.push(Headed {
                 uid,
-                arrived: fetch.internal_date().map(|d| d.with_timezone(&Utc)),
+                arrived: arrived_at(fetch),
                 seen: is_seen(fetch),
                 header: fetch.header().unwrap_or_default().to_vec(),
             });
@@ -1697,7 +1697,7 @@ pub struct Summary {
     pub to_name: String,
     pub subject: String,
     pub snippet: String,
-    pub date: DateTime<Utc>,
+    pub date: Timestamp,
     /// Its Message-ID, without the brackets; empty when it has none.
     pub message_id: String,
     /// Whom it answers, and where it goes in a conversation.
@@ -1758,7 +1758,7 @@ impl Threading {
 /// Reads the list's line from the start of a mail: who it's from, its
 /// subject, the start of its text on one line, and when it came (when the
 /// server got it, else its Date).
-pub fn summarize(raw: &[u8], arrived: Option<DateTime<Utc>>) -> Summary {
+pub fn summarize(raw: &[u8], arrived: Option<Timestamp>) -> Summary {
     let message = mail_parser::MessageParser::new().parse(raw);
     let from = message
         .as_ref()
@@ -1795,14 +1795,14 @@ pub fn summarize(raw: &[u8], arrived: Option<DateTime<Utc>>) -> Summary {
     let dated = message
         .as_ref()
         .and_then(|m| m.date())
-        .and_then(|d| DateTime::from_timestamp(d.to_timestamp(), 0));
+        .and_then(|d| Timestamp::from_second(d.to_timestamp()).ok());
     Summary {
         from_name,
         from_address,
         to_name,
         subject,
         snippet,
-        date: arrived.or(dated).unwrap_or_else(Utc::now),
+        date: arrived.or(dated).unwrap_or_else(Timestamp::now),
         message_id: message
             .as_ref()
             .and_then(|m| m.message_id())
@@ -1888,6 +1888,13 @@ impl AsyncWrite for Stream {
             Stream::Plain(s) => Pin::new(s).poll_shutdown(cx),
         }
     }
+}
+
+/// When the server says a mail arrived. async-imap hands it over as chrono's
+/// type; only its second is read, so nothing else here uses chrono.
+fn arrived_at(fetch: &async_imap::types::Fetch) -> Option<Timestamp> {
+    let date = fetch.internal_date()?;
+    Timestamp::from_second(date.timestamp()).ok()
 }
 
 #[cfg(test)]
@@ -2024,7 +2031,7 @@ mod tests {
         assert_eq!(summary.from_address, "anna@example.test");
         assert_eq!(summary.subject, "Contract draft");
         assert_eq!(summary.snippet, "Hi Michael, the contract is attached.");
-        assert_eq!(summary.date.to_rfc3339(), "2026-11-02T08:12:00+00:00");
+        assert_eq!(summary.date.to_string(), "2026-11-02T08:12:00Z");
     }
 
     #[test]

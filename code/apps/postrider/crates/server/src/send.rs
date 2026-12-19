@@ -27,7 +27,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use chrono::{DateTime, Local};
+use code_villain_time::{TimeZone, Timestamp};
 use lettre::address::Envelope;
 use lettre::message::header::{Bcc, Cc, ContentType, To};
 use lettre::message::{Attachment, Mailbox, Mailboxes, MessageBuilder, MultiPart, SinglePart};
@@ -609,10 +609,10 @@ fn text_of(original: &mail_parser::Message<'_>) -> String {
 fn when(original: &mail_parser::Message<'_>) -> Option<String> {
     original
         .date()
-        .and_then(|date| DateTime::from_timestamp(date.to_timestamp(), 0))
+        .and_then(|date| Timestamp::from_second(date.to_timestamp()).ok())
         .map(|date| {
-            date.with_timezone(&Local)
-                .format("%a, %-d %b %Y at %H:%M")
+            date.to_zoned_datetime(TimeZone::system())
+                .strftime("%a, %-d %b %Y at %H:%M")
                 .to_string()
         })
 }

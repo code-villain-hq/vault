@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use postrider_domain::{AccountState, FolderRole, MailAccount, MailSummary};
 use uuid::Uuid;
 
@@ -444,7 +444,7 @@ impl Mail {
             String,
             String,
             String,
-            DateTime<Utc>,
+            Timestamp,
             bool,
             bool,
         );
@@ -545,7 +545,7 @@ impl Mail {
             String,
             String,
             String,
-            DateTime<Utc>,
+            Timestamp,
             bool,
             bool,
             i64,
@@ -809,7 +809,7 @@ impl Mail {
                 .map(|line| pick(&line.summary).as_str())
                 .collect()
         };
-        let dates: Vec<DateTime<Utc>> = read.lines.iter().map(|line| line.summary.date).collect();
+        let dates: Vec<Timestamp> = read.lines.iter().map(|line| line.summary.date).collect();
         let seen: Vec<bool> = read.lines.iter().map(|line| line.seen).collect();
         let flagged: Vec<bool> = read.lines.iter().map(|line| line.flagged).collect();
         let kept = sqlx::query(
@@ -991,7 +991,7 @@ type KeptRow = (
     String,
     String,
     String,
-    DateTime<Utc>,
+    Timestamp,
     bool,
     bool,
 );

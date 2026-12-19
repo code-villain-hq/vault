@@ -10,7 +10,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use postrider_domain::{AccountState, Listing, MailSummary, MarkMail};
 use uuid::Uuid;
 
@@ -124,16 +124,7 @@ impl Mail {
         let accounts = self.accounts(workspace_id).await?;
         let ids: Vec<Uuid> = accounts.iter().map(|account| account.id).collect();
         let mut found: HashMap<Uuid, Vec<MailSummary>> = HashMap::new();
-        type Row = (
-            Uuid,
-            i64,
-            String,
-            String,
-            String,
-            String,
-            DateTime<Utc>,
-            bool,
-        );
+        type Row = (Uuid, i64, String, String, String, String, Timestamp, bool);
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT account_id, uid, from_name, from_address, subject, snippet, date, seen \
              FROM inbox_mails WHERE account_id = ANY($1) AND flagged",

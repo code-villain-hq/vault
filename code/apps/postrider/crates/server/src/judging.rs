@@ -38,7 +38,7 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::{TimeDelta, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 
 use code_villain_claude::{Adapter, Question};
 use postrider_domain::{AccountState, MailAccount};
@@ -175,9 +175,9 @@ async fn judge_account(
     if again {
         judge.newsletters(&place, None).await?;
     } else if due {
-        let since = Utc::now() - TimeDelta::days(NEWSLETTERS_SINCE);
+        let since = Timestamp::now() - SignedDuration::from_hours(24 * NEWSLETTERS_SINCE);
         judge
-            .newsletters(&place, Some(since.format("%d-%b-%Y").to_string()))
+            .newsletters(&place, Some(since.strftime("%d-%b-%Y").to_string()))
             .await?;
     }
     while !rows.is_empty() {

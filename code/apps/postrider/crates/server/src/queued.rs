@@ -11,7 +11,7 @@
 //! A mail moved shows in its new folder at once, under a UID below zero
 //! until its server gives it its own; moved back, it shows where it was.
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use postrider_domain::{AccountState, AccountStatus, MailAccount};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -36,7 +36,7 @@ struct Held {
     to_name: String,
     subject: String,
     snippet: String,
-    date: DateTime<Utc>,
+    date: Timestamp,
     seen: bool,
     flagged: bool,
     refs: Option<Vec<String>>,

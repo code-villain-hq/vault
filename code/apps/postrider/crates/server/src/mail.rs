@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use futures::future::BoxFuture;
 use postrider_domain::{AccountState, AccountStatus, Inbox, MailAccount, MailSummary, Message};
 use serde::Deserialize;
@@ -297,7 +297,7 @@ impl Mail {
             String,
             String,
             String,
-            DateTime<Utc>,
+            Timestamp,
             bool,
             bool,
             String,
@@ -386,7 +386,7 @@ impl Mail {
         uid: i64,
     ) -> Result<Message, AppError> {
         let account = self.account(workspace_id, account_id).await?;
-        type Row = (String, String, String, String, DateTime<Utc>, bool, bool);
+        type Row = (String, String, String, String, Timestamp, bool, bool);
         let row: Option<Row> = sqlx::query_as(
             "SELECT from_name, from_address, subject, snippet, date, seen, flagged \
              FROM inbox_mails WHERE account_id = $1 AND uid = $2",

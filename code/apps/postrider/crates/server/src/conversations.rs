@@ -21,7 +21,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use postrider_domain::{AccountState, Conversation, FolderRole, MailAccount, MailSummary};
 use uuid::Uuid;
 
@@ -141,16 +141,16 @@ impl Mail {
     /// Brings what's kept of an account's Sent and Archive up to date.
     /// Returns whether it changed.
     async fn keep_filed(&self, account: &MailAccount) -> Result<bool, String> {
-        let oldest: Option<DateTime<Utc>> =
+        let oldest: Option<Timestamp> =
             sqlx::query_scalar("SELECT min(date) FROM inbox_mails WHERE account_id = $1")
                 .bind(account.id)
                 .fetch_one(&self.pool)
                 .await
                 .map_err(|e| e.to_string())?;
-        let now = Utc::now();
-        let since = (oldest.unwrap_or(now).min(now) - TimeDelta::days(BEFORE_DAYS))
-            .max(now - TimeDelta::days(FURTHEST_DAYS))
-            .date_naive();
+        let now = Timestamp::now();
+        let since = (oldest.unwrap_or(now).min(now) - SignedDuration::from_hours(24 * BEFORE_DAYS))
+            .max(now - SignedDuration::from_hours(24 * FURTHEST_DAYS))
+            .date_in(&code_villain_time::TimeZone::UTC);
         let places = self.places(account).await.map_err(|f| f.message())?;
         let mut changed = false;
         let mut read = 0;
@@ -269,7 +269,7 @@ impl Mail {
             String,
             String,
             String,
-            DateTime<Utc>,
+            Timestamp,
             bool,
         );
         let rows: Vec<Row> = sqlx::query_as(
@@ -430,7 +430,7 @@ pub(crate) struct Thread {
     pub name: String,
     /// Whom it's with, by [`party`].
     pub parties: Vec<String>,
-    pub date: DateTime<Utc>,
+    pub date: Timestamp,
 }
 
 impl Thread {
@@ -519,7 +519,7 @@ pub(crate) fn group(mails: &[Thread]) -> Vec<usize> {
 /// the subjects as written differ. Two notices alike from a shop stay two.
 fn by_subject(a: &Thread, b: &Thread) -> bool {
     a.parties.iter().any(|party| b.parties.contains(party))
-        && (a.date - b.date).abs() <= TimeDelta::days(WITHIN_DAYS)
+        && (a.date - b.date).abs() <= SignedDuration::from_hours(24 * WITHIN_DAYS)
         && (a.subject != b.subject || !a.refs.is_empty() || !b.refs.is_empty())
 }
 
@@ -560,7 +560,7 @@ mod tests {
     const SHOP: &str = "kontakt@penstore.test";
 
     /// October `day`, at `hour`.
-    fn at(day: u32, hour: u32) -> DateTime<Utc> {
+    fn at(day: u32, hour: u32) -> Timestamp {
         format!("2026-10-{day:02}T{hour:02}:00:00Z")
             .parse()
             .unwrap()
@@ -571,7 +571,7 @@ mod tests {
         uid: i64,
         from: &str,
         subject: &str,
-        when: DateTime<Utc>,
+        when: Timestamp,
     ) -> MailSummary {
         MailSummary {
             account_id: Uuid::nil(),
@@ -731,7 +731,7 @@ mod tests {
                     4,
                     SHOP,
                     "Re: Your order has shipped",
-                    at(1, 9) + TimeDelta::days(45),
+                    at(1, 9) + SignedDuration::from_hours(24 * 45),
                 ),
                 joins("o3@penstore.test", &[], &[ME]),
             ),
@@ -747,7 +747,7 @@ mod tests {
                     6,
                     ME,
                     "Your order has shipped",
-                    at(1, 9) - TimeDelta::days(60),
+                    at(1, 9) - SignedDuration::from_hours(24 * 60),
                 ),
                 joins("o0@lazarski.test", &[], &[SHOP]),
             ),

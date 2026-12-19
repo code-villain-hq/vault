@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -38,8 +38,8 @@ pub struct MailAccount {
     /// What mail sent from it is signed with, below a "-- " line. Empty:
     /// nothing.
     pub signature: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// A new account, as the server keeps it once it signed in.
@@ -175,8 +175,8 @@ pub struct Calendar {
     /// chose: by the calendar's address on the server.
     #[ts(type = "Record<string, string>")]
     pub accounts: BTreeMap<String, Uuid>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// What a client may change of the calendar server: whose colour each
@@ -328,7 +328,7 @@ pub struct MailSummary {
     pub subject: String,
     /// The start of the text, on one line.
     pub snippet: String,
-    pub date: DateTime<Utc>,
+    pub date: Timestamp,
     /// Read (`\Seen`), on the server.
     pub seen: bool,
     /// Flagged (`\Flagged`), to come back to.
@@ -678,8 +678,8 @@ pub struct Attachment {
 #[ts(export)]
 pub struct Event {
     pub title: String,
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: Timestamp,
+    pub end: Timestamp,
     /// All day: `start` and `end` are the day's bounds.
     pub all_day: bool,
     /// The calendar it's in, as Radicale names it.
@@ -696,7 +696,7 @@ pub struct Day {
     /// Why the calendar couldn't be read, when it couldn't.
     pub error: Option<String>,
     /// When it couldn't: when `events` were read, the last time it could.
-    pub read_at: Option<DateTime<Utc>>,
+    pub read_at: Option<Timestamp>,
 }
 
 fn invalid<T>(message: impl Into<String>) -> Result<T, ValidationError> {
@@ -831,7 +831,7 @@ pub struct Newsletter {
     /// Its newest mail in Newsletters, to open.
     #[ts(type = "number")]
     pub newest_uid: i64,
-    pub newest: DateTime<Utc>,
+    pub newest: Timestamp,
 }
 
 /// The Newsletters page: every account's, least read first. An account
@@ -1048,7 +1048,7 @@ pub struct Parcel {
     pub track_url: Option<String>,
     pub state: ParcelState,
     /// When you said it came, while no mail has: its state is then yours.
-    pub marked_at: Option<DateTime<Utc>>,
+    pub marked_at: Option<Timestamp>,
     /// What says it came: its number, else its shop and order.
     pub key: String,
     /// The newest mail that names it: who sent it, and when.

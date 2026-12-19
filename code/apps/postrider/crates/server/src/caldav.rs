@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Query, State};
-use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
+use code_villain_time::{SignedDuration, TimeZone, Timestamp, civil};
 use postrider_domain::{Calendar, Day, Event, MailAccount, ServerCalendar};
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
@@ -93,8 +93,8 @@ impl Server {
     pub async fn events(
         &self,
         calendar: &Found,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: Timestamp,
+        to: Timestamp,
     ) -> Result<Vec<Parsed>, String> {
         let (start, end) = (caldav_time(from), caldav_time(to));
         let body = format!(
@@ -217,8 +217,8 @@ fn is_placeholder(name: &str) -> bool {
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
 }
 
-fn caldav_time(time: DateTime<Utc>) -> String {
-    time.format("%Y%m%dT%H%M%SZ").to_string()
+fn caldav_time(time: Timestamp) -> String {
+    time.strftime("%Y%m%dT%H%M%SZ").to_string()
 }
 
 fn last_segment(href: &str) -> String {
@@ -265,8 +265,8 @@ pub fn account_for<'a>(
 #[derive(Debug, Clone, PartialEq)]
 pub struct Parsed {
     pub title: String,
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: Timestamp,
+    pub end: Timestamp,
     pub all_day: bool,
 }
 
@@ -332,9 +332,9 @@ pub fn parse_ics(text: &str) -> Vec<Parsed> {
 #[derive(Default)]
 struct Draft {
     title: Option<String>,
-    start: Option<(DateTime<Utc>, bool)>,
-    end: Option<(DateTime<Utc>, bool)>,
-    duration: Option<chrono::Duration>,
+    start: Option<(Timestamp, bool)>,
+    end: Option<(Timestamp, bool)>,
+    duration: Option<SignedDuration>,
     cancelled: bool,
 }
 
@@ -348,8 +348,11 @@ impl Draft {
         // anyone keeps, and adding it would panic: it's left out.
         let end = match (self.end, self.duration) {
             (Some((end, _)), _) => end,
-            (None, Some(duration)) => start.checked_add_signed(duration)?,
-            (None, None) if all_day => start.checked_add_signed(chrono::Duration::days(1))?,
+            (None, Some(duration)) => start.checked_add(duration).ok()?.into(),
+            (None, None) if all_day => start
+                .checked_add(SignedDuration::from_hours(24))
+                .ok()?
+                .into(),
             (None, None) => start,
         };
         Some(Parsed {
@@ -393,39 +396,38 @@ fn unescape(value: &str) -> String {
 }
 
 /// A DTSTART or DTEND, and whether it's a whole day.
-fn parse_time(
-    value: &str,
-    kind: Option<&str>,
-    tzid: Option<&str>,
-) -> Option<(DateTime<Utc>, bool)> {
+fn parse_time(value: &str, kind: Option<&str>, tzid: Option<&str>) -> Option<(Timestamp, bool)> {
     let value = value.trim();
     if kind.is_some_and(|k| k.eq_ignore_ascii_case("DATE")) || value.len() == 8 {
-        let date = NaiveDate::parse_from_str(value, "%Y%m%d").ok()?;
-        return Some((local(date.and_hms_opt(0, 0, 0)?)?, true));
+        let date = civil::Date::strptime("%Y%m%d", value).ok()?;
+        return Some((local(date.to_datetime(civil::Time::midnight()))?, true));
     }
     if let Some(utc) = value.strip_suffix('Z') {
-        let time = NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S").ok()?;
-        return Some((time.and_utc(), false));
+        let time = civil::DateTime::strptime("%Y%m%dT%H%M%S", utc).ok()?;
+        return Some((in_zone(&TimeZone::UTC, time)?, false));
     }
-    let time = NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S").ok()?;
+    let time = civil::DateTime::strptime("%Y%m%dT%H%M%S", value).ok()?;
     let zoned = tzid
-        .and_then(|id| id.parse::<chrono_tz::Tz>().ok())
-        .and_then(|tz| tz.from_local_datetime(&time).earliest())
-        .map(|t| t.with_timezone(&Utc));
+        .and_then(|id| TimeZone::get(id).ok())
+        .and_then(|tz| in_zone(&tz, time));
     Some((zoned.or_else(|| local(time))?, false))
 }
 
 /// A time on this Mac's clock.
-fn local(time: NaiveDateTime) -> Option<DateTime<Utc>> {
-    chrono::Local
-        .from_local_datetime(&time)
-        .earliest()
-        .map(|t| t.with_timezone(&Utc))
+fn local(time: civil::DateTime) -> Option<Timestamp> {
+    in_zone(&TimeZone::system(), time)
+}
+
+/// The moment a wall-clock time is in a zone: the earlier of the two in the
+/// hour the clocks go back.
+fn in_zone(zone: &TimeZone, time: civil::DateTime) -> Option<Timestamp> {
+    let zoned = zone.to_ambiguous_zoned_datetime(time).earlier().ok()?;
+    Some(zoned.timestamp().into())
 }
 
 /// `PT1H30M`, `P1D`, `-PT15M`, `P1W`. One too long to count is as long as
 /// a duration can be, so the event it ends is left out.
-fn parse_duration(value: &str) -> Option<chrono::Duration> {
+fn parse_duration(value: &str) -> Option<SignedDuration> {
     let (negative, value) = match value.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, value.strip_prefix('+').unwrap_or(value)),
@@ -460,8 +462,8 @@ fn parse_duration(value: &str) -> Option<chrono::Duration> {
         }
     }
     let duration = seconds
-        .and_then(chrono::Duration::try_seconds)
-        .unwrap_or(chrono::Duration::MAX);
+        .map(SignedDuration::from_secs)
+        .unwrap_or(SignedDuration::MAX);
     Some(if negative { -duration } else { duration })
 }
 
@@ -579,8 +581,8 @@ pub fn parse_xml(xml: &str) -> Result<Node, String> {
 
 #[derive(Deserialize)]
 pub struct DayParams {
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
+    from: Timestamp,
+    to: Timestamp,
 }
 
 /// `GET /api/w/{workspace}/day?from=&to=`: the events in a day (the web
@@ -591,7 +593,7 @@ pub async fn day(
     member: Member,
     Query(params): Query<DayParams>,
 ) -> Result<Json<Day>, AppError> {
-    if params.to <= params.from || params.to - params.from > chrono::Duration::days(42) {
+    if params.to <= params.from || params.to - params.from > SignedDuration::from_hours(24 * 42) {
         return Err(AppError::invalid("A day is from a time to a later one."));
     }
     let Some((calendar, accounts)) = kept(&state, member.actor.workspace_id).await? else {
@@ -651,8 +653,8 @@ async fn kept_day(
     state: &AppState,
     calendar_id: Uuid,
     day: &DayParams,
-) -> Result<Option<(Vec<Event>, DateTime<Utc>)>, AppError> {
-    let kept: Option<(serde_json::Value, DateTime<Utc>)> = sqlx::query_as(
+) -> Result<Option<(Vec<Event>, Timestamp)>, AppError> {
+    let kept: Option<(serde_json::Value, Timestamp)> = sqlx::query_as(
         "SELECT events, read_at FROM kept_days \
          WHERE calendar_id = $1 AND day_from = $2 AND day_to = $3",
     )
@@ -719,8 +721,8 @@ async fn read_day(
     state: &AppState,
     calendar: &Calendar,
     accounts: &[MailAccount],
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
+    from: Timestamp,
+    to: Timestamp,
 ) -> Result<Vec<Event>, String> {
     let server = sign_in(state, calendar).await?;
     let mut events = Vec::new();
@@ -741,8 +743,8 @@ async fn list_calendars(
     accounts: &[MailAccount],
 ) -> Result<Vec<ServerCalendar>, String> {
     let server = sign_in(state, calendar).await?;
-    let from = Utc::now();
-    let to = from + chrono::Duration::days(AHEAD_DAYS);
+    let from = Timestamp::now();
+    let to = from + SignedDuration::from_hours(24 * AHEAD_DAYS);
     let mut listed = Vec::new();
     for found in server.calendars().await? {
         let hue =
@@ -791,10 +793,13 @@ mod tests {
         let events = parse_ics(ics);
         assert_eq!(events.len(), 2);
         assert_eq!(events[0].title, "Standup, team");
-        assert_eq!(events[0].start.to_rfc3339(), "2026-11-02T08:30:00+00:00");
-        assert_eq!(events[0].end.to_rfc3339(), "2026-11-02T08:45:00+00:00");
+        assert_eq!(events[0].start.to_string(), "2026-11-02T08:30:00Z");
+        assert_eq!(events[0].end.to_string(), "2026-11-02T08:45:00Z");
         assert!(events[1].all_day);
-        assert_eq!(events[1].end - events[1].start, chrono::Duration::days(1));
+        assert_eq!(
+            events[1].end - events[1].start,
+            SignedDuration::from_hours(24)
+        );
     }
 
     #[test]
@@ -815,13 +820,13 @@ mod tests {
         }
         assert_eq!(
             parse_duration("P1W2DT3H4M5S"),
-            Some(chrono::Duration::seconds(9 * 86400 + 3 * 3600 + 4 * 60 + 5))
+            Some(SignedDuration::from_secs(9 * 86400 + 3 * 3600 + 4 * 60 + 5))
         );
         assert_eq!(parse_duration("PTH"), None);
         let events = parse_ics(&event("PT90M"));
         assert_eq!(
             events[0].end - events[0].start,
-            chrono::Duration::minutes(90)
+            SignedDuration::from_mins(90)
         );
     }
 
@@ -881,8 +886,8 @@ mod tests {
             hue,
             position: 0,
             signature: String::new(),
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
+            created_at: Timestamp::now(),
+            updated_at: Timestamp::now(),
         };
         let accounts = [
             account("Lazarski", "michael@lazarski.test", 2),

@@ -44,8 +44,8 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use chrono::{DateTime, TimeDelta, Utc};
 use code_villain_net::Reach;
+use code_villain_time::{SignedDuration, Timestamp};
 use futures::future::join_all;
 use lettre::message::Mailbox;
 use lettre::message::header::ContentType;
@@ -237,7 +237,7 @@ enum Way {
 #[derive(Debug, Clone)]
 struct Sent {
     uid: u32,
-    arrived: DateTime<Utc>,
+    arrived: Timestamp,
     seen: bool,
     name: String,
     address: String,
@@ -488,7 +488,7 @@ impl Mail {
         place: &Place,
         address: &str,
     ) -> Result<Vec<String>, Failure> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let kept = self
             .lock_newsletter_headers()
             .get(&(account.id, place.path.clone()))
@@ -516,7 +516,7 @@ impl Mail {
     async fn newsletters_of(
         &self,
         account: &MailAccount,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<Vec<Newsletter>, Failure> {
         let Some(place) = self.newsletters_folder(account).await? else {
             return Ok(Vec::new());
@@ -1029,7 +1029,7 @@ fn percent_decoded(text: &str) -> String {
 /// Newsletters by sender: how much each sent, how much of it was opened,
 /// and how often it writes. Addresses whose newest mail gives the same
 /// name at the same domain are one sender.
-fn by_sender(account_id: Uuid, sent: Vec<Sent>, now: DateTime<Utc>) -> Vec<Newsletter> {
+fn by_sender(account_id: Uuid, sent: Vec<Sent>, now: Timestamp) -> Vec<Newsletter> {
     let mut by_address: HashMap<String, Vec<Sent>> = HashMap::new();
     for mail in sent {
         by_address
@@ -1052,7 +1052,7 @@ fn by_sender(account_id: Uuid, sent: Vec<Sent>, now: DateTime<Utc>) -> Vec<Newsl
             let newest = mails.iter().max_by_key(|mail| (mail.arrived, mail.uid))?;
             let oldest = mails.iter().map(|mail| mail.arrived).min()?;
             // A week at least, or one mail yesterday reads as daily.
-            let weeks = (now - oldest).num_minutes().max(7 * 24 * 60) / 60;
+            let weeks = (now - oldest).as_mins().max(7 * 24 * 60) / 60;
             let sent = count(mails.len());
             let mut names: Vec<String> = Vec::new();
             let mut addresses: Vec<String> = Vec::new();
@@ -1075,7 +1075,9 @@ fn by_sender(account_id: Uuid, sent: Vec<Sent>, now: DateTime<Utc>) -> Vec<Newsl
                 recent: count(
                     mails
                         .iter()
-                        .filter(|mail| now - mail.arrived <= TimeDelta::days(RECENT))
+                        .filter(|mail| {
+                            now - mail.arrived <= SignedDuration::from_hours(24 * RECENT)
+                        })
                         .count(),
                 ),
                 per_week: f64::from(sent) * 168.0
@@ -1148,7 +1150,7 @@ pub async fn list(
     member: Member,
 ) -> Result<Json<Newsletters>, AppError> {
     let accounts = state.mail.accounts(member.actor.workspace_id).await?;
-    let now = Utc::now();
+    let now = Timestamp::now();
     let read = join_all(
         accounts
             .iter()
@@ -1728,10 +1730,10 @@ mod tests {
         assert_eq!(percent_decoded("100%"), "100%");
     }
 
-    fn mail(uid: u32, days_ago: i64, seen: bool, address: &str, now: DateTime<Utc>) -> Sent {
+    fn mail(uid: u32, days_ago: i64, seen: bool, address: &str, now: Timestamp) -> Sent {
         Sent {
             uid,
-            arrived: now - TimeDelta::days(days_ago),
+            arrived: now - SignedDuration::from_hours(24 * days_ago),
             seen,
             name: address.split('@').next().unwrap().into(),
             address: address.into(),
@@ -1745,7 +1747,7 @@ mod tests {
         Sent {
             name: sender_name(Some(name), address),
             sender: sender_of(&sender_name(Some(name), address), address),
-            ..mail(uid, days_ago, seen, address, Utc::now())
+            ..mail(uid, days_ago, seen, address, Timestamp::now())
         }
     }
 
@@ -1796,7 +1798,7 @@ mod tests {
 
     #[test]
     fn the_addresses_one_sender_writes_from_are_one_row() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let sent = vec![
             from(
                 1,
@@ -1856,7 +1858,7 @@ mod tests {
 
     #[test]
     fn a_sender_that_writes_as_several_keeps_every_name() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let as_who = |uid, days_ago, name: &str| Sent {
             name: name.into(),
             ..mail(
@@ -1888,7 +1890,7 @@ mod tests {
 
     #[test]
     fn senders_are_counted_and_the_least_read_come_first() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut sent: Vec<Sent> = (0..60)
             .map(|day| mail(day, i64::from(day), false, "daily@shop.test", now))
             .collect();
