@@ -14,8 +14,6 @@ use code_villain_desktop::{LocalPostgres, LocalServer};
 use serde::Serialize;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
-use tauri::AppHandle;
-use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Mutex;
 use tokio::sync::broadcast::error::RecvError;
 use uuid::Uuid;
@@ -42,15 +40,13 @@ struct Running {
 /// Held by the app. Commands wait on the lock while Almanac starts.
 pub struct ThisMac {
     dir: PathBuf,
-    app: AppHandle,
     running: Arc<Mutex<Result<Option<Running>, String>>>,
 }
 
 impl ThisMac {
-    pub fn new(dir: PathBuf, app: AppHandle) -> Self {
+    pub fn new(dir: PathBuf) -> Self {
         Self {
             dir,
-            app,
             running: Arc::new(Mutex::new(Ok(None))),
         }
     }
@@ -62,10 +58,9 @@ impl ThisMac {
             .try_lock_owned()
             .expect("nothing else has it at launch");
         let dir = self.dir.clone();
-        let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
             if dir.join("postgres").join("data").exists() {
-                *running = start(&dir, &app).await.map(Some);
+                *running = start(&dir).await.map(Some);
             }
         });
     }
@@ -87,7 +82,7 @@ impl ThisMac {
     pub async fn start_here(&self, name: &str, workspace: &str) -> Result<Place, String> {
         let mut guard = self.running.lock().await;
         if !matches!(*guard, Ok(Some(_))) {
-            *guard = start(&self.dir, &self.app).await.map(Some);
+            *guard = start(&self.dir).await.map(Some);
         }
         let running = guard
             .as_mut()
@@ -133,11 +128,11 @@ impl ThisMac {
     }
 }
 
-async fn start(dir: &Path, app: &AppHandle) -> Result<Running, String> {
+async fn start(dir: &Path) -> Result<Running, String> {
     let postgres = LocalPostgres::start(&dir.join("postgres"), POSTGRES_PORT)
         .await
         .map_err(|e| e.to_string())?;
-    match start_server(dir, app, &postgres).await {
+    match start_server(dir, &postgres).await {
         Ok((server, pool, session)) => Ok(Running {
             postgres,
             server,
@@ -153,7 +148,6 @@ async fn start(dir: &Path, app: &AppHandle) -> Result<Running, String> {
 
 async fn start_server(
     dir: &Path,
-    app: &AppHandle,
     postgres: &LocalPostgres,
 ) -> Result<(LocalServer, PgPool, Option<(Uuid, String)>), String> {
     let url = postgres
@@ -172,7 +166,7 @@ async fn start_server(
         .map_err(|e| e.to_string())?;
 
     let mut state = AppState::new(pool.clone(), false, Claude::new(None)).on_this_mac();
-    notify(app.clone(), &state);
+    notify(&state);
     if cfg!(debug_assertions) {
         // `bun run dev:desktop` shows the web app from Vite.
         state = state.allowing_origin("http://localhost:5177");
@@ -214,12 +208,12 @@ async fn start_server(
 }
 
 /// Reminders as they come due, as notifications.
-fn notify(app: AppHandle, state: &AppState) {
+fn notify(state: &AppState) {
     let mut due = state.due.subscribe();
     tauri::async_runtime::spawn(async move {
         loop {
             match due.recv().await {
-                Ok(reminder) => ring(&app, &reminder.topic, &reminder.title),
+                Ok(reminder) => ring(&reminder.topic, &reminder.title),
                 Err(RecvError::Lagged(_)) => {}
                 Err(RecvError::Closed) => break,
             }
@@ -229,14 +223,10 @@ fn notify(app: AppHandle, state: &AppState) {
 
 /// A reminder's notification: the topic's name over what to do. A server's
 /// reminders ring here too, from the web app (`ringing.tsx`). Outside an
-/// app bundle, in `tauri dev`, the plugin shows it.
-pub fn ring(app: &AppHandle, topic: &str, title: &str) {
-    if code_villain_notify::show(topic, title) {
-        return;
-    }
-    let shown = app.notification().builder().title(topic).body(title).show();
-    if let Err(error) = shown {
-        tracing::warn!("couldn't show a reminder: {error}");
+/// app bundle, in `tauri dev`, the kit's fallback shows it.
+pub fn ring(topic: &str, title: &str) {
+    if !code_villain_notify::show(topic, title) {
+        code_villain_notify::show_unbundled(topic, title);
     }
 }
 

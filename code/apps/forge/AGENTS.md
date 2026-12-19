@@ -143,8 +143,8 @@ Rust tests need Postgres running (`bun run db`); `DATABASE_URL` comes from
   app signed in to, each with its own session.
 - `apps/desktop`: Tauri shell. `this_mac.rs` starts Forge on Postgres for
   the workspaces on this Mac, with `code/kit/desktop`. The inbox's
-  notifications go through its `notify` command, with `code/kit/notify`:
-  the notification plugin's never show on macOS.
+  notifications go through its `notify` command, with `code/kit/notify`
+  (tauri-plugin-notification's never show on macOS).
   Its window's Content-Security-Policy is in `tauri.conf.json`: a new kind
   of load (another host, a frame, a worker, wasm, eval) needs its directive
   there, or the installed app blocks it. `dev:desktop` shows Vite's page,

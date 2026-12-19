@@ -77,8 +77,8 @@ fn mac_user_name() -> String {
 
 /// A server's reminder come due, rung here as this Mac's own are.
 #[tauri::command]
-fn ring(app: tauri::AppHandle, topic: String, title: String) {
-    this_mac::ring(&app, &topic, &title);
+fn ring(topic: String, title: String) {
+    this_mac::ring(&topic, &title);
 }
 
 /// Whether Claude Code on this Mac can answer for the server at `origin`.
@@ -112,7 +112,6 @@ fn main() {
         )
         .init();
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -120,7 +119,7 @@ fn main() {
             code_villain_notify::ask();
             let data = app.path().app_data_dir()?;
             app.manage(Here::new(data.join("claude")));
-            app.manage(ThisMac::new(data, app.handle().clone()));
+            app.manage(ThisMac::new(data));
             app.state::<ThisMac>().resume();
             Ok(())
         })

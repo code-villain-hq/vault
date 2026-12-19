@@ -5,13 +5,13 @@
 
 #![allow(deprecated)] // UserNotifications requires a bundle; this is the fallback.
 
-use std::sync::{Once, OnceLock};
+use std::sync::Once;
 
 use objc2::rc::{autoreleasepool, Retained};
-use objc2::runtime::{AnyObject, Imp, ProtocolObject, Sel};
-use objc2::{define_class, msg_send, sel, AnyThread, ClassType, DefinedClass};
+use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::{define_class, msg_send, AnyThread, DefinedClass};
 use objc2_foundation::{
-    NSBundle, NSDictionary, NSObject, NSObjectProtocol, NSString, NSUserNotification, NSUserNotificationActivationType,
+    NSDictionary, NSObject, NSObjectProtocol, NSString, NSUserNotification, NSUserNotificationActivationType,
     NSUserNotificationCenter, NSUserNotificationCenterDelegate,
 };
 use tauri::{AppHandle, Emitter, Runtime};
@@ -54,46 +54,6 @@ define_class!(
         }
     }
 );
-
-/// What `-[NSBundle bundleIdentifier]` answered before the swap.
-static ORIGINAL: OnceLock<Imp> = OnceLock::new();
-
-type BundleIdentifier = unsafe extern "C-unwind" fn(*mut NSBundle, Sel) -> *mut NSString;
-
-/// The main bundle answers Terminal's identifier, so the legacy center has an
-/// app to post a dev build's banners under, as notify-rust's
-/// `set_application` did. Swapped once, before the first banner; every other
-/// bundle still answers its own.
-pub(super) fn borrow_terminals_bundle_id() {
-    static SWAP: Once = Once::new();
-    SWAP.call_once(|| {
-        let Some(method) = NSBundle::class().instance_method(sel!(bundleIdentifier)) else {
-            return;
-        };
-        if ORIGINAL.set(method.implementation()).is_err() {
-            return;
-        }
-        let answer: BundleIdentifier = bundle_identifier;
-        // SAFETY: `answer` has the signature of -[NSBundle bundleIdentifier],
-        // and for every bundle but the main one it calls the original.
-        unsafe { method.set_implementation(std::mem::transmute::<BundleIdentifier, Imp>(answer)) };
-    });
-}
-
-unsafe extern "C-unwind" fn bundle_identifier(this: *mut NSBundle, cmd: Sel) -> *mut NSString {
-    if std::ptr::eq(this.cast_const(), Retained::as_ptr(&NSBundle::mainBundle())) {
-        return Retained::autorelease_return(NSString::from_str("com.apple.Terminal"));
-    }
-    match ORIGINAL.get() {
-        Some(original) => {
-            // SAFETY: the original is -[NSBundle bundleIdentifier] itself.
-            let original = unsafe { std::mem::transmute::<Imp, BundleIdentifier>(*original) };
-            // SAFETY: called as the runtime called us.
-            unsafe { original(this, cmd) }
-        }
-        None => std::ptr::null_mut(),
-    }
-}
 
 pub(super) fn post<R: Runtime>(app: AppHandle<R>, title: &str, body: &str, target: &str) {
     autoreleasepool(|_| {

@@ -25,7 +25,6 @@ uuid.workspace = true
 # The plugin settings in tauri.conf.json are compiled in as JSON.
 serde_json.workspace = true
 tauri-plugin-deep-link = "2.6"
-tauri-plugin-notification = "2.6"
 tauri-plugin-opener = "2.7"
 
 [lints]

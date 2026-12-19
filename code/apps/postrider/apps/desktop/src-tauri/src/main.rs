@@ -9,8 +9,7 @@
 mod files;
 mod this_mac;
 
-use tauri::{AppHandle, Manager, RunEvent, State};
-use tauri_plugin_notification::NotificationExt;
+use tauri::{Manager, RunEvent, State};
 use this_mac::{Place, ThisMac};
 use tracing_subscriber::EnvFilter;
 
@@ -20,15 +19,12 @@ async fn this_mac(this_mac: State<'_, ThisMac>) -> Result<Option<Place>, String>
     this_mac.place().await
 }
 
-/// A notification for new mail. Outside an app bundle, in `tauri dev`, the
-/// plugin shows it: its own never show on macOS (`code/kit/notify`).
+/// A notification for new mail, from `code/kit/notify`; in `tauri dev`,
+/// outside an app bundle, its fallback.
 #[tauri::command]
-fn notify(app: AppHandle, title: String, body: String) {
-    if code_villain_notify::show(&title, &body) {
-        return;
-    }
-    if let Err(error) = app.notification().builder().title(title).body(body).show() {
-        tracing::warn!("couldn't show a notification: {error}");
+fn notify(title: String, body: String) {
+    if !code_villain_notify::show(&title, &body) {
+        code_villain_notify::show_unbundled(&title, &body);
     }
 }
 
@@ -40,7 +36,6 @@ fn main() {
         )
         .init();
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             // New mail notifies: macOS asks once whether it may.

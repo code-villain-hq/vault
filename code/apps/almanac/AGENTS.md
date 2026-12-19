@@ -383,7 +383,7 @@ shape.
 `reminders.rs` looks every 30 seconds for reminders that are on, notify,
 and are due (at their time, or at nine), marks them told for that date,
 and sends them on `AppState::due`. The desktop app (`this_mac.rs`) turns
-them into notifications, with `code/kit/notify`: the notification plugin's
+them into notifications, with `code/kit/notify`: tauri-plugin-notification's
 never show on macOS. A server with no Mac listening marks nothing.
 
 A server's reminders ring from the desktop app's copy (`ringing.tsx`), offline

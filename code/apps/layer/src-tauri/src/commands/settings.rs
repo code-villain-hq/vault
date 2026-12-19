@@ -242,7 +242,7 @@ fn banner_inner<R: Runtime>(
     // A dev build has no bundle id macOS will attribute a notification to:
     // without one a `tauri dev` banner is delivered to nobody.
     if tauri::is_dev() {
-        legacy_banner::borrow_terminals_bundle_id();
+        code_villain_notify::borrow_terminals_bundle_id();
     }
     let post: BannerPost = {
         let app = app.clone();

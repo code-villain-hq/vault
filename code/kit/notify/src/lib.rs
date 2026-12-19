@@ -63,6 +63,25 @@ fn shown(title: &str, body: &str, opens: Option<&str>) -> bool {
     }
 }
 
+/// For `tauri dev`, where `show` can't: shows `title` over `body` through
+/// the older notification center, under Terminal's identifier, since a
+/// process outside an app bundle has none macOS will show one for. No
+/// sound and no click. Nothing on other systems.
+pub fn show_unbundled(title: &str, body: &str) {
+    #[cfg(target_os = "macos")]
+    unbundled::post(title, body);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (title, body);
+}
+
+/// Makes the main bundle answer Terminal's identifier, once, so the older
+/// notification center has an app to show an unbundled process's
+/// notifications under (`show_unbundled`; Layer's own, with clicks).
+pub fn borrow_terminals_bundle_id() {
+    #[cfg(target_os = "macos")]
+    unbundled::borrow_terminals_bundle_id();
+}
+
 /// What a click on a notification from `show_opening` does with its `opens`.
 /// Set once, before `ask`.
 pub fn on_open(opened: impl Fn(String) + Send + Sync + 'static) {
@@ -220,6 +239,66 @@ mod mac {
             Some(error) => error.localizedDescription().to_string(),
             None => "turned off in System Settings → Notifications".into(),
         }
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod unbundled {
+    #![allow(deprecated)] // NSUserNotificationCenter: only for a process with no bundle.
+
+    use std::sync::{Once, OnceLock};
+
+    use objc2::rc::Retained;
+    use objc2::runtime::{Imp, Sel};
+    use objc2::{ClassType, sel};
+    use objc2_foundation::{NSBundle, NSString, NSUserNotification, NSUserNotificationCenter};
+
+    /// What `-[NSBundle bundleIdentifier]` answered before the swap.
+    static ORIGINAL: OnceLock<Imp> = OnceLock::new();
+
+    type BundleIdentifier = unsafe extern "C-unwind" fn(*mut NSBundle, Sel) -> *mut NSString;
+
+    pub fn borrow_terminals_bundle_id() {
+        static SWAP: Once = Once::new();
+        SWAP.call_once(|| {
+            let Some(method) = NSBundle::class().instance_method(sel!(bundleIdentifier)) else {
+                return;
+            };
+            if ORIGINAL.set(method.implementation()).is_err() {
+                return;
+            }
+            let answer: BundleIdentifier = bundle_identifier;
+            // SAFETY: `answer` has the signature of -[NSBundle
+            // bundleIdentifier], and for every bundle but the main one it
+            // calls the original.
+            unsafe {
+                method.set_implementation(std::mem::transmute::<BundleIdentifier, Imp>(answer))
+            };
+        });
+    }
+
+    unsafe extern "C-unwind" fn bundle_identifier(this: *mut NSBundle, cmd: Sel) -> *mut NSString {
+        if std::ptr::eq(this.cast_const(), Retained::as_ptr(&NSBundle::mainBundle())) {
+            return Retained::autorelease_return(NSString::from_str("com.apple.Terminal"));
+        }
+        match ORIGINAL.get() {
+            Some(original) => {
+                // SAFETY: the original is -[NSBundle bundleIdentifier] itself.
+                let original = unsafe { std::mem::transmute::<Imp, BundleIdentifier>(*original) };
+                // SAFETY: called as the runtime called this one.
+                unsafe { original(this, cmd) }
+            }
+            None => std::ptr::null_mut(),
+        }
+    }
+
+    pub fn post(title: &str, body: &str) {
+        borrow_terminals_bundle_id();
+        let notification = NSUserNotification::new();
+        notification.setTitle(Some(&NSString::from_str(title)));
+        notification.setInformativeText(Some(&NSString::from_str(body)));
+        NSUserNotificationCenter::defaultUserNotificationCenter()
+            .deliverNotification(&notification);
     }
 }
 

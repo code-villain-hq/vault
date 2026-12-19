@@ -4,7 +4,8 @@
 UserNotifications. tauri-plugin-notification posts through
 NSUserNotificationCenter, which macOS no longer shows: an app that uses it
 never appears in System Settings → Notifications, and nothing it sends
-shows. Almanac's reminders, Forge's inbox and Layer's banners use this kit.
+shows. Almanac's reminders, Forge's inbox, Postrider's new mail and Layer's
+banners use this kit; none of them has the plugin.
 
 ## Layout
 
@@ -12,16 +13,19 @@ shows. Almanac's reminders, Forge's inbox and Layer's banners use this kit.
   once and remembers. `show(title, body)` shows it with the sound, and
   while the app is in front too (`Presenter`, the center's delegate). False
   outside an app bundle (`tauri dev`, where UserNotifications would throw)
-  and off the Mac, so the app falls back to the plugin. `show_opening`
+  and off the Mac, so the app falls back to `show_unbundled`. `show_opening`
   also carries what a click opens, in the notification's `userInfo`, and
-  hands it to `on_open` (Layer's banners).
+  hands it to `on_open` (Layer's banners). `show_unbundled` is the
+  fallback for `tauri dev`: the older center, under Terminal's identifier
+  (`borrow_terminals_bundle_id`, which swaps the main bundle's
+  `bundleIdentifier`), with no sound or click. Layer adds clicks to it in
+  its own `legacy_banner.rs`.
 
 ## Using it in an app
 
 - Depend on it from the desktop crate, call `ask` in the app's setup, and
-  `show` where the app notified with the plugin, keeping the plugin for
-  when it returns false. A web app notifies through a command of the
-  desktop app that calls it (Forge's `notify`), not the plugin's JS.
+  `show`, and `show_unbundled` when it returns false. A web app notifies
+  through a command of the desktop app that calls it (Forge's `notify`).
 - For clicks, set `on_open` before `ask`. Copies of one app opened with
   `open -n` (Layer's profiles) share one bundle identifier, so macOS may
   hand a click to another copy.

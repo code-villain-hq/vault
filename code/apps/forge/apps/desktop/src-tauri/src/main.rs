@@ -13,8 +13,7 @@ mod this_mac;
 
 use code_villain_claude::{Answered, ClaudeCodeInfo, HandedQuestion, Here};
 use forge_server::drift::here::{FORGE, MCP_PATH};
-use tauri::{AppHandle, Manager, RunEvent, State};
-use tauri_plugin_notification::NotificationExt;
+use tauri::{Manager, RunEvent, State};
 use this_mac::{Place, ThisMac};
 
 /// Keychain entries are named after the app, one per server.
@@ -72,15 +71,12 @@ fn mac_user_name() -> String {
     this_mac::account_name()
 }
 
-/// A notification for the inbox. Outside an app bundle, in `tauri dev`, the
-/// plugin shows it: its own never show on macOS (`code/kit/notify`).
+/// A notification for the inbox, from `code/kit/notify`; in `tauri dev`,
+/// outside an app bundle, its fallback.
 #[tauri::command]
-fn notify(app: AppHandle, title: String, body: String) {
-    if code_villain_notify::show(&title, &body) {
-        return;
-    }
-    if let Err(error) = app.notification().builder().title(title).body(body).show() {
-        tracing::warn!("couldn't show a notification: {error}");
+fn notify(title: String, body: String) {
+    if !code_villain_notify::show(&title, &body) {
+        code_villain_notify::show_unbundled(&title, &body);
     }
 }
 
@@ -111,7 +107,6 @@ fn main() {
         .init();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             // The inbox notifies: macOS asks once whether it may.
