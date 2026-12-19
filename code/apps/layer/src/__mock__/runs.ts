@@ -94,6 +94,16 @@ function made(): Run[] {
     // One in five held out with every tool (ECON-3); the rest about 15% cheaper.
     r.held_out = next() < 0.2;
     if (!r.held_out) r.cost *= 0.85;
+    // Watched unless held out; now and then redirected, rarely still needing you (ECON-9).
+    const redirects = !r.held_out && next() < 0.15 ? 1 : 0;
+    r.spared = {
+      held_out: r.held_out,
+      left_out: r.held_out ? [] : ["CronCreate", "NotebookEdit", "Skill"],
+      facts: r.held_out ? [] : ["form_repair:run_tests:pytest"],
+      guarded: !r.held_out,
+      redirects,
+      stuck: redirects && next() < 0.3 ? 1 : 0,
+    };
   }
   // A loop stopped by hand, and a run still on its loop when its agent ended.
   runs.push({

@@ -181,6 +181,11 @@ fn take(app: &AppHandle, pane: &str, g: &Guarded, event: &str) -> Option<String>
                     None => {}
                 }
             }
+            if said.is_some() {
+                if let Some(state) = app.try_state::<crate::commands::AppState>() {
+                    let _ = state.ptys.count_spared(pane, |s| s.redirects += 1);
+                }
+            }
             return said;
         }
         "Stop" => {
@@ -204,7 +209,11 @@ fn take(app: &AppHandle, pane: &str, g: &Guarded, event: &str) -> Option<String>
 fn set_stuck(app: &AppHandle, pane: &str, why: Option<String>) {
     use tauri::Emitter;
     let Some(state) = app.try_state::<crate::commands::AppState>() else { return };
+    let stuck = why.is_some();
     if state.ptys.set_stuck(pane, why).unwrap_or(false) {
+        if stuck {
+            let _ = state.ptys.count_spared(pane, |s| s.stuck += 1);
+        }
         let _ = app.emit("pty:activity", pane);
     }
 }

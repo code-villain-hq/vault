@@ -4039,8 +4039,8 @@ Known gaps:
   removed, with no length.
 - How long a task took is from its start to Finish task. A task left
   unfinished in the app after its pull requests merged keeps counting.
-- Only Claude Code in a terminal has a cost (ECON-1): an agent over ACP
-  names no model on its usage.
+- Only Claude Code, Codex and Copilot CLI in a terminal have a cost
+  (ECON-1): an agent over ACP names no model on its usage.
 - Ctrl+C typed into a terminal agent, if the CLI then exits with a code
   other than 0, reads as failed: only the app asking it to stop counts as
   stopped.
@@ -6422,6 +6422,18 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   tool names, commands cut short, the names of files edited, and a hash
   of each failure, never a file's contents, an edit, a tool's output or
   the prompt.
+- **ECON-9** The Usage view MUST have a Spending less page beside its
+  runs, over the same period, agent and repository. It shows the saving
+  per turn (ECON-3), or how far the measure has got; how many tools are
+  left out and in how many repositories; how many learned facts are
+  given, of how many learned; and how often the loop guard redirected an
+  agent, and how often one still needed you after that (ECON-7). By
+  agent, what a turn cost with every tool and spared, and how many of the
+  20 held-out runs it has. By repository, the tools each agent's launches
+  leave out there, its facts given and still being learned, and the most
+  sessions one agent taught it. Each run MUST record what it was spared:
+  the tools left out, the facts given, whether it was watched, and the
+  loop guard's redirects and stuck notices.
 
 Code: `economy.rs` (a launch's plan, the holdout, the facts' prompt),
 `economy/pricing.rs` (the price table), `economy/tools.rs` (when a tool
@@ -6434,16 +6446,19 @@ transcript), `mcp.rs` (`hook` answers with a redirect),
 `economy/store.rs` (`economy.json`), `commands/notes.rs` (`spared_for`,
 `forget_learned_fact`), `pty.rs` (`log_run` folds), `agents/usage.rs`
 (each reply's model), `runs.rs` (`cost`, `held_out`), `UsageView.tsx`,
-`runs/RunRow.tsx`, `RepoNotes.tsx`.
+`runs/RunRow.tsx`, `runs/SpendingLess.tsx` and `lib/spending.ts` (the
+Spending less page), `RepoNotes.tsx`.
 
 Known gaps:
 - What was learned stays on this Mac, in `economy.json`; a teammate's
   runs teach nothing here.
-- Nothing shows yet which tools a pane started without. The saving is
+- The pane itself does not say which tools it started without; the
+  Spending less page says it per repository, and per run once it ended.
+  Runs that ended before it was kept have none of it. The saving is
   the period's, not a confidence interval: two kinds of work in one
   period weigh unevenly.
-- Only Claude Code's own tools are left out, from a fixed list; another
-  CLI starts with all of its tools. A resumed conversation is left out
+- Only each CLI's own tools are left out, from a fixed list per CLI; any
+  other agent starts with all of its tools. A resumed conversation is left out
   of whatever its repository's list is now.
 - Runs from before this learn nothing; it starts from the next run.
 - Learned facts are TokenEconomizer's free kinds only, three of its six:

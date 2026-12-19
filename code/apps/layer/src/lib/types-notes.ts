@@ -42,4 +42,12 @@ export interface ProjectNotes {
   project_id: string;
   notes: RepoNote[];
   learned: LearnedFact[];
+  /** What each agent's launches here leave out (ECON-9), by agent id. */
+  left_out: Record<string, LeftOut>;
+}
+
+/** One agent's launches in a repository: the tools they leave out, learned from `sessions` sessions. */
+export interface LeftOut {
+  sessions: number;
+  tools: string[];
 }

@@ -41,6 +41,12 @@ pub struct Spared {
     /// Watched for going in circles (ECON-6).
     #[serde(default)]
     pub guarded: bool,
+    /// Times the loop guard redirected it (ECON-6).
+    #[serde(default)]
+    pub redirects: u32,
+    /// Times it went on in circles after that, so it needed you (ECON-7).
+    #[serde(default)]
+    pub stuck: u32,
 }
 
 /// What Settings lets a launch be spared.
@@ -70,12 +76,25 @@ pub(crate) fn plan(folder: &Path, agent: &str, repos: Vec<String>, holdout: u32,
     let given = if held_out || !wants.facts { Vec::new() } else { store::given(folder, &repos) };
     let told = told(&given);
     let facts = given.into_iter().map(|(_, id, _)| id).collect();
-    Spared { held_out, left_out, facts, told, repos, guarded: !held_out && wants.guard }
+    Spared { held_out, left_out, facts, told, repos, guarded: !held_out && wants.guard, ..Spared::default() }
 }
 
 /// What Layer learned about a repository's environment (ECON-5).
 pub(crate) fn learned(folder: &Path, repo: &str) -> Vec<facts::LearnedFact> {
     store::facts(folder, repo)
+}
+
+/// One agent's launches in a repository (ECON-9): the tools they leave out,
+/// and the sessions that was learned from.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct LeftOut {
+    pub sessions: u32,
+    pub tools: Vec<String>,
+}
+
+/// What each agent's launches in a repository leave out, by agent.
+pub(crate) fn left_out_by_agent(folder: &Path, repo: &str) -> std::collections::BTreeMap<String, LeftOut> {
+    store::tools(folder, repo)
 }
 
 /// Forget one of them for good. False when there is no such fact.

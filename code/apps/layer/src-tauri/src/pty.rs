@@ -442,7 +442,7 @@ pub struct SpawnOptions {
     /// For a CLI that names its conversation in its window title: the name.
     #[serde(skip)]
     pub title_topic: Option<fn(&str) -> Option<String>>,
-    /// What a Claude Code launch was spared (ECON-2): its run says so, and
+    /// What a Claude Code, Codex or Copilot CLI launch was spared (ECON-2): its run says so, and
     /// its folding learns for the repositories it names.
     #[serde(default)]
     pub spared: Option<crate::economy::Spared>,
@@ -1087,6 +1087,14 @@ impl PtyManager {
         meta.notice_at = Timestamp::now();
         meta.settle();
         Ok(true)
+    }
+
+    /// Count what the loop guard did (ECON-9) on the pane, for its run.
+    pub fn count_spared(&self, id: &str, count: impl FnOnce(&mut crate::economy::Spared)) -> Result<()> {
+        if let Some(spared) = self.get(id)?.meta.lock().info.spared.as_mut() {
+            count(spared);
+        }
+        Ok(())
     }
 
     /// The conversation the agent last said it was in (PANE-14).

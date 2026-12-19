@@ -29,6 +29,7 @@ import {
 } from "../lib/usage";
 import { useNow, useStore } from "../store";
 import { RunRow } from "./runs/RunRow";
+import { SpendingLess } from "./runs/SpendingLess";
 import { TaskTable } from "./runs/TaskTable";
 import { UsageBreakdown } from "./runs/UsageBreakdown";
 import { UsageChart } from "./runs/UsageChart";
@@ -37,6 +38,9 @@ import { Confirm } from "./ui";
 /** What `runs.rs` keeps of each; said once the log is that full (RUN-5). */
 const CAP = 1000;
 const PERIOD_CHOICES = PERIODS.map(String) as `${Period}`[];
+/** The view's pages: its runs, and what spending less came to (ECON-9). */
+const PAGES = ["runs", "spending"] as const;
+type Page = (typeof PAGES)[number];
 
 /**
  * What agents used and what came of it (§22): tokens, their working time,
@@ -55,6 +59,7 @@ export function UsageView() {
   const [period, setPeriod] = useState<Period>(
     () => Number(readOneOf("usagePeriod", PERIOD_CHOICES, "30")) as Period,
   );
+  const [tab, setTab] = useState<Page>(() => readOneOf("usagePage", PAGES, "runs"));
   const [agent, setAgent] = useState<string | null>(null);
   const [repo, setRepo] = useState<string | null>(null);
   const [listing, setListing] = useState(false);
@@ -130,6 +135,25 @@ export function UsageView() {
     <div className="wide runs">
       <div className="wide-head">
         <h2>Usage</h2>
+        {!empty && (
+          <div className="ui-tabs" role="tablist">
+            {PAGES.map((p) => (
+              <button
+                key={p}
+                type="button"
+                role="tab"
+                className="ui-tab"
+                aria-selected={tab === p}
+                onClick={() => {
+                  setTab(p);
+                  write("usagePage", p);
+                }}
+              >
+                {p === "runs" ? "Runs" : "Spending less"}
+              </button>
+            ))}
+          </div>
+        )}
         <span className="sub">
           {runs.length >= CAP ? `the newest ${CAP} runs are kept` : "kept on this Mac only"}
         </span>
@@ -199,6 +223,8 @@ export function UsageView() {
             took. Nothing leaves this Mac.
           </p>
         </div>
+      ) : tab === "spending" ? (
+        <SpendingLess runs={shown} saved={saved} agentName={agentName} />
       ) : (
         <>
           <div className="run-stats">

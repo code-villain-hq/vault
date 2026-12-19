@@ -1413,6 +1413,16 @@ const answer: Record<string, Answer> = {
       project_id: p.id,
       notes: structuredClone(world.notes[p.id] ?? []),
       learned: structuredClone(world.learned[p.id] ?? []),
+      // What each agent leaves out here (ECON-9): the API repository has taught the most.
+      left_out:
+        p.id === "p-api"
+          ? {
+              claude: { sessions: 14, tools: ["CronCreate", "NotebookEdit", "Skill"] },
+              codex: { sessions: 6, tools: ["goals", "view_image"] },
+            }
+          : p.id === "p-web"
+            ? { copilot: { sessions: 3, tools: [] } }
+            : {},
     })),
   add_repo_note: (a) => {
     const list = (world.notes[a.projectId as string] ??= []);

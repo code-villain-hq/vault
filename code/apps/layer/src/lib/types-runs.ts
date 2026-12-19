@@ -23,6 +23,19 @@ export interface RunTokens {
   cached_write: number;
 }
 
+/** What a run was spared (ECON-9), as `economy::Spared` keeps it. */
+export interface RunSpared {
+  held_out: boolean;
+  left_out: string[];
+  /** The learned facts it was given, by id. */
+  facts: string[];
+  guarded: boolean;
+  /** Times the loop guard redirected it. */
+  redirects: number;
+  /** Times it went on in circles after that, and needed you. */
+  stuck: number;
+}
+
 export interface Run {
   /** The pane's id. */
   id: string;
@@ -43,6 +56,8 @@ export interface Run {
   cost: number | null;
   /** Drawn to start with every tool (ECON-3); null where nothing was drawn or left out. */
   held_out: boolean | null;
+  /** What it was spared and how the loop guard went (ECON-9); null before runs kept it. */
+  spared?: RunSpared | null;
   /** Turns it finished. */
   turns: number;
   /** Times it stopped on something only you could answer (RUN-7). */

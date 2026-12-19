@@ -137,6 +137,10 @@ pub struct Run {
     /// nothing was left out or drawn: another CLI, or the setting off.
     #[serde(default)]
     pub held_out: Option<bool>,
+    /// What it was spared and how the loop guard went (ECON-9), for the
+    /// Spending less page. None for a run that ended before it was kept.
+    #[serde(default)]
+    pub spared: Option<crate::economy::Spared>,
     /// Turns it finished: how often it was given something and came back.
     #[serde(default)]
     pub turns: u32,
@@ -309,6 +313,7 @@ fn describe(config: &AppConfig, ended: Ended, on_loop: Option<LoopView>, now: Ti
             },
         }),
         held_out: info.spared.as_ref().map(|s| s.held_out),
+        spared: info.spared.clone(),
         tokens,
         cost,
         turns,
@@ -547,6 +552,7 @@ mod tests {
             tokens: None,
             cost: None,
             held_out: None,
+            spared: None,
             turns: 0,
             asks: 0,
             waited_secs: 0,

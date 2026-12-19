@@ -92,6 +92,20 @@ pub(crate) fn facts(folder: &Path, repo: &str) -> Vec<super::facts::LearnedFact>
     load(folder).repos.remove(repo).map(|r| r.facts.shown()).unwrap_or_default()
 }
 
+/// What each agent's launches here leave out (ECON-9), and how many of its
+/// sessions that was learned from.
+pub(crate) fn tools(folder: &Path, repo: &str) -> BTreeMap<String, super::LeftOut> {
+    let _held = LOCK.lock();
+    let Some(r) = load(folder).repos.remove(repo) else { return BTreeMap::new() };
+    r.tools
+        .into_iter()
+        .map(|(agent, t)| {
+            let tools = t.left_out(&super::tools::candidates(&agent)).into_iter().collect();
+            (agent, super::LeftOut { sessions: t.sessions, tools })
+        })
+        .collect()
+}
+
 /// Forget one of a repository's facts for good (ECON-5). False when it has
 /// no such fact.
 pub(crate) fn forget(folder: &Path, repo: &str, id: &str) -> std::io::Result<bool> {
@@ -194,6 +208,22 @@ mod tests {
         assert!(both.contains(&"TodoWrite".to_string()));
         assert!(left_out(&folder, "codex", &[api]).is_empty(), "another agent learns for itself");
         assert!(left_out(&folder, "claude", &[]).is_empty());
+    }
+
+    #[test]
+    fn a_repository_shows_what_each_agent_leaves_out_and_how_many_sessions_taught_it() {
+        let folder = temp_dir();
+        let api = "github.com/acme/api".to_string();
+        for _ in 0..5 {
+            learn(&folder, "claude", std::slice::from_ref(&api), &quiet(), &[], &BTreeSet::new()).unwrap();
+        }
+        learn(&folder, "codex", std::slice::from_ref(&api), &quiet(), &[], &BTreeSet::new()).unwrap();
+        let by_agent = tools(&folder, &api);
+        assert_eq!(by_agent["claude"].sessions, 5);
+        assert_eq!(by_agent["claude"].tools, left_out(&folder, "claude", std::slice::from_ref(&api)));
+        assert_eq!(by_agent["codex"].sessions, 1);
+        assert!(by_agent["codex"].tools.is_empty(), "one session is not enough");
+        assert!(tools(&folder, "github.com/acme/web").is_empty());
     }
 
     #[test]

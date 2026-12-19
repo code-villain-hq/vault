@@ -131,6 +131,8 @@ pub struct ProjectNotes {
     pub notes: Vec<RepoNote>,
     /// What Layer learned from its sessions' commands (ECON-5).
     pub learned: Vec<crate::economy::facts::LearnedFact>,
+    /// What each agent's launches here leave out (ECON-9), by agent.
+    pub left_out: std::collections::BTreeMap<String, crate::economy::LeftOut>,
 }
 
 /// Every registered repository's notes, each measured (MEM-6).
@@ -146,6 +148,7 @@ pub async fn list_repo_notes(app: AppHandle) -> Result<Vec<ProjectNotes>> {
                 project_id: p.id.clone(),
                 notes: notes_of(state, p),
                 learned: crate::economy::learned(state.config.folder(), &repo_key(p)),
+                left_out: crate::economy::left_out_by_agent(state.config.folder(), &repo_key(p)),
             })
             .collect())
     })

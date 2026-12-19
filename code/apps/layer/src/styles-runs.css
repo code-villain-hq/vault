@@ -309,3 +309,61 @@ button.plan-limit:hover {
 .plan-window.danger {
   color: var(--status-danger-ink);
 }
+/* Spending less (ECON-9): stacked tables, the measure's progress, the tools as chips. */
+.spend h3 {
+  font-size: var(--type-ui-small-size);
+  font-weight: 600;
+  color: var(--muted);
+  margin: 22px 0 8px;
+}
+.spend .faint,
+.spend-hint,
+.spend-empty {
+  color: var(--faint);
+}
+.spend-hint,
+.spend-empty {
+  font-size: var(--type-ui-small-size);
+  margin: 8px 0 0;
+}
+.spend-warn {
+  color: var(--status-warn-ink);
+}
+.spend-table td {
+  vertical-align: top;
+}
+.spend-table td.spend-tools {
+  white-space: normal;
+  text-align: left;
+}
+.spend-table td.spend-tools .ui-chip {
+  display: inline-block;
+  padding: 0 7px;
+  margin: 0 4px 3px 0;
+}
+.spend-progress {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  color: var(--faint);
+}
+.spend-progress i {
+  display: block;
+  width: 96px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+}
+.spend-progress b {
+  display: block;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+}
+.spend-table th:nth-child(2) {
+  text-align: left;
+}
+.runs .wide-head .ui-tabs {
+  margin-right: 8px;
+}

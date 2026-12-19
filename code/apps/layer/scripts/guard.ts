@@ -703,7 +703,7 @@ const CEILINGS: Record<string, number> = {
   // Oxfmt's line breaks to 683.
   "src/components/BrowserPanel.tsx": 700,
   "src-tauri/src/commands/jira.rs": 1400,
-  "src-tauri/src/pty.rs": 1350,
+  "src-tauri/src/pty.rs": 1360, // the pane counts the loop guard's redirects for its run (ECON-9)
   "src-tauri/src/commands/github.rs": 1100,
   "src-tauri/src/integrations/github.rs": 1050,
   "src-tauri/src/commands/tasks.rs": 1060,
