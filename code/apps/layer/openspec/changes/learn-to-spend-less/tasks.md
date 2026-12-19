@@ -77,6 +77,14 @@ follows the ablation: measure, then the biggest lever first.
         exit code; the answer at the top level. Tried live: the model
         repeated a canary from a PostToolUse answer. Replayed a real
         347-call log.
+  - [x] Facts and pruning: both learn from their logs as they end;
+        Codex gets packages off by `-c` and facts as
+        `developer_instructions`, Copilot `--disable-mcp-server` and its
+        facts with the first prompt. Tried live: Codex 0.179 took the
+        settings (collaboration's tools gone) and repeated a canary from
+        the facts; Copilot 1.0.129 repeated one from the prompt hook.
+- [ ] Cost from Codex's `token_usage_record` and Copilot's
+      `session.usage_record`, so the holdout measures them.
 - [ ] Checks the guard misses: `pnpm --filter … exec vitest`,
       `pnpm run check:ci` are not read as tests or a build (any agent).
 

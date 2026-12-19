@@ -8,6 +8,8 @@
 //! cannot read is passed over; a session read as having no prompt teaches
 //! nothing (`tools::ToolEvidence::after_session`).
 
+pub(crate) mod cli;
+
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -98,18 +100,22 @@ struct OutputBlock {
 
 impl Output {
     fn text(self) -> String {
-        let text = match self {
+        cut(match self {
             Output::Text(t) => t,
             Output::Blocks(blocks) => blocks.into_iter().filter_map(|b| b.text).collect::<Vec<_>>().join("\n"),
-        };
-        let chars = text.chars().count();
-        if chars <= 2 * OUTPUT_KEPT {
-            return text;
-        }
-        let head: String = text.chars().take(OUTPUT_KEPT).collect();
-        let tail: String = text.chars().skip(chars - OUTPUT_KEPT).collect();
-        format!("{head}\n…\n{tail}")
+        })
     }
+}
+
+/// An output, as much of it as is kept.
+fn cut(text: String) -> String {
+    let chars = text.chars().count();
+    if chars <= 2 * OUTPUT_KEPT {
+        return text;
+    }
+    let head: String = text.chars().take(OUTPUT_KEPT).collect();
+    let tail: String = text.chars().skip(chars - OUTPUT_KEPT).collect();
+    format!("{head}\n…\n{tail}")
 }
 
 fn read_file(path: &Path, from: Timestamp, to: Timestamp, prompts: bool, session: &mut Session) {

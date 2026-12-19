@@ -6334,6 +6334,15 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   planning, questions, subagents and tool search are never left out, nor
   is any MCP tool. A tool's schema goes with every request whether or
   not it is called; Settings → Agents turns this off, on by default.
+  Codex and Copilot CLI MUST be spared the same way, by the same
+  evidence, from their own logs (Codex's rollout, Copilot's
+  `events.jsonl`), each agent learning for itself. Codex leaves out whole
+  packages by its `-c` settings, after TokenEconomizer: collaboration
+  (subagents), goals, and looking at images; never the web or asking the
+  user. Copilot CLI leaves out MCP servers none of whose tools it called
+  (`--disable-mcp-server`): its GitHub one and those in its
+  `mcp-config.json`, never Layer's, since Copilot sends every MCP tool
+  whole.
 - **ECON-3** One Claude Code start in five MUST be held out: it starts
   with every tool and still teaches, so a tool the work comes to need
   comes back, and its runs are what the others' cost is measured
@@ -6342,7 +6351,8 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   period's cost over its turns on each side, once each side has 20 priced
   runs; before that, how many each has. A held-out start is also given
   no learned facts (ECON-4) and no loop guard (ECON-6). Codex and Copilot
-  CLI starts are drawn the same way, for the loop guard alone.
+  CLI starts are drawn the same way; until their cost is read, their
+  saving is not shown.
 - **ECON-4** Claude Code in a task's terminal MUST start knowing what
   earlier sessions in the task's repositories kept running into, as
   learned facts added to its system prompt, learned from each run's shell
@@ -6368,6 +6378,10 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   occurs, or is prevented, in 40% of at least 4 sessions that do what it
   is about, at most 20 facts and 1,500 characters a repository, and
   never one that reads as advice to stop, skip, verify or finish.
+  Codex and Copilot CLI's shell commands teach the same facts, and they
+  are given them: Codex as its developer instructions (`-c
+  developer_instructions`), Copilot CLI with a pane's first prompt (the
+  prompt hook's `additionalContext`), since it has no argument for them.
   Settings → Agents turns this off, on by default.
 - **ECON-5** Each repository's Notes MUST show its learned facts, the
   ones given to new sessions first, each with how many sessions showed

@@ -64,10 +64,11 @@ fn save(folder: &Path, evidence: &Evidence) -> std::io::Result<()> {
 /// The tools to leave out of an agent's launch in these repositories: only
 /// those every one of them would leave out, since one agent works in all.
 pub(crate) fn left_out(folder: &Path, agent: &str, repos: &[String]) -> Vec<String> {
+    let offered = super::tools::candidates(agent);
     let _held = LOCK.lock();
     let evidence = load(folder);
     let mut each = repos.iter().map(|key| {
-        evidence.repos.get(key).and_then(|r| r.tools.get(agent)).map(ToolEvidence::left_out).unwrap_or_default()
+        evidence.repos.get(key).and_then(|r| r.tools.get(agent)).map(|t| t.left_out(&offered)).unwrap_or_default()
     });
     let Some(first) = each.next() else { return Vec::new() };
     each.fold(first, |all, one| all.intersection(&one).cloned().collect::<BTreeSet<_>>()).into_iter().collect()
@@ -114,12 +115,13 @@ pub(crate) fn learn(
     observed: &[Observation],
     given: &BTreeSet<String>,
 ) -> std::io::Result<()> {
+    let offered = super::tools::candidates(agent);
     let _held = LOCK.lock();
     let mut evidence = load(folder);
     let at = code_villain_time::Timestamp::now().as_millisecond();
     for key in repos {
         let repo = evidence.repos.entry(key.clone()).or_default();
-        repo.tools.entry(agent.to_string()).or_default().after_session(session);
+        repo.tools.entry(agent.to_string()).or_default().after_session(session, &offered);
         repo.facts.after_session(observed, given, at);
     }
     save(folder, &evidence)

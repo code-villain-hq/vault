@@ -4,7 +4,7 @@
 //! Copilot CLI's, which post the same hooks. One redirect, through the
 //! PostToolUse hook's answer; then the pane needs the person. Never a stop.
 
-mod logs;
+pub(crate) mod logs;
 mod rules;
 mod spiral;
 mod tail;
@@ -55,6 +55,8 @@ struct Watch {
     /// Which turn this is, so a late verdict reaches only its own.
     turn_id: u64,
     usual: Usual,
+    /// Copilot CLI was given its facts with a prompt.
+    told: bool,
 }
 
 static WATCHING: LazyLock<Mutex<HashMap<String, Arc<Mutex<Watch>>>>> = LazyLock::new(Default::default);
@@ -116,9 +118,22 @@ fn guarded(app: &AppHandle, pane: &str) -> Option<Guarded> {
 /// Take one hook post. The hook's answer, when there is something to tell
 /// the agent. Blocking: it reads the agent's log.
 pub(crate) fn hook(app: &AppHandle, pane: &str, event: &str) -> Option<serde_json::Value> {
-    let g = guarded(app, pane)?;
-    let said = take(app, pane, &g, event)?;
-    Some(answer(g.log, event, &said))
+    let told = if event == "UserPromptSubmit" { copilot_facts(app, pane) } else { None };
+    let said = guarded(app, pane).and_then(|g| Some(answer(g.log, event, &take(app, pane, &g, event)?)));
+    said.or_else(|| Some(answer(Log::Copilot, event, &told?)))
+}
+
+/// Copilot CLI takes no system prompt on its command line, so its facts
+/// (ECON-4) come with the pane's first prompt, as the hook's answer: it
+/// keeps them for the rest of the session.
+fn copilot_facts(app: &AppHandle, pane: &str) -> Option<String> {
+    let state = app.try_state::<crate::commands::AppState>()?;
+    let info = state.ptys.info(pane).ok()?;
+    let told = info.spared.as_ref().map(|s| s.told.clone()).filter(|t| !t.is_empty())?;
+    if info.agent_id.as_deref() != Some("copilot") || std::mem::replace(&mut watch(pane).lock().told, true) {
+        return None;
+    }
+    Some(told)
 }
 
 fn take(app: &AppHandle, pane: &str, g: &Guarded, event: &str) -> Option<String> {

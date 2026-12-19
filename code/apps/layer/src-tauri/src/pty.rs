@@ -1331,17 +1331,15 @@ fn log_run<R: Runtime>(app: &AppHandle<R>, pane: &Pane, code: Option<i32>) {
     // What it did teaches the next launch in its repositories (ECON-2).
     let state = tauri::Manager::try_state::<crate::commands::AppState>(app);
     if let (Io::Pty { .. }, Some(spared), Some(agent), Some(state)) = (&pane.io, &info.spared, &info.agent_id, state) {
-        if let Some(transcripts) = crate::agents::session_dir(agent, &info.cwd) {
-            crate::economy::fold(crate::economy::Ending {
-                folder: state.config.folder().to_path_buf(),
-                agent: agent.clone(),
-                transcripts,
-                conversations: conversations.clone(),
-                spared: spared.clone(),
-                from: born,
-                to: Timestamp::now(),
-            });
-        }
+        crate::economy::fold(crate::economy::Ending {
+            folder: state.config.folder().to_path_buf(),
+            agent: agent.clone(),
+            cwd: info.cwd.clone(),
+            conversations: conversations.clone(),
+            spared: spared.clone(),
+            from: born,
+            to: Timestamp::now(),
+        });
     }
     crate::runs::record(app, crate::runs::Ended { info, born, stopping, code, tokens, cost, turns, tally });
 }

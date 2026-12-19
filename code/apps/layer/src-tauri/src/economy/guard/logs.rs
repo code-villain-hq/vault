@@ -56,12 +56,7 @@ impl Log {
             Log::Claude => Some(crate::agents::session_dir("claude", cwd)?.join(format!("{session}.jsonl"))),
             // The app's own Codex folder (PANE-26), which every profile shares.
             Log::Codex => rollout(&crate::profiles::current().base.join("codex").join("sessions"), session),
-            Log::Copilot => {
-                let copilot = crate::shellenv::user_env()
-                    .get("COPILOT_HOME")
-                    .map_or_else(|| home.join(".copilot"), PathBuf::from);
-                Some(copilot.join("session-state").join(session).join("events.jsonl"))
-            }
+            Log::Copilot => Some(copilot_home(&home).join("session-state").join(session).join("events.jsonl")),
         }
     }
 
@@ -72,6 +67,11 @@ impl Log {
             Log::Copilot => copilot(line).into_iter().collect(),
         }
     }
+}
+
+/// Copilot CLI's folder: `COPILOT_HOME`, as the person's shell sets it.
+pub(crate) fn copilot_home(home: &Path) -> PathBuf {
+    crate::shellenv::user_env().get("COPILOT_HOME").map_or_else(|| home.join(".copilot"), PathBuf::from)
 }
 
 /// Codex files a rollout under the day it began, by local time: the newest

@@ -52,15 +52,11 @@ pub(crate) struct Wants {
 }
 
 impl Wants {
-    /// As far as this agent can be spared: Claude Code all of it, Codex and
-    /// Copilot CLI the loop guard, every other agent nothing.
+    /// As far as this agent can be spared: Claude Code, Codex and Copilot
+    /// CLI all of it, every other agent nothing.
     pub(crate) fn for_agent(self, agent: &str) -> Option<Wants> {
-        let wants = match agent {
-            "claude" => self,
-            "codex" | "copilot" => Wants { tools: false, facts: false, ..self },
-            _ => return None,
-        };
-        (wants.tools || wants.facts || wants.guard).then_some(wants)
+        let known = matches!(agent, "claude" | "codex" | "copilot");
+        (known && (self.tools || self.facts || self.guard)).then_some(self)
     }
 }
 
@@ -109,27 +105,46 @@ fn told(given: &[(String, String, String)]) -> String {
     md
 }
 
-/// The arguments that leave the tools out and give the facts: one each, so
-/// neither can take the word after it for its value.
+/// The arguments that leave the tools out and give the facts. Claude
+/// Code's are one each, so neither can take the word after it for its
+/// value. Copilot CLI is given its facts with the first prompt instead
+/// (`guard::hook`): it has no argument for them.
 pub(crate) fn launch_args(agent: &str, spared: &Spared) -> Vec<String> {
     let mut args = Vec::new();
-    if agent != "claude" {
-        return args;
-    }
-    if !spared.left_out.is_empty() {
-        args.push(format!("--disallowedTools={}", spared.left_out.join(",")));
-    }
-    if !spared.told.is_empty() {
-        args.push(format!("--append-system-prompt={}", spared.told));
+    match agent {
+        "claude" => {
+            if !spared.left_out.is_empty() {
+                args.push(format!("--disallowedTools={}", spared.left_out.join(",")));
+            }
+            if !spared.told.is_empty() {
+                args.push(format!("--append-system-prompt={}", spared.told));
+            }
+        }
+        "codex" => {
+            let packages = tools::CODEX_PACKAGES.iter().filter(|(p, _)| spared.left_out.iter().any(|l| l == p));
+            for setting in packages.flat_map(|(_, settings)| settings.iter()) {
+                args.extend(["-c".to_string(), (*setting).to_string()]);
+            }
+            // A TOML string, as JSON writes it, so no fact can end it early.
+            if let (false, Ok(text)) = (spared.told.is_empty(), serde_json::to_string(&spared.told)) {
+                args.extend(["-c".to_string(), format!("developer_instructions={text}")]);
+            }
+        }
+        "copilot" => {
+            for server in &spared.left_out {
+                args.extend(["--disable-mcp-server".to_string(), server.clone()]);
+            }
+        }
+        _ => {}
     }
     args
 }
 
-/// A Claude Code session that ended, as folding reads it.
+/// An agent's session that ended, as folding reads it.
 pub(crate) struct Ending {
     pub folder: PathBuf,
     pub agent: String,
-    pub transcripts: PathBuf,
+    pub cwd: String,
     pub conversations: Vec<String>,
     pub spared: Spared,
     pub from: Timestamp,
@@ -143,7 +158,14 @@ pub(crate) fn fold(ending: Ending) {
         return;
     }
     std::thread::spawn(move || {
-        let session = trace::read(&ending.transcripts, &ending.conversations, ending.from, ending.to);
+        let session = match guard::logs::Log::of(&ending.agent) {
+            Some(guard::logs::Log::Claude) => {
+                let Some(dir) = crate::agents::session_dir(&ending.agent, &ending.cwd) else { return };
+                trace::read(&dir, &ending.conversations, ending.from, ending.to)
+            }
+            Some(log) => trace::cli::read(log, &ending.cwd, &ending.conversations, ending.from, ending.to),
+            None => return,
+        };
         let observed = observe::observe(&session.calls);
         let given: BTreeSet<String> = ending.spared.facts.iter().cloned().collect();
         let _ = store::learn(&ending.folder, &ending.agent, &ending.spared.repos, &session, &observed, &given);
@@ -175,13 +197,30 @@ mod tests {
     }
 
     #[test]
-    fn codex_and_copilot_are_only_guarded_and_other_agents_not_spared() {
+    fn codex_gets_its_packages_off_and_its_facts_by_its_settings() {
+        let spared =
+            Spared { left_out: vec!["goals".into()], told: "# Facts\n\n- \"x\" fails".into(), ..Spared::default() };
+        assert_eq!(
+            launch_args("codex", &spared),
+            ["-c", "features.goals=false", "-c", r##"developer_instructions="# Facts\n\n- \"x\" fails""##]
+        );
+        let collaboration = Spared { left_out: vec!["collaboration".into()], ..Spared::default() };
+        assert_eq!(launch_args("codex", &collaboration).len(), 6);
+    }
+
+    #[test]
+    fn copilot_gets_its_servers_off_and_no_facts_on_its_command_line() {
+        let spared = Spared { left_out: vec!["github-mcp-server".into()], told: "x".into(), ..Spared::default() };
+        assert_eq!(launch_args("copilot", &spared), ["--disable-mcp-server", "github-mcp-server"]);
+    }
+
+    #[test]
+    fn only_the_agents_layer_can_read_are_spared() {
         let all = Wants { tools: true, facts: true, guard: true };
-        let codex = all.for_agent("codex").unwrap();
-        assert!(codex.guard && !codex.tools && !codex.facts);
+        assert!(all.for_agent("codex").is_some_and(|w| w.tools && w.facts && w.guard));
         assert!(all.for_agent("gemini").is_none());
-        assert!(Wants { guard: false, ..all }.for_agent("copilot").is_none());
-        assert!(launch_args("codex", &Spared { left_out: vec!["x".into()], ..Spared::default() }).is_empty());
+        assert!(Wants { tools: false, facts: false, guard: false }.for_agent("copilot").is_none());
+        assert!(launch_args("gemini", &Spared { left_out: vec!["x".into()], ..Spared::default() }).is_empty());
     }
 
     #[test]
