@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use almanac_domain::{Cell, Facet, Field};
-use chrono::NaiveDate;
+use code_villain_time::Date;
 use sqlx::PgPool;
 use sqlx::types::Json;
 use uuid::Uuid;
@@ -70,13 +70,13 @@ pub struct PagePoint {
 pub struct PageReminder {
     pub id: Uuid,
     pub title: String,
-    pub due_on: NaiveDate,
+    pub due_on: Date,
     pub every_days: Option<i32>,
     /// `on`, or only `offered`.
     pub status: String,
     /// The checklist item it rings for.
     pub point_id: Option<Uuid>,
-    pub last_done_on: Option<NaiveDate>,
+    pub last_done_on: Option<Date>,
 }
 
 impl PageReminder {
@@ -556,7 +556,7 @@ pub struct Workspace {
     pub name: String,
     /// Name, group, what it sticks to, its blocks' titles, how many points,
     /// the day of its last talk.
-    pub topics: Vec<(String, String, String, String, i64, Option<NaiveDate>)>,
+    pub topics: Vec<(String, String, String, String, i64, Option<Date>)>,
 }
 
 impl Workspace {

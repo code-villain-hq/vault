@@ -21,8 +21,7 @@ use almanac_domain::{
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::response::sse::{Event, KeepAlive, Sse};
-use chrono::{Local, NaiveDate, Utc};
-use chrono_tz::Tz;
+use code_villain_time::{Date, TimeZone, Timestamp};
 use futures::Stream;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -432,7 +431,7 @@ pub async fn ask(
         .bind(actor.workspace_id)
         .fetch_one(&state.pool)
         .await?;
-    let now = json!(Utc::now());
+    let now = json!(Timestamp::now());
     let (talk_id, mut operations) = match request.talk_id {
         Some(talk_id) => {
             let known: bool = sqlx::query_scalar(TALK_IN_TOPIC)
@@ -525,7 +524,7 @@ async fn answer(
     question: &str,
     about: Option<&str>,
     here: bool,
-    today: NaiveDate,
+    today: Date,
     events: mpsc::UnboundedSender<Event>,
 ) {
     let answer_id = Uuid::now_v7();
@@ -661,7 +660,7 @@ struct Asked<'a> {
     /// The talk still has its first question for a title.
     unnamed: bool,
     /// The day it is where they ask.
-    today: NaiveDate,
+    today: Date,
 }
 
 /// "They ask from the section Intifada…", after the page, when they ask
@@ -1252,15 +1251,13 @@ pub async fn write_kept(
 /// The day it is in a time zone ("Europe/Vienna"). Without one, or with
 /// one it doesn't know, as from an app from before, it's the server's:
 /// the same on the Mac's own server.
-pub fn today_in(zone: Option<&str>) -> NaiveDate {
-    match zone.and_then(|z| z.parse::<Tz>().ok()) {
-        Some(zone) => Utc::now().with_timezone(&zone).date_naive(),
-        None => Local::now().date_naive(),
-    }
+pub fn today_in(zone: Option<&str>) -> Date {
+    let zone = zone.and_then(|z| TimeZone::get(z).ok());
+    Date::today_in(&zone.unwrap_or_else(TimeZone::system))
 }
 
-fn day_line(day: NaiveDate) -> String {
-    day.format("%A, %Y-%m-%d").to_string()
+fn day_line(day: Date) -> String {
+    day.strftime("%A, %Y-%m-%d").to_string()
 }
 
 fn json_event(name: &str, data: Value) -> Event {
@@ -1292,12 +1289,13 @@ mod tests {
         assert!(east > west, "{east} {west}");
         assert_eq!(
             east,
-            (Utc::now() + chrono::Duration::hours(14)).date_naive()
+            (Timestamp::now() + code_villain_time::SignedDuration::from_hours(14))
+                .date_in(&TimeZone::UTC)
         );
         // A zone it doesn't know, or none, is the server's.
         assert_eq!(today_in(Some("Mars/Olympus")), today_in(None));
         assert_eq!(
-            day_line(NaiveDate::from_ymd_opt(2026, 11, 3).unwrap()),
+            day_line(Date::new(2026, 11, 3).unwrap()),
             "Tuesday, 2026-11-03"
         );
     }

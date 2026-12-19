@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
+use code_villain_time::{Date, Time, Timestamp};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -18,9 +18,9 @@ pub struct Talk {
     pub topic_id: Uuid,
     /// The first question, short.
     pub title: String,
-    pub last_at: DateTime<Utc>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub last_at: Timestamp,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -29,7 +29,7 @@ pub struct Talk {
 pub struct TalkCreate {
     pub topic_id: Uuid,
     pub title: String,
-    pub last_at: Option<DateTime<Utc>>,
+    pub last_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -37,7 +37,7 @@ pub struct TalkCreate {
 #[ts(export, optional_fields)]
 pub struct TalkPatch {
     pub title: Option<String>,
-    pub last_at: Option<DateTime<Utc>>,
+    pub last_at: Option<Timestamp>,
 }
 
 /// Where an answer's points come from.
@@ -75,8 +75,8 @@ pub struct Message {
     /// The photos a question came with, in order. Their bytes don't sync:
     /// `GET /api/w/{id}/photos/{photo}` has each one.
     pub photos: Vec<Photo>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// A topic Almanac would start: what it's called, what it sticks to, the
@@ -135,8 +135,8 @@ pub struct ProposedPoint {
 pub struct ProposedReminder {
     pub theme: Option<String>,
     pub title: String,
-    pub due_on: NaiveDate,
-    pub at: Option<NaiveTime>,
+    pub due_on: Date,
+    pub at: Option<Time>,
     pub every_days: Option<i32>,
 }
 

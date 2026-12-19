@@ -334,8 +334,10 @@ async fn a_talk_changes_the_page_and_undo_puts_it_back(pool: PgPool) {
         "{system}"
     );
     // Today is the asker's, fourteen hours ahead of UTC there.
-    let today = (chrono::Utc::now() + chrono::Duration::hours(14)).date_naive();
-    let today = format!("Today is {}.", today.format("%A, %Y-%m-%d"));
+    let today = (code_villain_time::Timestamp::now()
+        + code_villain_time::SignedDuration::from_hours(14))
+    .date_in(&code_villain_time::TimeZone::UTC);
+    let today = format!("Today is {}.", today.strftime("%A, %Y-%m-%d"));
     assert!(system.as_str().unwrap().contains(&today), "{system}");
     let blocks = app.synced(&ada, &home, "Block").await;
     assert_eq!(titles(&blocks), ["To do", "Plants", "You", "Care"]);

@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use almanac_domain::{Actor, ModelKind, Operation};
-use chrono::{Local, NaiveDate};
+use code_villain_time::{Date, TimeZone, Timestamp};
 use serde_json::{Map, json};
 use tokio::sync::broadcast;
 use uuid::Uuid;
@@ -21,7 +21,7 @@ use crate::topics::write;
 const DUE: &str = "SELECT r.id, r.workspace_id, r.topic_id, r.title, t.name, r.due_on \
      FROM reminders r JOIN topics t ON t.id = r.topic_id \
      WHERE r.status = 'on' AND r.notify \
-     AND r.due_on + COALESCE(r.at, time '09:00') <= $1 \
+     AND r.due_on + COALESCE(r.at, time '09:00') <= $1::date + $2::time \
      AND r.notified_for IS DISTINCT FROM r.due_on \
      AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = r.workspace_id) \
      ORDER BY r.due_on, r.at LIMIT 50";
@@ -53,9 +53,13 @@ pub async fn watch(state: AppState) {
 /// has a Mac listening, so its clock is the Mac's. A company's server marks
 /// nothing; the app rings its reminders by the device's clock.
 pub async fn tell(state: &AppState, due: &broadcast::Sender<Due>) -> Result<usize, AppError> {
-    let now = Local::now().naive_local();
-    let rows: Vec<(Uuid, Uuid, Uuid, String, String, NaiveDate)> =
-        sqlx::query_as(DUE).bind(now).fetch_all(&state.pool).await?;
+    let zone = TimeZone::system();
+    let now = Timestamp::now();
+    let rows: Vec<(Uuid, Uuid, Uuid, String, String, Date)> = sqlx::query_as(DUE)
+        .bind(now.date_in(&zone))
+        .bind(now.time_in(&zone))
+        .fetch_all(&state.pool)
+        .await?;
     let count = rows.len();
     for (id, workspace_id, topic_id, title, topic, due_on) in rows {
         let Some(user_id): Option<Uuid> = sqlx::query_scalar(SOMEONE)

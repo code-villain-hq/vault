@@ -10,7 +10,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header::AUTHORIZATION};
 use axum::response::{IntoResponse, Response};
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde_json::{Value, json};
 use std::fmt::Write;
 use uuid::Uuid;
@@ -56,7 +56,7 @@ pub async fn show(
     member: Member,
 ) -> Result<Json<ReadTokenInfo>, AppError> {
     member.require_not_guest()?;
-    let made: Option<(DateTime<Utc>, Option<DateTime<Utc>>)> = sqlx::query_as(SHOW)
+    let made: Option<(Timestamp, Option<Timestamp>)> = sqlx::query_as(SHOW)
         .bind(member.actor.workspace_id)
         .bind(member.actor.user_id)
         .fetch_optional(&state.pool)

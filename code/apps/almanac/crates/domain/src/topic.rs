@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
+use code_villain_time::{Date, Time, Timestamp};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -34,8 +34,8 @@ pub struct Topic {
     /// `topic`, or `almanac` for the workspace's own topic, which knows
     /// the others and starts new ones. Set by the server.
     pub kind: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -343,8 +343,8 @@ pub struct Block {
     /// The collection row whose own page it sits on; none, the topic's.
     pub row_id: Option<Uuid>,
     pub position: i32,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -414,8 +414,8 @@ pub struct Point {
     /// New points carry the unread dot until they're seen.
     pub seen: bool,
     pub position: i32,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -482,9 +482,9 @@ pub struct Reminder {
     pub theme: Option<String>,
     pub title: String,
     /// When it's next due.
-    pub due_on: NaiveDate,
+    pub due_on: Date,
     /// The time of day; none for the whole day.
-    pub at: Option<NaiveTime>,
+    pub at: Option<Time>,
     /// Comes back this many days after it's done; none for once.
     pub every_days: Option<i32>,
     pub notify: bool,
@@ -498,11 +498,11 @@ pub struct Reminder {
     pub point_id: Option<Uuid>,
     /// The day it was last done for: the day it was due. Calendar keeps it
     /// there, ticked, while it's done or comes due after it.
-    pub last_done_on: Option<NaiveDate>,
+    pub last_done_on: Option<Date>,
     /// The due date the Mac was last told about. Set by the server.
-    pub notified_for: Option<NaiveDate>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub notified_for: Option<Date>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -512,8 +512,8 @@ pub struct ReminderCreate {
     pub topic_id: Uuid,
     pub theme: Option<String>,
     pub title: String,
-    pub due_on: NaiveDate,
-    pub at: Option<NaiveTime>,
+    pub due_on: Date,
+    pub at: Option<Time>,
     pub every_days: Option<i32>,
     pub notify: Option<bool>,
     pub status: Option<String>,
@@ -528,14 +528,14 @@ pub struct ReminderCreate {
 pub struct ReminderPatch {
     pub theme: Option<String>,
     pub title: Option<String>,
-    pub due_on: Option<NaiveDate>,
-    pub at: Option<NaiveTime>,
+    pub due_on: Option<Date>,
+    pub at: Option<Time>,
     pub every_days: Option<i32>,
     pub notify: Option<bool>,
     pub status: Option<String>,
-    pub last_done_on: Option<NaiveDate>,
+    pub last_done_on: Option<Date>,
     /// Only the server sets it.
-    pub notified_for: Option<NaiveDate>,
+    pub notified_for: Option<Date>,
 }
 
 pub const REMINDER_STATUSES: &[&str] = &["offered", "on", "done", "declined"];
@@ -555,8 +555,8 @@ pub struct Question {
     pub talk_id: Option<Uuid>,
     /// `open`, `added`, `left_out` or `answered`.
     pub status: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

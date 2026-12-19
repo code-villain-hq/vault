@@ -1,6 +1,6 @@
-//! Both types against a real Postgres, in binary and as text.
+//! The types against a real Postgres, in binary and as text.
 
-use code_villain_time::{Date, Timestamp};
+use code_villain_time::{Date, Time, Timestamp};
 use sqlx::{Connection, PgConnection};
 
 async fn connect() -> PgConnection {
@@ -74,4 +74,28 @@ async fn a_day_reads_back_as_postgres_wrote_it() {
         .unwrap();
     assert_eq!(many.len(), 2);
     assert_eq!(many[0], Timestamp::UNIX_EPOCH);
+}
+
+#[tokio::test]
+async fn a_time_of_day_reads_back_as_postgres_wrote_it() {
+    let mut db = connect().await;
+    for t in [
+        Time::new(0, 0, 0).unwrap(),
+        Time::new(7, 30, 0).unwrap(),
+        "23:59:59.123456".parse().unwrap(),
+    ] {
+        let (back, text): (Time, String) = sqlx::query_as("SELECT $1::time, $1::time::text")
+            .bind(t)
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(back, t);
+        assert_eq!(text, t.to_string());
+    }
+    let (text,): (Time,) = sqlx::raw_sql("SELECT '18:05'::time")
+        .fetch_one(&mut db)
+        .await
+        .map(|row| (sqlx::Row::get(&row, 0),))
+        .unwrap();
+    assert_eq!(text, Time::new(18, 5, 0).unwrap());
 }

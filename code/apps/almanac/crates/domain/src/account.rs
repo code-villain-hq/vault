@@ -2,7 +2,7 @@
 //! the account API, and the rules for names and emails.
 //! The same as Forge's, without agents and GitHub.
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -87,7 +87,7 @@ pub struct UpdateProfileRequest {
 pub struct MemberInfo {
     pub user: UserInfo,
     pub role: Role,
-    pub joined_at: DateTime<Utc>,
+    pub joined_at: Timestamp,
     /// The company's group their role comes from, such as `almanac-admins`:
     /// it's changed in the company's account, not in Members.
     pub from_group: Option<String>,
@@ -273,9 +273,9 @@ mod tests {
 #[ts(export, optional_fields)]
 pub struct ReadTokenInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub made_at: Option<DateTime<Utc>>,
+    pub made_at: Option<Timestamp>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub used_at: Option<DateTime<Utc>>,
+    pub used_at: Option<Timestamp>,
 }
 
 /// A token just made, shown this once.

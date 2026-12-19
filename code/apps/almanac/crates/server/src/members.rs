@@ -10,7 +10,7 @@ use almanac_sync::{record_change, role_changed};
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde_json::Value;
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -21,7 +21,7 @@ use crate::state::AppState;
 
 /// Id, email, name, role, when they joined, and the group their role comes
 /// from.
-type MemberRow = (Uuid, String, String, String, DateTime<Utc>, Option<String>);
+type MemberRow = (Uuid, String, String, String, Timestamp, Option<String>);
 
 pub async fn list(
     State(state): State<AppState>,

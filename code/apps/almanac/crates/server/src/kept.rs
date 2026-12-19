@@ -20,7 +20,7 @@ use almanac_domain::{
     SET_KINDS, STICKS_TO_MAX, TopicChange, TopicPatch,
 };
 use almanac_sync::SyncError;
-use chrono::{Days, Local, NaiveDate, NaiveTime};
+use code_villain_time::{Date, Time, TimeZone, civil};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
@@ -58,7 +58,7 @@ pub struct Kept {
     cover: Option<Uuid>,
     /// For when a ticked reminder comes round again: the asker's day,
     /// which an answer sets; the server's until then.
-    pub today: NaiveDate,
+    pub today: Date,
     pub questions: Vec<KeptQuestion>,
     pub reminders: Vec<KeptReminder>,
     /// The topic an off-topic question fits better, by name.
@@ -209,7 +209,7 @@ impl Kept {
             rung: Vec::new(),
             photos: Vec::new(),
             cover: None,
-            today: Local::now().date_naive(),
+            today: Date::today_in(&TimeZone::system()),
             questions: Vec::new(),
             reminders: Vec::new(),
             elsewhere: None,
@@ -1951,7 +1951,7 @@ pub fn cell(field: &Field, value: &Value, photos: &[Uuid]) -> Result<Option<Cell
             _ => return Err(format!("{name} is yes or no, not {words}.")),
         },
         "day" => {
-            if words.parse::<NaiveDate>().is_err() && !words.chars().any(|c| c.is_ascii_digit()) {
+            if words.parse::<Date>().is_err() && !words.chars().any(|c| c.is_ascii_digit()) {
                 return Err(format!(
                     "{name} is a day, as 2026-09-24, or a year or a span (1987–1993)."
                 ));
@@ -2017,7 +2017,7 @@ const STEPS_MOST: usize = 12;
 
 /// The pictures a collection's rows can be drawn as, as View as offers them
 /// (`apps/web/src/collection.ts`): none without rows.
-pub fn pictures(fields: &[Field], rows: &[&PagePoint], today: NaiveDate) -> Vec<&'static str> {
+pub fn pictures(fields: &[Field], rows: &[&PagePoint], today: Date) -> Vec<&'static str> {
     if rows.is_empty() {
         return Vec::new();
     }
@@ -2027,7 +2027,7 @@ pub fn pictures(fields: &[Field], rows: &[&PagePoint], today: NaiveDate) -> Vec<
         .collect();
     let of = |kind: &str| filled.iter().find(|f| f.kind == kind).copied();
     let day_of = |row: &PagePoint, field: &Field| match row.cells.get(&field.name) {
-        Some(Cell::Text(t)) => t.parse::<NaiveDate>().ok(),
+        Some(Cell::Text(t)) => t.parse::<Date>().ok(),
         _ => None,
     };
     let number_of = |row: &PagePoint, field: &Field| {
@@ -2036,13 +2036,13 @@ pub fn pictures(fields: &[Field], rows: &[&PagePoint], today: NaiveDate) -> Vec<
     let (day, number) = (of("day"), of("number"));
     // One measurement a day, or one a day for each name measured again.
     let line = day.zip(number).is_some_and(|(d, n)| {
-        let measured: Vec<(&str, NaiveDate)> = rows
+        let measured: Vec<(&str, Date)> = rows
             .iter()
             .filter(|r| number_of(r, n))
             .filter_map(|r| day_of(r, d).map(|day| (r.text.as_str(), day)))
             .collect();
-        let days: HashSet<NaiveDate> = measured.iter().map(|(_, d)| *d).collect();
-        let named: HashSet<&(&str, NaiveDate)> = measured.iter().collect();
+        let days: HashSet<Date> = measured.iter().map(|(_, d)| *d).collect();
+        let named: HashSet<&(&str, Date)> = measured.iter().collect();
         let names: HashSet<&str> = measured.iter().map(|(n, _)| *n).collect();
         !measured.is_empty()
             && (days.len() == measured.len()
@@ -2148,12 +2148,12 @@ fn cell_key(cell: &Cell) -> String {
 /// What changes on a reminder ticked for its day `due_on`: one that comes
 /// round is due again a rhythm on, from today when it was overdue; one
 /// that doesn't is done.
-fn done_for(due_on: NaiveDate, every_days: Option<i32>, today: NaiveDate) -> Map<String, Value> {
+fn done_for(due_on: Date, every_days: Option<i32>, today: Date) -> Map<String, Value> {
     match every_days.filter(|d| *d > 0) {
         Some(days) => {
             let from = if due_on > today { due_on } else { today };
             fields([
-                ("due_on", json!(from + Days::new(days as u64))),
+                ("due_on", json!(from.add_days(days).unwrap_or(from))),
                 ("last_done_on", json!(due_on)),
             ])
         }
@@ -2211,12 +2211,14 @@ pub fn reminder(
     if title.is_empty() {
         return Err("A reminder needs a title that says what to do.".into());
     }
-    let due_on = NaiveDate::parse_from_str(due_on.trim(), "%Y-%m-%d")
+    let due_on = civil::Date::strptime("%Y-%m-%d", due_on.trim())
+        .map(Date::from)
         .map_err(|_| "due_on is a day, as YYYY-MM-DD.".to_string())?;
     let at = match at.trim() {
         "" => None,
         at => Some(
-            NaiveTime::parse_from_str(at, "%H:%M")
+            civil::Time::strptime("%H:%M", at)
+                .map(Time::from)
                 .map_err(|_| "at is a time, as HH:MM, or left out.".to_string())?,
         ),
     };
@@ -2486,7 +2488,7 @@ mod tests {
             cells: Json(serde_json::from_value(cells).unwrap()),
             ..point(&offers, "", shop, 0)
         };
-        let today = NaiveDate::from_ymd_opt(2026, 10, 30).unwrap();
+        let today = Date::new(2026, 10, 30).unwrap();
         let first = [
             offer(
                 "Scorett",
@@ -2518,7 +2520,7 @@ mod tests {
             cells: Json(serde_json::from_value(json!({ "Wert": value })).unwrap()),
             ..point(&facts, "", name, 0)
         };
-        let today = NaiveDate::from_ymd_opt(2026, 10, 31).unwrap();
+        let today = Date::new(2026, 10, 31).unwrap();
         let short = [fact("Alter", "3½ Jahre"), fact("Gewicht", "3,4 kg")];
         let rows: Vec<&PagePoint> = short.iter().collect();
         assert_eq!(
@@ -2896,7 +2898,7 @@ mod tests {
         let reminder = PageReminder {
             id: Uuid::now_v7(),
             title: "Haare waschen".into(),
-            due_on: NaiveDate::from_ymd_opt(2026, 10, 30).unwrap(),
+            due_on: Date::new(2026, 10, 30).unwrap(),
             every_days: Some(3),
             status: "on".into(),
             point_id: Some(wash.id),
@@ -2907,7 +2909,7 @@ mod tests {
             points: vec![wash, bin.clone()],
             reminders: vec![reminder.clone()],
         });
-        kept.today = NaiveDate::from_ymd_opt(2026, 10, 31).unwrap();
+        kept.today = Date::new(2026, 10, 31).unwrap();
         kept.tick(&["p1".into(), "p2".into()], true).unwrap();
         let (said, operations) = kept.writes(&answering());
         assert!(
@@ -3208,7 +3210,7 @@ mod tests {
         let reminder_of = |status: &str| PageReminder {
             id: Uuid::now_v7(),
             title: "Wash".into(),
-            due_on: NaiveDate::from_ymd_opt(2026, 10, 30).unwrap(),
+            due_on: Date::new(2026, 10, 30).unwrap(),
             every_days: None,
             status: status.into(),
             point_id: None,

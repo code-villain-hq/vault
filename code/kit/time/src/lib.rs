@@ -42,6 +42,11 @@ impl Timestamp {
     pub fn date_in(self, zone: &TimeZone) -> Date {
         Date(self.0.to_zoned_datetime(zone.clone()).date())
     }
+
+    /// The time of day it is in `zone` at this moment.
+    pub fn time_in(self, zone: &TimeZone) -> Time {
+        Time(self.0.to_zoned_datetime(zone.clone()).time())
+    }
 }
 
 impl Deref for Timestamp {
@@ -97,21 +102,24 @@ impl Sub for Timestamp {
     }
 }
 
+/// How many digits of the second chrono wrote: 0, 3, 6 or 9, as few as hold it.
+fn digits(nanos: i32) -> usize {
+    if nanos == 0 {
+        0
+    } else if nanos % 1_000_000 == 0 {
+        3
+    } else if nanos % 1_000 == 0 {
+        6
+    } else {
+        9
+    }
+}
+
 /// RFC 3339 in UTC, with 0, 3, 6 or 9 digits of the second, as chrono wrote
 /// it: what is already stored, synced and compared as text stays the same.
 impl fmt::Display for Timestamp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let nanos = self.0.subsec_nanosecond();
-        let digits = if nanos == 0 {
-            0
-        } else if nanos % 1_000_000 == 0 {
-            3
-        } else if nanos % 1_000 == 0 {
-            6
-        } else {
-            9
-        };
-        write!(f, "{:.*}", digits, self.0)
+        write!(f, "{:.*}", digits(self.0.subsec_nanosecond()), self.0)
     }
 }
 
@@ -165,6 +173,11 @@ impl Date {
     pub fn today_in(zone: &TimeZone) -> Self {
         Timestamp::now().date_in(zone)
     }
+
+    /// The day `days` on (or back, when negative).
+    pub fn add_days(self, days: i32) -> Result<Self, jiff::Error> {
+        self.0.checked_add(Span::new().try_days(days)?).map(Self)
+    }
 }
 
 impl Deref for Date {
@@ -212,6 +225,63 @@ impl<'de> Deserialize<'de> for Date {
     }
 }
 
+/// A time of day with no date or zone: Postgres `time`, `07:30:00` in JSON.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Time(pub civil::Time);
+
+impl Time {
+    pub fn new(hour: i8, minute: i8, second: i8) -> Result<Self, jiff::Error> {
+        civil::Time::new(hour, minute, second, 0).map(Self)
+    }
+}
+
+impl Deref for Time {
+    type Target = civil::Time;
+    fn deref(&self) -> &civil::Time {
+        &self.0
+    }
+}
+
+impl From<civil::Time> for Time {
+    fn from(t: civil::Time) -> Self {
+        Self(t)
+    }
+}
+
+impl From<Time> for civil::Time {
+    fn from(t: Time) -> Self {
+        t.0
+    }
+}
+
+/// `HH:MM:SS`, with 0, 3, 6 or 9 digits of the second, as chrono wrote it.
+impl fmt::Display for Time {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:.*}", digits(self.0.subsec_nanosecond()), self.0)
+    }
+}
+
+/// `HH:MM` or `HH:MM:SS`, with any fraction.
+impl FromStr for Time {
+    type Err = jiff::Error;
+    fn from_str(s: &str) -> Result<Self, jiff::Error> {
+        s.parse().map(Self)
+    }
+}
+
+impl Serialize for Time {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for Time {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = <std::borrow::Cow<'de, str>>::deserialize(d)?;
+        text.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 #[cfg(feature = "sqlx")]
 mod postgres {
     //! Postgres sends both in binary to a prepared statement and as text to a
@@ -226,7 +296,7 @@ mod postgres {
     };
     use sqlx::types::Type;
 
-    use super::{Date, Timestamp, civil};
+    use super::{Date, Time, Timestamp, civil};
 
     /// Postgres counts from 2000-01-01 UTC: microseconds for `timestamptz`,
     /// days for `date`.
@@ -238,6 +308,8 @@ mod postgres {
     const TIMESTAMPTZ_ARRAY: Oid = Oid(1185);
     const DATE: Oid = Oid(1082);
     const DATE_ARRAY: Oid = Oid(1182);
+    const TIME: Oid = Oid(1083);
+    const TIME_ARRAY: Oid = Oid(1183);
 
     impl Type<Postgres> for Timestamp {
         fn type_info() -> PgTypeInfo {
@@ -316,9 +388,56 @@ mod postgres {
             })
         }
     }
+
+    impl Type<Postgres> for Time {
+        fn type_info() -> PgTypeInfo {
+            PgTypeInfo::with_oid(TIME)
+        }
+    }
+
+    impl PgHasArrayType for Time {
+        fn array_type_info() -> PgTypeInfo {
+            PgTypeInfo::with_oid(TIME_ARRAY)
+        }
+    }
+
+    /// Microseconds since midnight; Postgres keeps no finer.
+    impl Encode<'_, Postgres> for Time {
+        fn encode_by_ref(&self, buf: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
+            let t = self.0;
+            let micros = ((i64::from(t.hour()) * 60 + i64::from(t.minute())) * 60
+                + i64::from(t.second()))
+                * 1_000_000
+                + i64::from(t.subsec_nanosecond()) / 1_000;
+            Encode::<Postgres>::encode(micros, buf)
+        }
+
+        fn size_hint(&self) -> usize {
+            size_of::<i64>()
+        }
+    }
+
+    impl<'r> Decode<'r, Postgres> for Time {
+        fn decode(value: PgValueRef<'r>) -> Result<Self, BoxDynError> {
+            Ok(match value.format() {
+                PgValueFormat::Binary => {
+                    let micros: i64 = Decode::<Postgres>::decode(value)?;
+                    let seconds = micros.div_euclid(1_000_000);
+                    let nanos = micros.rem_euclid(1_000_000) * 1_000;
+                    Time(civil::Time::new(
+                        i8::try_from(seconds / 3600)?,
+                        i8::try_from(seconds / 60 % 60)?,
+                        i8::try_from(seconds % 60)?,
+                        i32::try_from(nanos)?,
+                    )?)
+                }
+                PgValueFormat::Text => value.as_str()?.parse()?,
+            })
+        }
+    }
 }
 
-/// Both are a plain `string` in TypeScript, inlined as ts-rs wrote chrono's
+/// All three are a plain `string` in TypeScript, inlined as ts-rs wrote chrono's
 /// types, so the generated files name no type of their own.
 #[cfg(feature = "ts")]
 mod typescript {
@@ -339,7 +458,7 @@ mod typescript {
         )*};
     }
 
-    string!(super::Timestamp, super::Date);
+    string!(super::Timestamp, super::Date, super::Time);
 }
 
 #[cfg(test)]
@@ -388,6 +507,12 @@ mod tests {
         let d = Date::new(2026, 12, 19).unwrap();
         assert_eq!(serde_json::to_string(&d).unwrap(), "\"2026-12-19\"");
         assert_eq!(serde_json::from_str::<Date>("\"2026-12-19\"").unwrap(), d);
+
+        let t = Time::new(7, 30, 0).unwrap();
+        assert_eq!(serde_json::to_string(&t).unwrap(), "\"07:30:00\"");
+        assert_eq!(serde_json::from_str::<Time>("\"07:30\"").unwrap(), t);
+        let fine: Time = "07:30:00.12".parse().unwrap();
+        assert_eq!(fine.to_string(), "07:30:00.120", "chrono's three digits");
     }
 
     #[test]
@@ -405,5 +530,13 @@ mod tests {
         let berlin = TimeZone::get("Europe/Berlin").unwrap();
         assert_eq!(t.date_in(&berlin), Date::new(2026, 12, 20).unwrap());
         assert_eq!(t.date_in(&TimeZone::UTC), Date::new(2026, 12, 19).unwrap());
+        assert_eq!(t.time_in(&berlin), Time::new(0, 30, 0).unwrap());
+    }
+
+    #[test]
+    fn days_add_across_months_and_back() {
+        let d = Date::new(2026, 12, 19).unwrap();
+        assert_eq!(d.add_days(13).unwrap(), Date::new(2027, 1, 1).unwrap());
+        assert_eq!(d.add_days(-19).unwrap(), Date::new(2026, 11, 30).unwrap());
     }
 }
