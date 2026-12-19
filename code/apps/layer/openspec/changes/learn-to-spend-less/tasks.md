@@ -7,13 +7,15 @@ follows the ablation: measure, then the biggest lever first.
 
 - [x] ECON requirements for cost per run in `docs/features.md`; RUN-*
       updated.
-- [ ] `economy/trace.rs`: Claude Code transcript reader, with fixtures.
+- [x] `economy/trace.rs`: Claude Code transcript reader, with fixtures.
 - [x] `economy/pricing.rs`: prices with cache read and write.
-- [ ] The run log records tokens and cost. The Runs view shows cost per
-      prompt per repository.
-- [ ] Check: does `permissions.deny` in `--settings`, or
-      `--disallowedTools`, take a tool's schema out of the request? How
-      much of Layer's MCP server is deferred?
+- [x] The run log records tokens and cost (Usage and each run show it).
+      Cost per prompt per repository waits for the holdout's numbers.
+- [x] Check: does `permissions.deny` in `--settings`, or
+      `--disallowedTools`, take a tool's schema out of the request? Both
+      do, equally (25,191 → 22,030 on Haiku; 24,368 → 17,762 on Sonnet
+      for 27 built-ins). Interactive sessions defer most MCP tools behind
+      tool search, so those are not pruned.
 - [ ] Run for a week to get a baseline.
 
 ## 1. Fold and tool pruning (Claude Code)
@@ -21,14 +23,15 @@ follows the ablation: measure, then the biggest lever first.
 - [ ] The `Evidence` synced record (migration, domain, rules, guest view,
       `gen:types`). It is kept by remote key, like notes.
 - [ ] Folding on exit, SessionEnd and `/clear`, off the main thread. Missed
-      ends are folded at the next launch.
+      ends are folded at the next launch. (On exit: done.)
 - [ ] History import of the last 30 days, with no model call.
-- [ ] Tool streaks, the protected set, and the deny list in the launch's
-      settings file. Layer's own MCP tools are offered per repository.
+- [x] Tool streaks, the protected set, and the deny list on the launch
+      (`--disallowedTools=`, one argument; the shared hooks file is every
+      pane's). Built-ins only for now.
 - [ ] Resume keeps its tool set within 60 minutes.
 - [ ] "Tools left out" in the pane menu, with Give back.
-- [ ] The holdout draw on each launch, and the two groups compared in
-      Runs.
+- [x] The holdout draw on each launch, and the two groups compared in
+      Usage (the Cost tile's note).
 
 ## 2. Learned facts
 
