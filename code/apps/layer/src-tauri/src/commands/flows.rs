@@ -255,6 +255,8 @@ mod tests {
             ms: None,
             branch: None,
             end: None,
+            to: None,
+            via: None,
         };
         let drawing = Drawing {
             title: "Sign-in".into(),
@@ -269,6 +271,7 @@ mod tests {
             steps: vec![step("page.ts"), step("auth.ts")],
             routes: vec![],
             source: "you".into(),
+            map: false,
         };
         let flow = state.flows.draw(drawing, None).expect("drawn");
         assert!(measured_one(&state, &flow.id).expect("measured").stale.is_empty());

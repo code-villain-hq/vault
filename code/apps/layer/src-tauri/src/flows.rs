@@ -16,6 +16,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 
+mod map;
+pub use map::{MAP_CALLS, MAP_SERVICES, VIAS};
+
 /// FLOW-11. A list past this has stopped being read.
 pub const MAX_FLOWS: usize = 100;
 pub const MAX_SERVICES: usize = 10;
@@ -78,6 +81,12 @@ pub struct Step {
     /// "good" or "bad": the request ends here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end: Option<String>,
+    /// In a map (FLOW-14), the service this call reaches: `service` calls `to`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<usize>,
+    /// In a map, how it reaches it: one of `VIAS`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -110,6 +119,10 @@ pub struct Flow {
     pub source: String,
     #[serde(default)]
     pub notes: Vec<StepNote>,
+    /// A map of who calls whom (FLOW-14) rather than one request's path:
+    /// its steps are calls, in no order, with no routes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub map: bool,
     /// Its own chat's room under `_chat` (FLOW-13): the chat that drew it,
     /// or the one opened beside it first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -137,6 +150,7 @@ pub struct Drawing {
     pub steps: Vec<Step>,
     pub routes: Vec<String>,
     pub source: String,
+    pub map: bool,
 }
 
 fn clean(field: &str, text: &str, max: usize, required: bool) -> Result<String> {
@@ -171,9 +185,27 @@ fn clean_file(field: &str, raw: &str) -> Result<Option<String>> {
     Ok(Some(p.to_string()))
 }
 
+/// Names trimmed and told apart, kinds one of `KINDS`.
+fn clean_services(list: Vec<Service>) -> Result<Vec<Service>> {
+    let mut services = Vec::with_capacity(list.len());
+    for (i, s) in list.into_iter().enumerate() {
+        let name = clean(&format!("service {i}'s name"), &s.name, NAME_MAX, true)?;
+        if services.iter().any(|o: &Service| o.name.eq_ignore_ascii_case(&name)) {
+            return Err(Error::Other(format!("two services are called {name}")));
+        }
+        let kind = s.kind.trim().to_ascii_lowercase();
+        let kind = if KINDS.contains(&kind.as_str()) { kind } else { "service".to_string() };
+        services.push(Service { name, kind, ..s });
+    }
+    Ok(services)
+}
+
 /// Check a drawing against FLOW-1, and spell it one way. The whole flow is
 /// refused on the first fault, naming the step, so the agent can fix that.
 pub fn checked(d: Drawing) -> Result<Drawing> {
+    if d.map {
+        return map::checked(d);
+    }
     let title = clean("title", &d.title, TITLE_MAX, true)?;
     let question = clean("question", &d.question, QUESTION_MAX, false)?;
     if d.services.is_empty() || d.services.len() > MAX_SERVICES {
@@ -187,16 +219,7 @@ pub fn checked(d: Drawing) -> Result<Drawing> {
     }
     let routes =
         d.routes.iter().map(|r| clean("a route's name", r, NAME_MAX, true)).collect::<Result<Vec<String>>>()?;
-    let mut services = Vec::with_capacity(d.services.len());
-    for (i, s) in d.services.into_iter().enumerate() {
-        let name = clean(&format!("service {i}'s name"), &s.name, NAME_MAX, true)?;
-        if services.iter().any(|o: &Service| o.name.eq_ignore_ascii_case(&name)) {
-            return Err(Error::Other(format!("two services are called {name}")));
-        }
-        let kind = s.kind.trim().to_ascii_lowercase();
-        let kind = if KINDS.contains(&kind.as_str()) { kind } else { "service".to_string() };
-        services.push(Service { name, kind, ..s });
-    }
+    let services = clean_services(d.services)?;
     let mut steps = Vec::with_capacity(d.steps.len());
     for (i, s) in d.steps.into_iter().enumerate() {
         let at = format!("step {i}");
@@ -244,9 +267,11 @@ pub fn checked(d: Drawing) -> Result<Drawing> {
             ms: s.ms,
             branch: clean_opt(&format!("{at}'s branch"), s.branch.as_deref(), BRANCH_MAX)?,
             end,
+            to: None,
+            via: None,
         });
     }
-    Ok(Drawing { title, question, services, steps, routes, source: d.source })
+    Ok(Drawing { title, question, services, steps, routes, source: d.source, map: false })
 }
 
 #[derive(Default, Debug)]
@@ -305,6 +330,7 @@ impl Book {
             drawn_at: now,
             source: d.source,
             notes,
+            map: d.map,
             chat: old.as_ref().and_then(|o| o.chat.clone()),
         };
         self.flows.retain(|f| f.id != flow.id);
@@ -329,6 +355,7 @@ impl Book {
             drawn_at: now,
             source: "you".into(),
             notes: vec![],
+            map: false,
             chat: Some(room.to_string()),
         };
         self.flows.push(flow.clone());
@@ -477,6 +504,8 @@ mod tests {
             ms: None,
             branch: None,
             end: None,
+            to: None,
+            via: None,
         }
     }
 
@@ -488,6 +517,7 @@ mod tests {
             steps,
             routes: vec![],
             source: "an agent".into(),
+            map: false,
         }
     }
 

@@ -429,3 +429,116 @@
   width: 100%;
   resize: vertical;
 }
+
+/* Maps (FLOW-14): services as boxes, calls as arrows drawn by how. */
+.service-map svg {
+  top: 0;
+}
+.map-box rect {
+  fill: var(--panel);
+  stroke: var(--line);
+  stroke-width: 1;
+  cursor: pointer;
+}
+.map-box:hover rect {
+  fill: var(--hover);
+}
+.map-box.on rect {
+  stroke: var(--accent);
+}
+.map-box.focus rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.map-box.kind-db rect,
+.map-box.kind-queue rect,
+.map-box.kind-cache rect,
+.map-box.kind-external rect {
+  stroke-dasharray: 4 3;
+}
+.map-name {
+  fill: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.map-sub {
+  fill: var(--muted);
+  font-size: 10px;
+  pointer-events: none;
+}
+.map-box.faded,
+.map-call.faded {
+  opacity: 0.18;
+}
+.map-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  cursor: pointer;
+}
+.map-line {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.3;
+  pointer-events: none;
+}
+.map-arrow {
+  fill: var(--muted);
+}
+.map-arrow-on {
+  fill: var(--accent);
+}
+.map-call.via-http .map-line,
+.map-call.via-grpc .map-line {
+  stroke: var(--info);
+}
+.map-call.via-grpc .map-line {
+  stroke-dasharray: 8 2 2 2;
+}
+.map-call.via-queue .map-line {
+  stroke: var(--warn);
+  stroke-dasharray: 5 4;
+}
+.map-call.via-db .map-line,
+.map-call.via-cache .map-line {
+  stroke-dasharray: 2 3;
+}
+.map-call:hover .map-line {
+  stroke-width: 2.2;
+}
+.map-call.on .map-line {
+  stroke: var(--accent);
+  stroke-width: 2.4;
+}
+.map-call.stale .map-line {
+  stroke: var(--warn);
+}
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: var(--type-ui-small-size);
+}
+.map-legend span[class^="via-"]::before {
+  content: "";
+  display: inline-block;
+  width: 18px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid var(--muted);
+}
+.map-legend span.via-http::before,
+.map-legend span.via-grpc::before {
+  border-top-color: var(--info);
+}
+.map-legend span.via-grpc::before {
+  border-top-style: dashed;
+}
+.map-legend span.via-queue::before {
+  border-top-style: dashed;
+  border-top-color: var(--warn);
+}
+.map-legend span.via-db::before {
+  border-top-style: dotted;
+}

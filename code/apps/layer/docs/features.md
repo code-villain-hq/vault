@@ -6275,10 +6275,22 @@ and `openspec/changes/`.
   chat a flow is asked from is that flow's; a flow with none gets one at its first
   question. A question to a running chat is typed into it. Flows' chats
   are not in the Chat tab, and their banners open the flow.
+- **FLOW-14** A question about the system as a whole ("which backend talks
+  to which") MUST be answerable as a map: agents draw it with `draw_map`,
+  2 to 40 services and 1 to 150 calls, each call naming its caller, what it
+  reaches (`to`), how (`via`: http, grpc, queue, db, cache, file or other),
+  what wires it up (`data`, such as the setting with the address) and the
+  file and line where it is set up. A map is listed as "Map · N services ·
+  N calls" and drawn as boxes, callers above what they call, each call an
+  arrow drawn by its means. Clicking a service keeps only its calls lit;
+  clicking a call opens it below, with notes, Copy path, Ask about this call
+  and the changed-file mark as a flow's step has (FLOW-3, FLOW-7, FLOW-8).
+  A map copies as a Mermaid flowchart, a queue's calls dashed. Asking from
+  the view lets the agent choose a flow or a map.
 
-Code: `flows.rs` (storage), `commands/flows.rs` (measuring, commands),
+Code: `flows.rs` (storage), `flows/map.rs` (checking a map), `commands/flows.rs` (measuring, commands),
 `commands/flow_tools.rs` (agents' tools), `components/flows/` (`FlowChat.tsx`
-the chat beside a flow).
+the chat beside a flow, `ServiceMap.tsx` and `layout.ts` a map).
 
 Known gaps:
 - Flows stay on this Mac; sharing them with the workspace is the change

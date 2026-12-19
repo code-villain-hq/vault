@@ -178,3 +178,37 @@ open the flow.
 - **GIVEN** a flow whose chat is running
 - **WHEN** Ask about this step is clicked
 - **THEN** the question is typed into that chat, and no second chat starts
+
+### Requirement: Maps of who calls whom (FLOW-14)
+
+A question about the system as a whole MUST be answerable as a map. Agents
+draw it with `draw_map`: 2 to 40 services and 1 to 150 calls, each naming
+its caller, what it reaches, how (http, grpc, queue, db, cache, file or
+other), what wires it up and the file and line where it is set up. A map is
+drawn as boxes, callers above what they call, each call an arrow drawn by
+its means, and copies as a Mermaid flowchart.
+
+#### Scenario: Asking which backend talks to which
+
+- **GIVEN** the question "Which backend talks to which?" asked in the view
+- **WHEN** its chat calls `draw_map`
+- **THEN** the asked flow becomes a map, listed as "Map · N services · N
+  calls", with a box per service and an arrow per call
+
+#### Scenario: One service's calls
+
+- **GIVEN** an open map
+- **WHEN** a service's box is clicked
+- **THEN** only the calls to and from it stay lit, until it is clicked again
+
+#### Scenario: A call is opened
+
+- **GIVEN** an open map
+- **WHEN** an arrow is clicked
+- **THEN** that call opens below the map with what it is for, what wires it
+  up, its file, Ask about this call and its notes
+
+#### Scenario: A call that names itself is refused
+
+- **WHEN** `draw_map` gets a call whose caller is what it reaches
+- **THEN** nothing is drawn, and the error names that call

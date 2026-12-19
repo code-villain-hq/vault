@@ -15,6 +15,7 @@ import { Confirm, ErrorMessage, useFailure } from "../ui";
 import { FlowChat } from "./FlowChat";
 import { FlowMap } from "./FlowMap";
 import { FlowStepPanel } from "./FlowStepPanel";
+import { ServiceMap } from "./ServiceMap";
 import "./flows.css";
 
 /**
@@ -53,7 +54,9 @@ export function FlowsView() {
             <span className="flow-muted">
               {f.steps.length === 0
                 ? `Being drawn · asked ${ago(f.drawn_at)}`
-                : `${f.services.length} services · ${f.steps.length} steps · ${ago(f.drawn_at)}`}
+                : f.map
+                  ? `Map · ${f.services.length} services · ${f.steps.length} calls · ${ago(f.drawn_at)}`
+                  : `${f.services.length} services · ${f.steps.length} steps · ${ago(f.drawn_at)}`}
               {f.stale.length > 0 && <span className="flow-warn"> · {f.stale.length} changed</span>}
             </span>
           </button>
@@ -66,8 +69,10 @@ export function FlowsView() {
           <div className="empty">
             <h2>No flows yet</h2>
             <p>
-              Ask how something goes through your services, such as "How does signing in work?". An
-              agent reads the code of your repositories and draws it here, step by step.
+              Ask how something goes through your services, such as "How does signing in work?", or
+              how they hang together, such as "Which backend talks to which?". An agent reads the
+              code of your repositories and draws it here: a request step by step, or a map of who
+              calls whom.
             </p>
           </div>
         )}
@@ -190,7 +195,11 @@ function OpenFlow({ flow }: { flow: Flow }) {
             <button
               type="button"
               className="ui-button"
-              title="As a Mermaid sequence diagram, for a pull request or a doc"
+              title={
+                flow.map
+                  ? "As a Mermaid flowchart, for a pull request or a doc"
+                  : "As a Mermaid sequence diagram, for a pull request or a doc"
+              }
               onClick={() => copyAndSay(toMermaid(flow, route), "Mermaid")}
             >
               Copy as Mermaid
@@ -215,10 +224,25 @@ function OpenFlow({ flow }: { flow: Flow }) {
         <div className="empty">
           <h2>Being drawn</h2>
           <p>
-            The chat on the right reads the code of your repositories and draws this flow here, step
-            by step. It can take a few minutes.
+            The chat on the right reads the code of your repositories and draws it here: a request
+            step by step, or a map of who calls whom. It can take a few minutes.
           </p>
         </div>
+      ) : flow.map ? (
+        <>
+          <ServiceMap flow={flow} call={shown} pick={setAt} />
+          <div className="map-legend flow-muted" aria-hidden="true">
+            <span className="via-http">HTTP</span>
+            <span className="via-grpc">gRPC</span>
+            <span className="via-queue">queue</span>
+            <span className="via-db">database</span>
+            <span className="via-other">other</span>
+            <span>
+              Call {shown + 1} of {order.length} · ← → for the next
+            </span>
+          </div>
+          <FlowStepPanel flow={flow} order={order} at={shown} />
+        </>
       ) : (
         <Drawn
           flow={flow}

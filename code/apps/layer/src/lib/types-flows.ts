@@ -30,7 +30,13 @@ export interface FlowStep {
   ms?: number;
   branch?: string;
   end?: "good" | "bad";
+  /** In a map (FLOW-14): the service this call reaches. */
+  to?: number;
+  /** In a map: how it reaches it. */
+  via?: Via;
 }
+
+export type Via = "http" | "grpc" | "queue" | "db" | "cache" | "file" | "other";
 
 export interface FlowNote {
   id: string;
@@ -50,6 +56,8 @@ export interface Flow {
   drawn_at: number;
   source: string;
   notes: FlowNote[];
+  /** A map of who calls whom (FLOW-14): its steps are calls, in no order. */
+  map?: boolean;
   /** Steps whose file changed since it was drawn (FLOW-3). */
   stale: number[];
   /** Each step's line on GitHub, or null (FLOW-7). */

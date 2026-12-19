@@ -24,9 +24,12 @@ export function FlowStepPanel({ flow, order, at }: { flow: Flow; order: number[]
   const i = order[at];
   const step = flow.steps[i];
   const service = flow.services[step.service];
-  const before = at > 0 ? flow.steps[order[at - 1]] : undefined;
-  const diff = dataDiff(before, step);
-  const total = msSoFar(flow, order, at);
+  const map = flow.map === true;
+  const target = step.to != null ? flow.services[step.to] : undefined;
+  // A map's calls are in no order, so one is never told against another.
+  const before = !map && at > 0 ? flow.steps[order[at - 1]] : undefined;
+  const diff = map ? { kept: step.data, added: [], dropped: [] } : dataDiff(before, step);
+  const total = map ? 0 : msSoFar(flow, order, at);
   const link = flow.links[i] ?? null;
   const notes = flow.notes.filter((n) => n.step === i);
   const put = useFlows((s) => s.put);
@@ -60,10 +63,14 @@ export function FlowStepPanel({ flow, order, at }: { flow: Flow; order: number[]
   const where = step.file ? `${step.file}${step.line ? `:${step.line}` : ""}` : null;
 
   return (
-    <section className="flow-panel" aria-label="The current step">
+    <section className="flow-panel" aria-label={map ? "The open call" : "The current step"}>
       <header className="flow-panel-head">
         <h3>{step.title}</h3>
-        <span className="flow-muted">in {service?.name ?? "?"}</span>
+        <span className="flow-muted">
+          {map
+            ? `${service?.name ?? "?"} calls ${target?.name ?? "?"} by ${step.via ?? "other"}`
+            : `in ${service?.name ?? "?"}`}
+        </span>
         <span className="flow-time">
           {[step.ms != null && `~${formatMs(step.ms)}`, total > 0 && `${formatMs(total)} so far`]
             .filter(Boolean)
@@ -73,7 +80,9 @@ export function FlowStepPanel({ flow, order, at }: { flow: Flow; order: number[]
 
       {flow.stale.includes(i) && (
         <div className="flow-stale" role="status">
-          <span>{where ?? "Its file"} changed since this flow was drawn.</span>
+          <span>
+            {where ?? "Its file"} changed since this {map ? "map" : "flow"} was drawn.
+          </span>
           <button type="button" className="ui-button" onClick={() => ask(redrawPrompt(flow))}>
             Redraw
           </button>
@@ -85,7 +94,9 @@ export function FlowStepPanel({ flow, order, at }: { flow: Flow; order: number[]
       {(step.data.length > 0 || diff.dropped.length > 0) && (
         <>
           <div className="flow-small">
-            Data it carries{before ? " (changes since the step before)" : ""}
+            {map
+              ? "What wires it up"
+              : `Data it carries${before ? " (changes since the step before)" : ""}`}
           </div>
           <div className="flow-chips">
             {diff.kept.map((d) => (
@@ -129,7 +140,7 @@ export function FlowStepPanel({ flow, order, at }: { flow: Flow; order: number[]
           </button>
         )}
         <button type="button" className="ui-button" onClick={() => ask(stepPrompt(flow, i))}>
-          Ask about this step
+          {map ? "Ask about this call" : "Ask about this step"}
         </button>
       </div>
 
@@ -155,7 +166,7 @@ export function FlowStepPanel({ flow, order, at }: { flow: Flow; order: number[]
           className="ui-field"
           value={note}
           maxLength={500}
-          placeholder="What someone should know about this step"
+          placeholder={`What someone should know about this ${map ? "call" : "step"}`}
           onChange={(e) => {
             setNote(e.target.value);
             setEmpty(false);

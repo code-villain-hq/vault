@@ -113,6 +113,7 @@ function mermaidText(text: string): string {
  * from the service of the step before to this step's, a note where it ends.
  */
 export function toMermaid(flow: Flow, r = 0): string {
+  if (flow.map) return mapMermaid(flow);
   const lines = ["sequenceDiagram", `  title ${mermaidText(flow.title)}`];
   flow.services.forEach((s, i) => lines.push(`  participant s${i} as ${mermaidText(s.name)}`));
   let from = -1;
@@ -129,14 +130,41 @@ export function toMermaid(flow: Flow, r = 0): string {
   return lines.join("\n") + "\n";
 }
 
+/**
+ * A map as a Mermaid flowchart (FLOW-14): a box per service, an arrow per
+ * call labelled by how; a queue's arrows dashed, as on the map.
+ */
+export function mapMermaid(flow: Flow): string {
+  const lines = ["flowchart TD"];
+  flow.services.forEach((s, i) => {
+    const name = mermaidText(s.name).replace(/["()[\]{}|]/g, " ");
+    lines.push(
+      s.kind === "db"
+        ? `  s${i}[("${name}")]`
+        : s.kind === "queue"
+          ? `  s${i}[["${name}"]]`
+          : `  s${i}["${name}"]`,
+    );
+  });
+  for (const c of flow.steps) {
+    if (c.to == null) continue;
+    const via = (c.via ?? "other").replace(/[^a-z]/g, "");
+    lines.push(`  s${c.service} ${c.via === "queue" ? "-.->" : "-->"}|${via}| s${c.to}`);
+  }
+  return lines.join("\n") + "\n";
+}
+
 /** What the asking chat is told, after the user's question (FLOW-9). */
 export function askPrompt(question: string): string {
   return [
     question.trim(),
     "",
-    "Answer this as a flow: read the code of every repository the request passes through " +
-      "(list_repos), then draw it with draw_flow, with the file and line of each step. " +
-      "Check flows first; draw an existing one again by its id. Then answer in a few lines.",
+    "Answer this with a drawing. When it is about one request (how signing in works, how a " +
+      "booking gets paid), draw a flow with draw_flow, with the file and line of each step. " +
+      "When it is about the system as a whole (which service talks to which, what depends on " +
+      "what), draw a map with draw_map, with the file and line where each call is set up. " +
+      "Read the code of every repository involved first (list_repos). Check flows first; " +
+      "draw an existing one again by its id. Then answer in a few lines.",
   ].join("\n");
 }
 
@@ -145,6 +173,15 @@ export function redrawPrompt(flow: Flow): string {
   const why = flow.stale.length
     ? `${flow.stale.length} of its steps name files that changed since it was drawn. `
     : "";
+  if (flow.map) {
+    const changed = flow.stale.length
+      ? `${flow.stale.length} of its calls name files that changed since it was drawn. `
+      : "";
+    return (
+      `Draw the map "${flow.title}" again (draw_map with id ${flow.id}). ${changed}` +
+      "Read it with flow first, then check each call against the code as it is now."
+    );
+  }
   return (
     `Draw the flow "${flow.title}" again (draw_flow with id ${flow.id}). ${why}` +
     "Read it with flow first, then check each step against the code as it is now."
@@ -156,6 +193,14 @@ export function stepPrompt(flow: Flow, i: number): string {
   const step = flow.steps[i];
   const service = flow.services[step.service];
   const where = step.file ? ` (${step.file}${step.line ? `:${step.line}` : ""})` : "";
+  if (flow.map) {
+    const to = step.to != null ? flow.services[step.to]?.name : undefined;
+    return (
+      `In the map "${flow.title}" (flow id ${flow.id}), the call from ${service?.name ?? "a service"} ` +
+      `to ${to ?? "a service"} by ${step.via ?? "other"}${service?.repo ? `, set up in repository ${service.repo}` : ""}${where}: ` +
+      "explain what it is for and how it works, from the code."
+    );
+  }
   return (
     `In the flow "${flow.title}" (flow id ${flow.id}), step ${i + 1}, "${step.title}" in ` +
     `${service?.name ?? "a service"}${service?.repo ? `, repository ${service.repo}` : ""}${where}: ` +

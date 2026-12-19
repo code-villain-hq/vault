@@ -186,8 +186,149 @@ function longFlow(): Flow {
   };
 }
 
+/** A map of who calls whom (FLOW-14), with a queue and a call back up. */
+function backendMap(): Flow {
+  const call = (
+    from: number,
+    to: number,
+    via: FlowStep["via"],
+    title: string,
+    what: string,
+    data: string[],
+    file: string,
+    line: number,
+  ): FlowStep => ({ ...step(from, title, what, data, file, line), to, via, ms: undefined });
+  const steps = [
+    call(
+      0,
+      1,
+      "http",
+      "Web → Gateway",
+      "Every page's requests go to the gateway.",
+      ["API_URL"],
+      "web/src/api.ts",
+      12,
+    ),
+    call(
+      1,
+      2,
+      "http",
+      "Gateway → Auth",
+      "Checks the session on each request.",
+      ["AUTH_URL"],
+      "gateway/src/routes.rs",
+      40,
+    ),
+    call(
+      1,
+      3,
+      "http",
+      "Gateway → Search",
+      "Hotel search and rates.",
+      ["SEARCH_URL"],
+      "gateway/src/routes.rs",
+      52,
+    ),
+    call(
+      1,
+      4,
+      "grpc",
+      "Gateway → Booking",
+      "Creating and reading bookings.",
+      ["BOOKING_ADDR"],
+      "gateway/src/booking.rs",
+      18,
+    ),
+    call(
+      4,
+      5,
+      "queue",
+      "Booking → booked events",
+      "Publishes booking.created.",
+      ["KAFKA_BROKERS", "topic booking.created"],
+      "booking/src/events.ts",
+      30,
+    ),
+    call(
+      5,
+      6,
+      "queue",
+      "booked events → Mailer",
+      "Sends the confirmation mail.",
+      ["topic booking.created"],
+      "mailer/src/consume.ts",
+      9,
+    ),
+    call(
+      3,
+      7,
+      "http",
+      "Search → Supplier",
+      "Asks the supplier for rooms.",
+      ["SUPPLIER_URL", "SUPPLIER_KEY"],
+      "search/src/supplier.ts",
+      21,
+    ),
+    call(
+      4,
+      8,
+      "db",
+      "Booking → Postgres",
+      "Keeps the bookings.",
+      ["DATABASE_URL"],
+      "booking/src/db.ts",
+      5,
+    ),
+    call(
+      3,
+      9,
+      "cache",
+      "Search → Redis",
+      "Caches rates for ten minutes.",
+      ["REDIS_URL"],
+      "search/src/cache.ts",
+      14,
+    ),
+    call(
+      6,
+      2,
+      "http",
+      "Mailer → Auth",
+      "Looks up the person's address.",
+      ["AUTH_URL"],
+      "mailer/src/people.ts",
+      33,
+    ),
+  ];
+  return {
+    id: "flow-map",
+    title: "Which backend talks to which",
+    question: "Which backend talks to which backend?",
+    services: [
+      { name: "Web app", kind: "web", repo: "web" },
+      { name: "Gateway", kind: "service", repo: "gateway" },
+      { name: "Auth", kind: "service", repo: "auth" },
+      { name: "Search", kind: "service", repo: "search" },
+      { name: "Booking", kind: "service", repo: "booking" },
+      { name: "booked events", kind: "queue" },
+      { name: "Mailer", kind: "service", repo: "mailer" },
+      { name: "Supplier", kind: "external" },
+      { name: "Postgres", kind: "db" },
+      { name: "Redis", kind: "cache" },
+    ],
+    steps,
+    routes: [],
+    drawn_at: Date.now() - 2 * HOUR,
+    source: "Claude Code",
+    notes: [],
+    stale: [6],
+    links: steps.map(() => null),
+    map: true,
+  };
+}
+
 export function flowAnswers(seeded: boolean, chatIn: (room: string, args: Args) => PaneInfo) {
-  let flows: Flow[] = seeded ? [signIn(), longFlow()] : [];
+  let flows: Flow[] = seeded ? [signIn(), longFlow(), backendMap()] : [];
   let next = 2;
   const find = (a: Args) => {
     const f = flows.find((x) => x.id === a.id);

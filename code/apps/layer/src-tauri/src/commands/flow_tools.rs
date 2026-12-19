@@ -1,10 +1,13 @@
-//! The agents' flow tools (FLOW-2): `draw_flow`, `flows` and `flow`.
+//! The agents' flow tools (FLOW-2, FLOW-14): `draw_flow`, `draw_map`, `flows`
+//! and `flow`.
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 use crate::error::{Error, Result};
-use crate::flows::{Drawing, Service, Step, KINDS, MAX_DATA, MAX_ROUTES, MAX_SERVICES, MAX_STEPS};
+use crate::flows::{
+    Drawing, Service, Step, KINDS, MAP_CALLS, MAP_SERVICES, MAX_DATA, MAX_ROUTES, MAX_SERVICES, MAX_STEPS, VIAS,
+};
 use crate::git;
 use crate::mcp::{arg, required, str_prop, tool};
 
@@ -25,8 +28,9 @@ pub fn flow_tools() -> Vec<Value> {
                  1-{MAX_SERVICES} services, in the order the request first meets them, and \
                  1-{MAX_STEPS} steps in order. Where it branches (signed in or not, paid or \
                  declined), name up to {MAX_ROUTES} routes, the main one first, and put each \
-                 step on the routes it is on. Give id to draw an existing flow again (from \
-                 flows) in its place. Afterwards, tell the user it is in the Flows view, and \
+                 step on the routes it is on. For which service talks to which, with no one \
+                 request to follow, use draw_map instead. Give id to draw an existing flow \
+                 again (from flows) in its place. Afterwards, tell the user it is in the Flows view, and \
                  answer their question in a few lines."
             ),
             json!({
@@ -73,17 +77,73 @@ pub fn flow_tools() -> Vec<Value> {
             vec!["title", "services", "steps"],
         ),
         tool(
+            "draw_map",
+            &format!(
+                "Draw which service calls which, and how, for the user to look at in Layer's \
+                 Flows view: when they ask about the system as a whole rather than one request \
+                 (\"which backend talks to which?\", \"what depends on the billing service?\", \
+                 \"draw our architecture\"). Read the code of every repository first \
+                 (list_repos): HTTP clients and their base URLs in settings, queue producers and \
+                 consumers, database connections. Draw only what the code shows. Give \
+                 2-{MAP_SERVICES} services (services, databases, queues, outside APIs) and \
+                 1-{MAP_CALLS} calls, each one way from the caller to what it reaches, with how \
+                 (via) and the file and line where it is set up. One call per pair and way: \
+                 several endpoints between the same two go in one call's what. Give id to draw \
+                 an existing map again (from flows) in its place. Afterwards, tell the user it \
+                 is in the Flows view, and answer their question in a few lines."
+            ),
+            json!({
+                "id": str_prop("To draw an existing map again, its id from flows. Leave out for a new map."),
+                "title": str_prop("Short name, e.g. Backend services"),
+                "question": str_prop("The user's question this answers"),
+                "services": {
+                    "type": "array",
+                    "description": "Each service, database, queue or outside API",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": str_prop("Short name, e.g. Core service, Postgres, Kafka"),
+                            "kind": str_prop(&format!("One of {}", KINDS.join(", "))),
+                            "repo": str_prop("The registered repository its code is in, as list_repos names it; leave out for one that is not yours")
+                        },
+                        "required": ["name"]
+                    }
+                },
+                "calls": {
+                    "type": "array",
+                    "description": "Who calls whom, one way, in any order",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "from": json!({ "description": "The caller: its index in services, from 0, or its name" }),
+                            "to": json!({ "description": "What it reaches: its index in services, or its name" }),
+                            "via": str_prop(&format!("How: one of {}. A message the caller puts on a queue is from the caller to the queue; the consumer's is from the queue to the consumer", VIAS.join(", "))),
+                            "what": str_prop("What it calls it for, and the endpoints or topics, in at most 600 characters"),
+                            "data": strs(&format!("The settings, endpoints or topics that wire it up, by name (at most {MAX_DATA}), e.g. [\"hos.api.url\", \"POST /offers\"]")),
+                            "file": str_prop("Where the caller sets it up, relative to the caller's repository"),
+                            "line": int("The line in file"),
+                            "title": str_prop("Leave out: the two services' names are used")
+                        },
+                        "required": ["from", "to", "what"]
+                    }
+                },
+                "task_id": str_prop("Your task's id, from list_tasks, to say where it came from"),
+                "agent": str_prop("Your name, e.g. Claude Code, to say where it came from")
+            }),
+            vec!["title", "services", "calls"],
+        ),
+        tool(
             "flows",
-            "The flows drawn in Layer, newest first: id, title, the question each answers, its \
-             repositories, and how many of its steps name files that changed since it was drawn. \
-             Look here before draw_flow: a flow that exists is drawn again by its id.",
+            "The flows and maps drawn in Layer, newest first: id, title, whether it is a map, the \
+             question each answers, its repositories, and how many of its steps name files that changed since it was drawn. \
+             Look here before draw_flow or draw_map: one that exists is drawn again by its id.",
             json!({}),
             vec![],
         ),
         tool(
             "flow",
-            "One flow whole: its services, its steps with their files, which steps may be out of \
-             date, and the user's notes on them. To answer from it, or to draw it again.",
+            "One flow or map whole: its services, its steps (a map's calls) with their files, which \
+             may be out of date, and the user's notes on them. To answer from it, or to draw it again.",
             json!({ "id": str_prop("Flow id from flows") }),
             vec!["id"],
         ),
@@ -91,7 +151,7 @@ pub fn flow_tools() -> Vec<Value> {
 }
 
 pub fn flow_owns(name: &str) -> bool {
-    matches!(name, "draw_flow" | "flows" | "flow")
+    matches!(name, "draw_flow" | "draw_map" | "flows" | "flow")
 }
 
 pub async fn flow_call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) -> Result<Value> {
@@ -106,18 +166,19 @@ pub async fn flow_call(app: &AppHandle, name: &str, args: Value, caller: Option<
             let f = super::blocking(app.clone(), move |state| super::flows::measured_one(state, &id)).await?;
             Ok(whole(&f))
         }
-        _ => draw(app, args, caller).await,
+        "draw_map" => draw(app, args, caller, true).await,
+        _ => draw(app, args, caller, false).await,
     }
 }
 
-async fn draw(app: &AppHandle, args: Value, caller: Option<&str>) -> Result<Value> {
+async fn draw(app: &AppHandle, args: Value, caller: Option<&str>, map: bool) -> Result<Value> {
     let room = crate::mcp::caller_chat(&app.state::<super::AppState>().ptys, caller);
     let replace = arg(&args, "id").map(str::to_string);
     let task_id = arg(&args, "task_id").map(str::to_string);
     let agent = arg(&args, "agent").map(str::to_string);
     let (services, repos) = services_of(&args)?;
-    let routes = strings(args.get("routes"));
-    let steps = steps_of(&args, &services, &routes)?;
+    let routes = if map { vec![] } else { strings(args.get("routes")) };
+    let steps = if map { calls_of(&args, &services)? } else { steps_of(&args, &services, &routes)? };
     let drawing = Drawing {
         title: required(&args, "title")?.to_string(),
         question: arg(&args, "question").unwrap_or_default().to_string(),
@@ -125,6 +186,7 @@ async fn draw(app: &AppHandle, args: Value, caller: Option<&str>) -> Result<Valu
         steps,
         routes,
         source: String::new(),
+        map,
     };
     let flow = super::blocking(app.clone(), move |state| {
         let mut drawing = drawing;
@@ -150,6 +212,7 @@ async fn draw(app: &AppHandle, args: Value, caller: Option<&str>) -> Result<Valu
     Ok(json!({
         "drawn": flow.id,
         "steps": flow.steps.len(),
+        "map": flow.map,
         "shown": "in Layer's Flows view; the user was offered to open it",
     }))
 }
@@ -221,6 +284,34 @@ fn steps_of(args: &Value, services: &[Service], routes: &[String]) -> Result<Vec
             ms: s.get("ms").and_then(Value::as_u64).and_then(|l| u32::try_from(l).ok()),
             branch: text(s, "branch"),
             end: text(s, "end"),
+            to: None,
+            via: None,
+        });
+    }
+    Ok(out)
+}
+
+/// A map's calls, as steps from their caller to what they reach (FLOW-14).
+fn calls_of(args: &Value, services: &[Service]) -> Result<Vec<Step>> {
+    let list = args.get("calls").and_then(Value::as_array).ok_or_else(|| Error::Other("calls is required".into()))?;
+    let names: Vec<String> = services.iter().map(|s| s.name.clone()).collect();
+    let text = |s: &Value, k: &str| s.get(k).and_then(Value::as_str).map(str::to_string);
+    let mut out = Vec::new();
+    for (i, s) in list.iter().enumerate() {
+        let end = |k: &str| index_of(s.get(k).unwrap_or(&Value::Null), &names, k, i);
+        out.push(Step {
+            service: end("from").map_err(|e| Error::Other(e.to_string().replacen("step", "call", 1)))?,
+            to: Some(end("to").map_err(|e| Error::Other(e.to_string().replacen("step", "call", 1)))?),
+            via: text(s, "via"),
+            title: text(s, "title").unwrap_or_default(),
+            what: text(s, "what").unwrap_or_default(),
+            data: strings(s.get("data")),
+            file: text(s, "file"),
+            line: s.get("line").and_then(Value::as_u64).and_then(|l| u32::try_from(l).ok()),
+            routes: vec![],
+            ms: None,
+            branch: None,
+            end: None,
         });
     }
     Ok(out)
@@ -236,6 +327,7 @@ fn summary(f: &MeasuredFlow, now: i64) -> Value {
     json!({
         "id": f.flow.id,
         "title": f.flow.title,
+        "map": f.flow.map,
         "question": f.flow.question,
         "repos": repos(f),
         "steps": f.flow.steps.len(),
@@ -249,11 +341,14 @@ fn whole(f: &MeasuredFlow) -> Value {
     json!({
         "id": flow.id,
         "title": flow.title,
+        "map": flow.map,
         "question": flow.question,
         "routes": flow.routes,
         "services": flow.services.iter().map(|s| json!({ "name": s.name, "kind": s.kind, "repo": s.repo })).collect::<Vec<_>>(),
         "steps": flow.steps.iter().enumerate().map(|(i, s)| json!({
             "service": flow.services.get(s.service).map(|v| v.name.clone()),
+            "to": s.to.and_then(|t| flow.services.get(t)).map(|v| v.name.clone()),
+            "via": s.via,
             "title": s.title,
             "what": s.what,
             "data": s.data,
@@ -296,5 +391,21 @@ mod tests {
         assert_eq!(steps[0].routes, vec![1]);
         assert_eq!(steps[0].line, Some(3));
         assert_eq!(steps[0].end.as_deref(), Some("bad"));
+    }
+
+    #[test]
+    fn a_map_s_calls_name_both_their_services_by_index_or_by_name() {
+        let services = vec![
+            Service { name: "Core".into(), kind: String::new(), repo: None, repo_key: None, commit: None },
+            Service { name: "HOS".into(), kind: String::new(), repo: None, repo_key: None, commit: None },
+        ];
+        let args = json!({ "calls": [
+            { "from": "core", "to": 1, "via": "http", "what": "offers", "data": ["hos.api.url"], "file": "a.properties", "line": 4 }
+        ]});
+        let calls = calls_of(&args, &services).expect("read");
+        assert_eq!((calls[0].service, calls[0].to), (0, Some(1)));
+        assert_eq!(calls[0].via.as_deref(), Some("http"));
+        let bad = calls_of(&json!({ "calls": [{ "from": "Core", "to": "Billing", "what": "x" }] }), &services);
+        assert!(bad.is_err_and(|e| e.to_string().contains("call 0")));
     }
 }
