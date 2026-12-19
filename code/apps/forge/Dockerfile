@@ -31,6 +31,7 @@ COPY kit/auth /code/kit/auth
 COPY kit/claude /code/kit/claude
 COPY kit/scim /code/kit/scim
 COPY kit/settings /code/kit/settings
+COPY kit/time /code/kit/time
 COPY kit/notify /code/kit/notify
 COPY kit/net /code/kit/net
 # Cargo needs every workspace member's manifest, even when not building it.

@@ -7,8 +7,8 @@
 
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Utc};
 use code_villain_net::Reach;
+use code_villain_time::Timestamp;
 use serde::Serialize;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -199,10 +199,10 @@ pub struct Status {
     pub reason: String,
     /// The action to look into, when level 2 is why.
     pub action: Option<String>,
-    pub last_check: Option<DateTime<Utc>>,
+    pub last_check: Option<Timestamp>,
     /// The first check it missed, while it is down. A time, not words, so
     /// each reader sees it in their own time zone.
-    pub down_since: Option<DateTime<Utc>>,
+    pub down_since: Option<Timestamp>,
 }
 
 /// An error as the start of a sentence: "Not answering: …".
@@ -223,7 +223,7 @@ pub async fn status(
     app: Uuid,
     baselines: &crate::cache::Cache<Vec<metrics::Baseline>>,
 ) -> Result<Status, sqlx::Error> {
-    let checks: Vec<(DateTime<Utc>, bool, Option<String>)> = sqlx::query_as(
+    let checks: Vec<(Timestamp, bool, Option<String>)> = sqlx::query_as(
         "SELECT checked_at, ok, error FROM health_checks WHERE app_id = $1 \
          ORDER BY checked_at DESC LIMIT 2",
     )
@@ -232,7 +232,7 @@ pub async fn status(
     .await?;
     let last_check = checks.first().map(|c| c.0);
     if checks.len() == 2 && checks.iter().all(|c| !c.1) {
-        let since: Option<DateTime<Utc>> = sqlx::query_scalar(
+        let since: Option<Timestamp> = sqlx::query_scalar(
             "SELECT min(checked_at) FROM health_checks WHERE app_id = $1 AND checked_at > \
              coalesce((SELECT max(checked_at) FROM health_checks WHERE app_id = $1 AND ok), '-infinity')",
         )

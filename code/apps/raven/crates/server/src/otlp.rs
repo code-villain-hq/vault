@@ -5,7 +5,7 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, header};
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
@@ -145,8 +145,10 @@ fn nanos(value: Option<&Value>) -> Option<i64> {
         .or_else(|| value.as_u64().map(|n| n as i64))
 }
 
-fn time(nanos: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp_nanos(nanos)
+fn time(nanos: i64) -> Timestamp {
+    code_villain_time::jiff::Timestamp::from_nanosecond(i128::from(nanos))
+        .map(Timestamp::from)
+        .unwrap_or_default()
 }
 
 fn text(value: &Value, key: &str) -> Option<String> {
@@ -261,7 +263,7 @@ fn log_records(request: &Value) -> Vec<LogRecord> {
                 let at = nanos(log.get("timeUnixNano"))
                     .filter(|n| *n > 0)
                     .or_else(|| nanos(log.get("observedTimeUnixNano")))
-                    .map_or_else(Utc::now, time);
+                    .map_or_else(Timestamp::now, time);
                 let level = log
                     .get("severityText")
                     .and_then(Value::as_str)

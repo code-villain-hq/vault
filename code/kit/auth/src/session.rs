@@ -2,7 +2,7 @@
 
 use axum::http::header::{AUTHORIZATION, COOKIE, SEC_WEBSOCKET_PROTOCOL};
 use axum::http::{HeaderMap, HeaderValue};
-use chrono::{Duration, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use sha2::{Digest, Sha256};
 use sqlx::PgExecutor;
 use uuid::Uuid;
@@ -42,7 +42,7 @@ pub async fn start_session(db: impl PgExecutor<'_>, user_id: Uuid) -> Result<Str
     sqlx::query("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)")
         .bind(hash_token(&token))
         .bind(user_id)
-        .bind(Utc::now() + Duration::days(SESSION_DAYS))
+        .bind(Timestamp::now() + SignedDuration::from_hours(24 * SESSION_DAYS))
         .execute(db)
         .await?;
     Ok(token)

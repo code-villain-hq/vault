@@ -13,7 +13,7 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::http::HeaderValue;
 use axum::middleware::Next;
 use axum::response::Response;
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tokio::sync::mpsc;
@@ -36,7 +36,7 @@ pub struct SpanRecord {
     pub parent_span_id: Option<String>,
     pub name: String,
     pub kind: String,
-    pub started_at: DateTime<Utc>,
+    pub started_at: Timestamp,
     pub duration_ms: f64,
     pub is_error: bool,
     pub error_message: Option<String>,
@@ -47,7 +47,7 @@ pub struct SpanRecord {
 
 #[derive(Debug, Clone)]
 pub struct LogRecord {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub level: String,
     pub message: String,
     pub target: Option<String>,
@@ -231,7 +231,7 @@ pub async fn record_calls(State(state): State<AppState>, request: Request, next:
         children: Vec::new(),
         logs: Vec::new(),
     }));
-    let started_at = Utc::now();
+    let started_at = Timestamp::now();
     let clock = Instant::now();
     let mut response = CALL.scope(call.clone(), next.run(request)).await;
     let duration_ms = clock.elapsed().as_secs_f64() * 1000.0;
@@ -285,7 +285,7 @@ pub async fn record_calls(State(state): State<AppState>, request: Request, next:
 /// a call, it only runs it). `name` says what it's for; `statement` is the
 /// SQL, shown with slow calls.
 pub async fn timed<F: Future>(name: &str, statement: &str, query: F) -> F::Output {
-    let started_at = Utc::now();
+    let started_at = Timestamp::now();
     let clock = Instant::now();
     let output = query.await;
     let duration_ms = clock.elapsed().as_secs_f64() * 1000.0;
@@ -370,7 +370,7 @@ impl<S: Subscriber> Layer<S> for Capture {
         let mut fields = Fields::default();
         event.record(&mut fields);
         let mut log = LogRecord {
-            at: Utc::now(),
+            at: Timestamp::now(),
             level: level.as_str().to_lowercase(),
             message: fields.message,
             target: Some(target.to_string()),

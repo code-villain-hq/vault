@@ -1,0 +1,4 @@
+# Environment for `cargo test` in local development: the Postgres tests read and write values on a
+# throwaway connection to the Postgres Forge develops with.
+[env]
+DATABASE_URL = "postgres://forge:forge@localhost:5433/forge"

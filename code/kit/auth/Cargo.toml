@@ -9,16 +9,15 @@ publish = false
 anyhow = "1"
 axum = "0.8.9"
 base64 = "0.23"
-chrono = { version = "0.4", features = ["serde"] }
+code-villain-time = { path = "../time", features = ["sqlx"] }
 getrandom = "0.4"
 hex = "0.4"
 hmac = "0.13"
-jsonwebtoken = { version = "12", default-features = false, features = ["use_pem", "aws_lc_rs"] }
 reqwest = { version = "0.13", features = ["json", "form"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "uuid", "chrono"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "uuid"] }
 tokio = { version = "1", features = ["sync"] }
 tracing = "0.1"
 uuid = { version = "1.28", features = ["v7", "serde"] }

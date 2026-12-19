@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use chrono::{DateTime, Duration, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, PgPool};
@@ -89,7 +89,7 @@ pub async fn apps(
 
 #[derive(Serialize)]
 pub struct Slot {
-    start: DateTime<Utc>,
+    start: Timestamp,
     /// ok, warn, down, or none (nothing heard).
     state: &'static str,
     checks: i64,
@@ -99,7 +99,7 @@ pub struct Slot {
 
 #[derive(Serialize, FromRow)]
 pub struct CheckRow {
-    checked_at: DateTime<Utc>,
+    checked_at: Timestamp,
     ok: bool,
     status_code: Option<i32>,
     duration_ms: f64,
@@ -173,7 +173,7 @@ pub async fn health_page(
     .collect();
     let checks: HashMap<i64, (i64, i64)> =
         checks.into_iter().map(|(b, n, f)| (b, (n, f))).collect();
-    let now_slot = Utc::now().timestamp().div_euclid(SLOT_SECS);
+    let now_slot = Timestamp::now().as_second().div_euclid(SLOT_SECS);
     let slots = (now_slot - SLOTS + 1..=now_slot)
         .map(|slot| {
             let (n, failed) = checks.get(&slot).copied().unwrap_or_default();
@@ -188,7 +188,7 @@ pub async fn health_page(
                 "ok"
             };
             Slot {
-                start: DateTime::from_timestamp(slot * SLOT_SECS, 0).unwrap_or_default(),
+                start: Timestamp::from_second(slot * SLOT_SECS).unwrap_or_default(),
                 state,
                 checks: n,
                 failed,
@@ -311,8 +311,8 @@ pub struct ErrorGroup {
     message: String,
     /// Within the window.
     count: i64,
-    first_seen: DateTime<Utc>,
-    last_seen: DateTime<Utc>,
+    first_seen: Timestamp,
+    last_seen: Timestamp,
     first_version: Option<String>,
     last_trace_id: String,
 }
@@ -382,7 +382,7 @@ const VERSIONS: &str = "WITH RECURSIVE found(hash) AS ( \
 #[derive(Serialize, FromRow)]
 pub struct VersionMark {
     version: String,
-    first_seen: DateTime<Utc>,
+    first_seen: Timestamp,
 }
 
 #[derive(Serialize)]
@@ -441,7 +441,7 @@ pub struct ActionQuery {
 
 #[derive(Debug, Serialize, FromRow)]
 pub struct Point {
-    at: DateTime<Utc>,
+    at: Timestamp,
     calls: i64,
     errors: i64,
     p50_ms: f64,
@@ -450,19 +450,19 @@ pub struct Point {
 
 /// Every bucket of the window, the quiet ones as zero calls, so a chart
 /// spans the whole window rather than only the moments with calls.
-fn whole_window(points: Vec<Point>, secs: f64, bucket_secs: f64, now: DateTime<Utc>) -> Vec<Point> {
+fn whole_window(points: Vec<Point>, secs: f64, bucket_secs: f64, now: Timestamp) -> Vec<Point> {
     let bucket = bucket_secs as i64;
-    let last = now.timestamp().div_euclid(bucket) * bucket;
+    let last = now.as_second().div_euclid(bucket) * bucket;
     let count = (secs / bucket_secs).ceil() as i64;
     let mut by_start: HashMap<i64, Point> =
-        points.into_iter().map(|p| (p.at.timestamp(), p)).collect();
+        points.into_iter().map(|p| (p.at.as_second(), p)).collect();
     (0..count)
         .rev()
         .filter_map(|i| {
             let start = last - i * bucket;
             by_start.remove(&start).or_else(|| {
                 Some(Point {
-                    at: DateTime::from_timestamp(start, 0)?,
+                    at: Timestamp::from_second(start).ok()?,
                     calls: 0,
                     errors: 0,
                     p50_ms: 0.0,
@@ -476,7 +476,7 @@ fn whole_window(points: Vec<Point>, secs: f64, bucket_secs: f64, now: DateTime<U
 #[derive(Serialize, FromRow)]
 pub struct CallSummary {
     trace_id: String,
-    started_at: DateTime<Utc>,
+    started_at: Timestamp,
     duration_ms: f64,
     http_status: Option<i32>,
     is_error: bool,
@@ -535,7 +535,7 @@ pub async fn action_page(
             .fetch_all(pool),
     )
     .await?;
-    let series = whole_window(filled, secs, bucket_secs, Utc::now());
+    let series = whole_window(filled, secs, bucket_secs, Timestamp::now());
     const SLOWEST: &str = "SELECT trace_id, started_at, duration_ms, http_status, is_error FROM spans \
         WHERE app_id = $1 AND kind = 'server' AND name = $2 \
           AND started_at > now() - make_interval(secs => $3) \
@@ -569,7 +569,7 @@ pub struct SpanRow {
     parent_span_id: Option<String>,
     name: String,
     kind: String,
-    started_at: DateTime<Utc>,
+    started_at: Timestamp,
     duration_ms: f64,
     is_error: bool,
     error_message: Option<String>,
@@ -580,7 +580,7 @@ pub struct SpanRow {
 
 #[derive(Serialize, FromRow)]
 pub struct LogRow {
-    at: DateTime<Utc>,
+    at: Timestamp,
     level: String,
     message: String,
     target: Option<String>,
@@ -645,7 +645,7 @@ pub async fn call_page(
         BEFORE,
         sqlx::query_as(BEFORE)
             .bind(app.id)
-            .bind(started - Duration::minutes(5))
+            .bind(started - SignedDuration::from_mins(5))
             .bind(started)
             .bind(&trace_id)
             .fetch_all(pool),
@@ -731,8 +731,8 @@ mod tests {
         assert_eq!(names, ["v0", "v1", "v2", "v3", "v4"]);
     }
 
-    fn at(secs: i64) -> DateTime<Utc> {
-        DateTime::from_timestamp(secs, 0).unwrap()
+    fn at(secs: i64) -> Timestamp {
+        Timestamp::from_second(secs).ok().unwrap()
     }
 
     #[test]
@@ -745,7 +745,7 @@ mod tests {
             p95_ms: 9.0,
         };
         let series = whole_window(vec![busy], 300.0, 60.0, at(1_330));
-        let starts: Vec<i64> = series.iter().map(|p| p.at.timestamp()).collect();
+        let starts: Vec<i64> = series.iter().map(|p| p.at.as_second()).collect();
         assert_eq!(starts, [1_080, 1_140, 1_200, 1_260, 1_320]);
         let calls: Vec<i64> = series.iter().map(|p| p.calls).collect();
         assert_eq!(calls, [0, 0, 3, 0, 0]);

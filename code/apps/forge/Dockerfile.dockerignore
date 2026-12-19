@@ -7,6 +7,7 @@
 !kit/desktop
 !kit/scim
 !kit/settings
+!kit/time
 !kit/auth
 !kit/claude
 !kit/notify

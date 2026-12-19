@@ -2,7 +2,7 @@
 //! `scim_group_members`, and the accounts behind the people.
 
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -17,7 +17,7 @@ pub async fn lock(db: &mut PgConnection) -> Result<(), sqlx::Error> {
         .map(|_| ())
 }
 
-type UserTuple = (Uuid, String, String, String, String, bool, DateTime<Utc>);
+type UserTuple = (Uuid, String, String, String, String, bool, Timestamp);
 
 const USER_COLUMNS: &str = "SELECT s.user_id, s.external_id, s.user_name, u.name, u.email, s.active, s.created_at \
      FROM scim_users s JOIN users u ON u.id = s.user_id";
@@ -205,7 +205,7 @@ pub async fn end_sessions(db: &mut PgConnection, id: Uuid) -> Result<(), sqlx::E
         .map(|_| ())
 }
 
-type GroupTuple = (Uuid, Option<String>, String, Vec<Uuid>, DateTime<Utc>);
+type GroupTuple = (Uuid, Option<String>, String, Vec<Uuid>, Timestamp);
 
 const GROUP_COLUMNS: &str = "SELECT g.id, g.external_id, g.name, \
      ARRAY(SELECT m.user_id FROM scim_group_members m WHERE m.group_id = g.id ORDER BY m.user_id), \

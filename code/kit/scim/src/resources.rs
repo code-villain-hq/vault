@@ -1,6 +1,6 @@
 //! SCIM's wire format: what comes in, and what goes back.
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -119,7 +119,7 @@ pub struct UserRow {
     pub name: String,
     pub email: String,
     pub active: bool,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 pub struct GroupRow {
@@ -127,7 +127,7 @@ pub struct GroupRow {
     pub external_id: Option<String>,
     pub name: String,
     pub members: Vec<Uuid>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 // `meta` leaves out `lastModified`: without it Pocket ID sends every person and

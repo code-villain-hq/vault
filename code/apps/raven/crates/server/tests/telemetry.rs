@@ -4,7 +4,7 @@
 mod common;
 
 use axum::http::StatusCode;
-use chrono::{DateTime, Duration, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use common::App;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -204,12 +204,12 @@ async fn span_at(
     app: Uuid,
     trace: &str,
     name: &str,
-    ago: Duration,
+    ago: SignedDuration,
     error: Option<&str>,
     http_status: i32,
     version: &str,
-) -> DateTime<Utc> {
-    let at = DateTime::from_timestamp((Utc::now() - ago).timestamp(), 0).unwrap();
+) -> Timestamp {
+    let at = Timestamp::from_second((Timestamp::now() - ago).as_second()).unwrap();
     sqlx::query(
         "INSERT INTO spans (app_id, trace_id, span_id, name, kind, started_at, duration_ms, \
          is_error, error_message, http_status, version) \
@@ -229,7 +229,7 @@ async fn span_at(
     at
 }
 
-fn time(value: &Value) -> DateTime<Utc> {
+fn time(value: &Value) -> Timestamp {
     value.as_str().unwrap().parse().unwrap()
 }
 
@@ -239,8 +239,8 @@ async fn technical_names_when_errors_and_versions_began(pool: PgPool) {
     let (ada, workspace) = app.signup("Ada", "Studio").await;
     let (forge, _) = app_with_key(&app, &ada, &workspace, "forge").await;
     let (a, b) = ("GET /a", "GET /b");
-    let day = Duration::days(1);
-    let minute = Duration::minutes(1);
+    let day = SignedDuration::from_hours(24);
+    let minute = SignedDuration::from_mins(1);
 
     let v1_began = span_at(&pool, forge, "t0", a, day * 12, None, 200, "v1").await;
     let boom_began = span_at(&pool, forge, "t1", a, day * 10, Some("boom"), 500, "v1").await;
@@ -279,7 +279,7 @@ async fn technical_names_when_errors_and_versions_began(pool: PgPool) {
     assert_eq!(errors[1]["first_version"], "v1");
     assert_eq!(errors[1]["last_trace_id"], "t5");
 
-    let versions: Vec<(String, DateTime<Utc>)> = page.body["versions"]
+    let versions: Vec<(String, Timestamp)> = page.body["versions"]
         .as_array()
         .unwrap()
         .iter()
@@ -334,7 +334,7 @@ async fn a_big_batch_goes_in_at_once(pool: PgPool) {
     let (ada, workspace) = app.signup("Ada", "Studio").await;
     let (forge, _) = app_with_key(&app, &ada, &workspace, "forge").await;
     // More rows than bind parameters would allow one VALUES row each.
-    let started_at = Utc::now();
+    let started_at = Timestamp::now();
     let batch = Batch {
         app: Some(forge),
         spans: (0..10_000)

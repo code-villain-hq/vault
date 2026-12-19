@@ -39,7 +39,6 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use chrono::Utc;
 use hmac::{Hmac, KeyInit, Mac};
 use serde::Deserialize;
 use serde_json::Value;
@@ -247,7 +246,7 @@ impl OidcLogin {
         let payload = format!(
             "{}.{}.{}.{}",
             trip.nonce,
-            Utc::now().timestamp() + VALID_FOR,
+            code_villain_time::Timestamp::now().as_second() + VALID_FOR,
             hex::encode(&trip.redirect),
             trip.desktop.as_deref().unwrap_or_default(),
         );
@@ -265,7 +264,7 @@ impl OidcLogin {
         let mut parts = payload.split('.');
         let nonce = parts.next()?.to_string();
         let expires: i64 = parts.next()?.parse().ok()?;
-        if expires < Utc::now().timestamp() {
+        if expires < code_villain_time::Timestamp::now().as_second() {
             return None;
         }
         let redirect = String::from_utf8(hex::decode(parts.next()?).ok()?).ok()?;
@@ -339,12 +338,10 @@ impl OidcLogin {
         }
         let body: Value = response.json().await.map_err(|_| Problem::Provider)?;
         let id_token = body["id_token"].as_str().ok_or(Problem::Provider)?;
-        jsonwebtoken::dangerous::insecure_decode::<Claims>(id_token)
-            .map(|data| data.claims)
-            .map_err(|e| {
-                tracing::warn!(error = %e, "the sign-in provider's ID token didn't read");
-                Problem::Provider
-            })
+        token_claims(id_token).map_err(|e| {
+            tracing::warn!(error = %e, "the sign-in provider's ID token didn't read");
+            Problem::Provider
+        })
     }
 
     /// The token is for this app, from this sign-in, and still current.
@@ -357,7 +354,7 @@ impl OidcLogin {
         let fits = claims.iss.trim_end_matches('/') == self.issuer
             && for_us
             && claims.azp.as_ref().is_none_or(|azp| *azp == self.client_id)
-            && claims.exp > Utc::now().timestamp()
+            && claims.exp > code_villain_time::Timestamp::now().as_second()
             && claims.nonce.as_deref() == Some(nonce)
             && !claims.sub.is_empty();
         if !fits {
@@ -713,6 +710,22 @@ fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
         })
 }
 
+/// The claims of a JWT, unchecked. The ID token comes straight from the
+/// provider's token endpoint over TLS, so OpenID Connect lets the client skip
+/// its signature (Core 1.0, 3.1.3.7); `check` still checks what it says.
+fn token_claims(token: &str) -> Result<Claims, String> {
+    let mut parts = token.split('.');
+    let (Some(_header), Some(payload), Some(_signature), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err("not three parts".into());
+    };
+    let json = URL_SAFE_NO_PAD
+        .decode(payload.trim_end_matches('='))
+        .map_err(|e| e.to_string())?;
+    serde_json::from_slice(&json).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -726,6 +739,22 @@ mod tests {
             "app",
         )
         .unwrap()
+    }
+
+    #[test]
+    fn id_tokens_read_their_claims() {
+        let payload = URL_SAFE_NO_PAD.encode(
+            r#"{"iss":"https://id.example","aud":"app","exp":2000000000,"sub":"u1","nonce":"n"}"#,
+        );
+        let claims = token_claims(&format!("eyJhbGciOiJSUzI1NiJ9.{payload}.c2ln")).unwrap();
+        assert_eq!((claims.sub.as_str(), claims.exp), ("u1", 2_000_000_000));
+        assert_eq!(claims.nonce.as_deref(), Some("n"));
+        assert!(token_claims(&format!("a.{payload}")).is_err(), "two parts");
+        assert!(
+            token_claims(&format!("a.{payload}.b.c")).is_err(),
+            "four parts"
+        );
+        assert!(token_claims("a.!!.b").is_err(), "not base64");
     }
 
     #[test]

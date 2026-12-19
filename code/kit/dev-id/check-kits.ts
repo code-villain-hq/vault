@@ -17,18 +17,25 @@ const kits = [
   "scim",
   "settings",
   "sync",
+  "time",
   "webview",
 ];
+// Kits whose features each bring code of their own: checked with them all on.
+const allFeatures = new Set(["time"]);
 
 const devId = `${kitRoot}dev-id`;
 
 await runChecks([
   ...kits.flatMap((kit): CheckStep[] => {
     const dir = `${kitRoot}${kit}`;
+    const features = allFeatures.has(kit) ? ["--all-features"] : [];
     return [
       [`cargo fmt (${kit})`, () => $`cargo fmt --check`.cwd(dir)],
-      [`cargo clippy (${kit})`, () => $`cargo clippy --all-targets -- -D warnings`.cwd(dir)],
-      [`cargo test (${kit})`, () => $`cargo test --quiet`.cwd(dir)],
+      [
+        `cargo clippy (${kit})`,
+        () => $`cargo clippy --all-targets ${features} -- -D warnings`.cwd(dir),
+      ],
+      [`cargo test (${kit})`, () => $`cargo test --quiet ${features}`.cwd(dir)],
     ];
   }),
   // Oxfmt, Oxlint and TypeScript's own errors, as its vite.config.ts says.

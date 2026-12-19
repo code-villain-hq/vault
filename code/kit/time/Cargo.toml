@@ -1,0 +1,36 @@
+[package]
+name = "code-villain-time"
+description = "Points in time and calendar days on jiff, for Postgres, JSON and TypeScript: what chrono, which is unmaintained, did for the apps"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# Postgres `timestamptz` and `date` through sqlx, which has no jiff support.
+sqlx = ["dep:sqlx"]
+# Both are `string` in the TypeScript ts-rs writes.
+ts = ["dep:ts-rs"]
+# The time zone database inside the binary, for a server whose image may have
+# no /usr/share/zoneinfo. Without it, the Mac's own is read.
+tzdb-bundled = ["jiff/tzdb-bundle-always"]
+
+[dependencies]
+jiff = { version = "1.1", features = ["serde"] }
+serde = "1"
+sqlx = { version = "0.9", default-features = false, features = ["postgres"], optional = true }
+ts-rs = { version = "12", optional = true }
+
+[dev-dependencies]
+serde_json = "1"
+sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "tls-none"] }
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[[test]]
+name = "postgres"
+required-features = ["sqlx"]
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
