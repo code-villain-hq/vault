@@ -58,6 +58,12 @@ export function lint(confirm = "ConfirmDialog from @code-villain/web") {
       // Forms take ⌘↩ on their fields. A click on a row is checked by
       // click-events-have-key-events instead.
       "jsx-a11y/no-noninteractive-element-interactions": "off" as const,
+      // A separator with a value is ARIA's window splitter: it takes focus
+      // so the arrow keys can resize the panes beside it.
+      "jsx-a11y/no-noninteractive-tabindex": [
+        "error",
+        { roles: ["tabpanel", "separator"], tags: [] },
+      ] as ["error", { roles: string[]; tags: string[] }],
     },
     overrides: [
       {
