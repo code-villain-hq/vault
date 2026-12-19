@@ -374,10 +374,8 @@ pub(crate) fn start_agent(
     if let Some(model) = state.config.with(|c| c.ui.terminal_model(&agent_id)) {
         args.extend(["--model".to_string(), model.to_string()]);
     }
-    let spared = (def.integration == agents::Integration::Claude)
-        .then(|| super::spared_for(state, &task, checkout_id.as_deref()))
-        .flatten();
-    args.extend(spared.iter().flat_map(crate::economy::launch_args));
+    let spared = super::spared_for(state, &task, checkout_id.as_deref(), &agent_id);
+    args.extend(spared.iter().flat_map(|s| crate::economy::launch_args(&agent_id, s)));
     // Last: see `agents::task_folder_args`.
     args.extend(task_folder_args(def, agent_file_dir(state, &task).as_deref(), &cwd));
 

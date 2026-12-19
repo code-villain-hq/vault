@@ -172,12 +172,12 @@ async fn hook(
         use tauri::Emitter;
         let _ = ctx.app.emit("pty:activity", &pane);
     }
-    // The loop guard reads the transcript, and may answer with a redirect.
+    // The loop guard reads the agent's log, and may answer with a redirect.
     let event = body.0.get("hook_event_name").and_then(Value::as_str).unwrap_or("").to_string();
-    let (app, said_event) = (ctx.app.clone(), event.clone());
-    let said = commands::off_runtime(move || crate::economy::guard::hook(&app, &pane, &said_event)).await;
+    let app = ctx.app.clone();
+    let said = commands::off_runtime(move || crate::economy::guard::hook(&app, &pane, &event)).await;
     match said.ok().flatten() {
-        Some(text) => Json(crate::economy::guard::answer(&event, &text)).into_response(),
+        Some(answer) => Json(answer).into_response(),
         None => StatusCode::NO_CONTENT.into_response(),
     }
 }

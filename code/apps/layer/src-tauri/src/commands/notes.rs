@@ -33,16 +33,19 @@ pub(crate) fn repo_key(project: &Project) -> String {
 /// its repositories' agents never use and the facts learned about them,
 /// unless the launch is drawn to go without. None where it learns nothing:
 /// Settings turned both off, or the task has no repository.
-pub(crate) fn spared_for(state: &AppState, task: &Task, checkout_id: Option<&str>) -> Option<crate::economy::Spared> {
+pub(crate) fn spared_for(
+    state: &AppState,
+    task: &Task,
+    checkout_id: Option<&str>,
+    agent: &str,
+) -> Option<crate::economy::Spared> {
     let config = state.config.read();
     let wants = crate::economy::Wants {
         tools: config.ui.spend_less_tools,
         facts: config.ui.spend_less_facts,
         guard: config.ui.spend_less_guard,
-    };
-    if !wants.tools && !wants.facts && !wants.guard {
-        return None;
     }
+    .for_agent(agent)?;
     let repos: Vec<String> = config
         .checkouts
         .iter()
@@ -56,7 +59,7 @@ pub(crate) fn spared_for(state: &AppState, task: &Task, checkout_id: Option<&str
     if repos.is_empty() {
         return None;
     }
-    Some(crate::economy::plan(state.config.folder(), "claude", repos, crate::economy::HOLDOUT, wants))
+    Some(crate::economy::plan(state.config.folder(), agent, repos, crate::economy::HOLDOUT, wants))
 }
 
 /// The registered repository whose notes these are, if it still is one.

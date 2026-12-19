@@ -36,9 +36,14 @@ struct RepoEvidence {
     /// About the repository's environment, whichever agent ran into it.
     #[serde(default)]
     facts: Facts,
-    /// How its turns go when they end green, for the loop guard (ECON-6).
+    /// How Claude Code's turns go when they end green, for the loop guard
+    /// (ECON-6). Kept under its first name, from before other agents had one.
     #[serde(default)]
     usual: Usual,
+    /// The same for every other agent: one CLI's turns say nothing of how
+    /// long another's take.
+    #[serde(default)]
+    usual_by: BTreeMap<String, Usual>,
 }
 
 fn load(folder: &Path) -> Evidence {
@@ -122,22 +127,34 @@ pub(crate) fn learn(
 
 /// How turns go in these repositories when they end green, all together:
 /// one agent works in all of them.
-pub(crate) fn usual(folder: &Path, repos: &[String]) -> Usual {
+pub(crate) fn usual(folder: &Path, agent: &str, repos: &[String]) -> Usual {
     let _held = LOCK.lock();
     let evidence = load(folder);
     let mut all = Usual::default();
     for repo in repos.iter().filter_map(|key| evidence.repos.get(key)) {
-        all.merge(&repo.usual);
+        let theirs = if agent == "claude" { Some(&repo.usual) } else { repo.usual_by.get(agent) };
+        if let Some(theirs) = theirs {
+            all.merge(theirs);
+        }
     }
     all
 }
 
 /// A turn in these repositories ended green after `calls` tool calls.
-pub(crate) fn ended_green(folder: &Path, repos: &[String], calls: u32, snapshot: Snapshot) -> std::io::Result<()> {
+pub(crate) fn ended_green(
+    folder: &Path,
+    agent: &str,
+    repos: &[String],
+    calls: u32,
+    snapshot: Snapshot,
+) -> std::io::Result<()> {
     let _held = LOCK.lock();
     let mut evidence = load(folder);
     for key in repos {
-        evidence.repos.entry(key.clone()).or_default().usual.ended_green(calls, snapshot);
+        let repo = evidence.repos.entry(key.clone()).or_default();
+        let usual =
+            if agent == "claude" { &mut repo.usual } else { repo.usual_by.entry(agent.to_string()).or_default() };
+        usual.ended_green(calls, snapshot);
     }
     save(folder, &evidence)
 }

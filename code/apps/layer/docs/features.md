@@ -6341,7 +6341,8 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   view MUST show the share of cost per turn the others saved, as the
   period's cost over its turns on each side, once each side has 20 priced
   runs; before that, how many each has. A held-out start is also given
-  no learned facts (ECON-4) and no loop guard (ECON-6).
+  no learned facts (ECON-4) and no loop guard (ECON-6). Codex and Copilot
+  CLI starts are drawn the same way, for the loop guard alone.
 - **ECON-4** Claude Code in a task's terminal MUST start knowing what
   earlier sessions in the task's repositories kept running into, as
   learned facts added to its system prompt, learned from each run's shell
@@ -6372,18 +6373,21 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   ones given to new sessions first, each with how many sessions showed
   it and in how many of those that could hit it it came up, and MUST let
   the user forget one: it is never given again, and never learned again.
-- **ECON-6** While Claude Code in a task's terminal works on a prompt,
-  Layer MUST watch each tool call it makes, from its transcript after
-  each PostToolUse hook, for a turn going in circles: edits to the same
+- **ECON-6** While Claude Code, Codex or Copilot CLI in a task's
+  terminal works on a prompt, Layer MUST watch each tool call it makes,
+  from its own log after each PostToolUse hook (Claude Code's transcript,
+  Codex's rollout, Copilot's `events.jsonl`, found by the session id its
+  hooks give, never by a path they post), for a turn going in circles: edits to the same
   files, errors, and the same failure coming back. After TokenEconomizer's
-  loop guard. It acts only in a repository with 5 turns that ended green
+  loop guard. It acts only in a repository with 5 turns of that agent that ended green
   (the agent stopped on its own, and no check after its last edit
   failed), and only past a free gate (a repeated failure, or many
   errors, after enough calls for this repository). Then a Claude Haiku
   one-shot, run on its own and never awaited by a hook, judges the
   turn's recent actions; stuck at 0.7 or more, or stuck by the strict
   rule and past 2.5 times this repository's usual length, the agent's
-  next tool call gets one redirect (the hook's `additionalContext`):
+  next tool call gets one redirect (the hook's `additionalContext`, where
+  each CLI reads it: Copilot's at the answer's top level):
   its own actions told back to it, and to try a different idea. It is
   never told to stop, and its window to recover starts again. A hook
   answers within its 2 s or not at all; no answer means no redirect,

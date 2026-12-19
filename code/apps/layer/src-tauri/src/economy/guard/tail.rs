@@ -1,4 +1,4 @@
-//! The tool calls a Claude Code transcript gained since it was last read.
+//! The tool calls an agent's log gained since it was last read.
 //! The hook's own payload is thrown away in the shell (`agents::post_hook`):
 //! a big read's output, on every call, was megabytes.
 
@@ -8,7 +8,8 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use super::spiral::{name, Call};
+use super::logs::{Log, Seen};
+use super::spiral::Call;
 
 /// More new transcript than this at once is skipped, not read: the guard
 /// is behind, and a hook has 2 s.
@@ -21,11 +22,12 @@ const WAITING: usize = 256;
 #[derive(Debug)]
 pub(crate) struct Tail {
     path: PathBuf,
+    log: Log,
     at: u64,
     /// A line not yet written to its end.
     partial: Vec<u8>,
     /// Tool calls seen, by id, until their result comes.
-    waiting: HashMap<String, (String, Value)>,
+    waiting: HashMap<String, Call>,
 }
 
 fn kept(text: &str) -> String {
@@ -37,39 +39,18 @@ fn kept(text: &str) -> String {
     format!("{}\n…\n{}", &text[..head], &text[tail.max(head)..])
 }
 
-fn text_of(content: &Value) -> String {
-    match content {
-        Value::String(s) => kept(s),
-        Value::Array(blocks) => {
-            kept(&blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"))
-        }
-        _ => String::new(),
-    }
-}
-
-fn call(tool: String, input: &Value, output: String, failed: bool) -> Call {
-    let str_of = |k: &str| input.get(k).and_then(Value::as_str).map(str::to_string);
-    let files = ["file_path", "notebook_path", "path"]
-        .iter()
-        .find_map(|k| str_of(k))
-        .map(|p| vec![name(&p)])
-        .filter(|f| !f[0].is_empty())
-        .unwrap_or_default();
-    Call { command: str_of("command"), pattern: str_of("pattern"), files, output, failed: Some(failed), tool }
-}
-
 impl Tail {
     /// From the end of the file as it is now: what came before is an
     /// earlier turn's.
-    pub(crate) fn at_end(path: PathBuf) -> Tail {
+    pub(crate) fn at_end(path: PathBuf, log: Log) -> Tail {
         let at = std::fs::metadata(&path).map_or(0, |m| m.len());
-        Tail { path, at, partial: Vec::new(), waiting: HashMap::new() }
+        Tail { path, log, at, partial: Vec::new(), waiting: HashMap::new() }
     }
 
     /// From the start, to replay a whole transcript.
     #[cfg(test)]
-    pub(crate) fn at_start(path: PathBuf) -> Tail {
-        Tail { path, at: 0, partial: Vec::new(), waiting: HashMap::new() }
+    pub(crate) fn at_start(path: PathBuf, log: Log) -> Tail {
+        Tail { path, log, at: 0, partial: Vec::new(), waiting: HashMap::new() }
     }
 
     pub(crate) fn path(&self) -> &std::path::Path {
@@ -78,7 +59,7 @@ impl Tail {
 
     /// Pass over everything so far.
     pub(crate) fn skip(&mut self) {
-        *self = Tail::at_end(std::mem::take(&mut self.path));
+        *self = Tail::at_end(std::mem::take(&mut self.path), self.log);
     }
 
     /// The calls finished since the last read.
@@ -100,31 +81,23 @@ impl Tail {
         let mut calls = Vec::new();
         for line in bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
             let Ok(line) = serde_json::from_slice::<Value>(line) else { continue };
-            let blocks = line.pointer("/message/content").and_then(Value::as_array).cloned().unwrap_or_default();
-            for block in blocks {
-                match block.get("type").and_then(Value::as_str) {
-                    Some("tool_use") => {
-                        let (Some(id), Some(tool)) =
-                            (block.get("id").and_then(Value::as_str), block.get("name").and_then(Value::as_str))
-                        else {
-                            continue;
-                        };
+            for seen in self.log.seen(&line) {
+                match seen {
+                    Seen::Asked { id, call } => {
                         if self.waiting.len() < WAITING {
-                            let input = block.get("input").cloned().unwrap_or(Value::Null);
-                            self.waiting.insert(id.to_string(), (tool.to_string(), input));
+                            self.waiting.insert(id, call);
                         }
                     }
-                    Some("tool_result") => {
-                        let Some((tool, input)) =
-                            block.get("tool_use_id").and_then(Value::as_str).and_then(|id| self.waiting.remove(id))
-                        else {
-                            continue;
-                        };
-                        let output = block.get("content").map(text_of).unwrap_or_default();
-                        let failed = block.get("is_error").and_then(Value::as_bool).unwrap_or(false);
-                        calls.push(call(tool, &input, output, failed));
+                    Seen::Answered { id, output, failed } => {
+                        if let Some(mut call) = self.waiting.remove(&id) {
+                            (call.output, call.failed) = (kept(&output), Some(failed));
+                            calls.push(call);
+                        }
                     }
-                    _ => {}
+                    Seen::Whole(mut call) => {
+                        call.output = kept(&call.output);
+                        calls.push(call);
+                    }
                 }
             }
         }
@@ -151,7 +124,7 @@ mod tests {
     fn a_call_is_read_once_its_result_is_written_and_never_again() {
         let path = temp_file();
         append(&path, "{\"type\":\"user\",\"message\":{\"content\":\"old prompt\"}}\n");
-        let mut tail = Tail::at_end(path.clone());
+        let mut tail = Tail::at_end(path.clone(), Log::Claude);
         append(
             &path,
             r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"pytest"}}]}}

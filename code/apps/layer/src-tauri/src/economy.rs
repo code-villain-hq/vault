@@ -51,7 +51,20 @@ pub(crate) struct Wants {
     pub guard: bool,
 }
 
-/// What a launch of Claude Code in these repositories is spared, with one
+impl Wants {
+    /// As far as this agent can be spared: Claude Code all of it, Codex and
+    /// Copilot CLI the loop guard, every other agent nothing.
+    pub(crate) fn for_agent(self, agent: &str) -> Option<Wants> {
+        let wants = match agent {
+            "claude" => self,
+            "codex" | "copilot" => Wants { tools: false, facts: false, ..self },
+            _ => return None,
+        };
+        (wants.tools || wants.facts || wants.guard).then_some(wants)
+    }
+}
+
+/// What a launch of `agent` in these repositories is spared, with one
 /// launch in `holdout` held out (none at 0). The draw comes first: a
 /// held-out launch gets every tool and no facts, which is also how a tool
 /// left out here comes back once the work needs it.
@@ -98,8 +111,11 @@ fn told(given: &[(String, String, String)]) -> String {
 
 /// The arguments that leave the tools out and give the facts: one each, so
 /// neither can take the word after it for its value.
-pub(crate) fn launch_args(spared: &Spared) -> Vec<String> {
+pub(crate) fn launch_args(agent: &str, spared: &Spared) -> Vec<String> {
     let mut args = Vec::new();
+    if agent != "claude" {
+        return args;
+    }
     if !spared.left_out.is_empty() {
         args.push(format!("--disallowedTools={}", spared.left_out.join(",")));
     }
@@ -141,8 +157,8 @@ mod tests {
     #[test]
     fn tools_are_left_out_in_one_argument_and_nothing_is_added_when_none_are() {
         let spared = Spared { left_out: vec!["Skill".into(), "TodoWrite".into()], ..Spared::default() };
-        assert_eq!(launch_args(&spared), vec!["--disallowedTools=Skill,TodoWrite".to_string()]);
-        assert!(launch_args(&Spared::default()).is_empty());
+        assert_eq!(launch_args("claude", &spared), vec!["--disallowedTools=Skill,TodoWrite".to_string()]);
+        assert!(launch_args("claude", &Spared::default()).is_empty());
     }
 
     #[test]
@@ -152,10 +168,20 @@ mod tests {
             ("github.com/acme/api".to_string(), "b".to_string(), "`ruff …` fails here.".to_string()),
         ];
         let spared = Spared { told: told(&given), ..Spared::default() };
-        let args = launch_args(&spared);
+        let args = launch_args("claude", &spared);
         assert_eq!(args.len(), 1);
         assert!(args[0].starts_with("--append-system-prompt=# Facts learned"));
         assert!(args[0].contains("\n## api\n\n- `pytest …` fails here.\n- `ruff …` fails here.\n"));
+    }
+
+    #[test]
+    fn codex_and_copilot_are_only_guarded_and_other_agents_not_spared() {
+        let all = Wants { tools: true, facts: true, guard: true };
+        let codex = all.for_agent("codex").unwrap();
+        assert!(codex.guard && !codex.tools && !codex.facts);
+        assert!(all.for_agent("gemini").is_none());
+        assert!(Wants { guard: false, ..all }.for_agent("copilot").is_none());
+        assert!(launch_args("codex", &Spared { left_out: vec!["x".into()], ..Spared::default() }).is_empty());
     }
 
     #[test]

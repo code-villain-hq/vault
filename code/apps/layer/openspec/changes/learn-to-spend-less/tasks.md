@@ -67,7 +67,18 @@ follows the ablation: measure, then the biggest lever first.
 ## 4. More agents
 
 - [ ] Codex: rollout reader, capability packages with `-c`, hook answers.
+  - [x] Loop guard: calls read from the rollout's `item_completed`
+        events (0.179), found by session id under the app's Codex folder;
+        the answer as Claude Code's. Tried live: a PostToolUse answer
+        reached the model as a developer message. Replayed a real
+        546-call rollout: calls, commands and failures read.
 - [ ] Copilot CLI: MCP servers left out, hook answers.
+  - [x] Loop guard: calls read from `events.jsonl` (1.0.100), failed by
+        exit code; the answer at the top level. Tried live: the model
+        repeated a canary from a PostToolUse answer. Replayed a real
+        347-call log.
+- [ ] Checks the guard misses: `pnpm --filter … exec vitest`,
+      `pnpm run check:ci` are not read as tests or a build (any agent).
 
 ## Done means
 
