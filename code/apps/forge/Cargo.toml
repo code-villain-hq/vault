@@ -18,7 +18,7 @@ getrandom = "0.4"
 hex = "0.4"
 hmac = "0.13"
 http = "1"
-jsonwebtoken = { version = "11", default-features = false, features = ["use_pem", "aws_lc_rs"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["use_pem", "aws_lc_rs"] }
 regex = "1"
 reqwest = { version = "0.13", features = ["json", "form"] }
 rmcp = { version = "3.5", features = ["server", "macros", "transport-streamable-http-server"] }

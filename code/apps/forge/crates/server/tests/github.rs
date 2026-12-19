@@ -196,7 +196,7 @@ async fn setup_with(pool: PgPool, oauth: bool) -> Setup {
     let github = GitHubApp::new(
         "1".into(),
         "forge-test".into(),
-        EncodingKey::from_secret(b"shared with the stand-in"),
+        EncodingKey::from_secret(b"shared with the stand-in").unwrap(),
         SECRET.into(),
         data.path().to_path_buf(),
     )

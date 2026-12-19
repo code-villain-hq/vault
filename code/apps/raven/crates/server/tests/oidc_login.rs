@@ -71,7 +71,7 @@ async fn fake_provider() -> String {
                     let id_token = jsonwebtoken::encode(
                         &Header::default(),
                         &claims,
-                        &EncodingKey::from_secret(b"the provider's key"),
+                        &EncodingKey::from_secret(b"the provider's key").unwrap(),
                     )
                     .unwrap();
                     (StatusCode::OK, Json(json!({ "access_token": "at", "id_token": id_token })))

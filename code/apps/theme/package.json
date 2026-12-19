@@ -9,8 +9,8 @@
     "specimen": "bun specimen.ts"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
-    "shiki": "4.6.0",
+    "@types/bun": "1.5.0",
+    "shiki": "4.6.1",
     "vite-plus": "1.11.1"
   },
   "overrides": {
