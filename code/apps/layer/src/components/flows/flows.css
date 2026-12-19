@@ -121,11 +121,41 @@
 .flow-lane.hover {
   fill: var(--hover);
 }
-.flow-lane-name {
-  fill: var(--fg);
+.flow-heads {
+  position: relative;
+  height: 50px;
+  overflow: hidden;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  pointer-events: none;
+}
+.flow-head-lane {
+  position: absolute;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 6px;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+.flow-head-name,
+.flow-head-sub {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.flow-head-name {
+  color: var(--fg);
   font-size: var(--type-ui-size);
   font-weight: 500;
-  pointer-events: none;
+}
+.flow-head-sub {
+  color: var(--muted);
+  font-size: var(--type-ui-small-size);
+}
+.flow-head-lane.on .flow-head-name {
+  color: var(--accent);
 }
 .flow-label {
   fill: var(--muted);

@@ -63,10 +63,27 @@ export function FlowMap({
   const contentRef = useRef(content);
   contentRef.current = content;
 
+  const laneRef = useRef(lane);
+  laneRef.current = lane;
+  const heads = useRef<(HTMLDivElement | null)[]>([]);
+
   const apply = useCallback(() => {
     cam.current = clamp(cam.current, view(), contentRef.current);
     const c = cam.current;
     layer.current?.setAttribute("transform", `translate(${c.x} ${c.y}) scale(${c.k})`);
+    // The service names stay pinned at the top, over their lanes, however
+    // far the map is zoomed or moved down: without them a step deep in a
+    // long flow belongs to a column you can no longer name.
+    const l = laneRef.current;
+    heads.current.forEach((el, k) => {
+      if (!el) return;
+      // A lane half off the view keeps its name over the half you see.
+      const from = Math.max(0, laneX(k, l) * c.k + c.x);
+      const to = Math.min(viewW.current, (laneX(k, l) + l) * c.k + c.x);
+      el.style.left = `${from}px`;
+      el.style.width = `${Math.max(0, to - from)}px`;
+      el.style.visibility = to - from > 24 ? "visible" : "hidden";
+    });
     if (zoomLabel.current) zoomLabel.current.textContent = `${Math.round(c.k * 100)}%`;
   }, [view]);
 
@@ -267,6 +284,20 @@ export function FlowMap({
 
   return (
     <div ref={wrap} className={`flow-map${dragging ? " dragging" : ""}`}>
+      <div className="flow-heads" aria-hidden="true">
+        {flow.services.map((s, k) => (
+          <div
+            key={s.name}
+            ref={(el) => {
+              heads.current[k] = el;
+            }}
+            className={`flow-head-lane${k === currentService ? " on" : ""}`}
+          >
+            <span className="flow-head-name">{s.name}</span>
+            <span className="flow-head-sub">{s.repo ?? s.kind}</span>
+          </div>
+        ))}
+      </div>
       <svg
         ref={svg}
         width={width}
@@ -293,12 +324,6 @@ export function FlowMap({
                 onPointerEnter={() => !dragging && setHover(k)}
                 onPointerLeave={() => setHover(-1)}
               />
-              <text className="flow-lane-name" x={laneMid(k, lane)} y={30} textAnchor="middle">
-                {s.name}
-              </text>
-              <text className="flow-label" x={laneMid(k, lane)} y={46} textAnchor="middle">
-                {s.repo ?? s.kind}
-              </text>
             </g>
           ))}
           {pos.slice(1).map((b, k) => (

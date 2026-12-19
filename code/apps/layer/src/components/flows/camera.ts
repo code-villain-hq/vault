@@ -6,7 +6,8 @@
 export const LANE = 128;
 export const GAP = 10;
 export const STEP = 40;
-export const TOP = 84;
+/** Where the first step sits; the service names are in a band above the map. */
+export const TOP = 36;
 export const MIN_K = 0.4;
 export const MAX_K = 4;
 /** How far past its content the map may be pulled. */

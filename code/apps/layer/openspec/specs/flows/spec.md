@@ -86,7 +86,9 @@ chosen flow fills the rest: the map, and under it the step you are on.
 The map MUST draw each service as a column and each step as a point in its
 service's column, top to bottom in order, joined by curves. The flow uses
 the window's whole width: the columns share it, and are never narrower than
-128 points, so a flow with many services fits zoomed out. Dragging moves
+128 points, so a flow with many services fits zoomed out. The services'
+names stay in a band above the map, each over its column, however the map
+is zoomed or moved. Dragging moves
 the map, and it keeps sliding a little after you let go. Scrolling moves the
 map; pinching, or scrolling with ⌘, zooms around the pointer, between 40%
 and 400%. A double-click zooms in there. Buttons zoom in, zoom out, and fit
