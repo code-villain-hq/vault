@@ -22,6 +22,7 @@ function pane(id: string, over: Partial<PaneInfo> = {}): PaneInfo {
     activity_since: at(0),
     topic: null,
     acp: false,
+    spared: null,
     ...over,
   };
 }

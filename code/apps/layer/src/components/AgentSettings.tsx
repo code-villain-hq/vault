@@ -115,6 +115,12 @@ export function AgentSettings() {
             onChange={(v) => void saveUi({ agents_sandbox: v }, "terminals")}
           />
           <Switch
+            label="Leave out tools a repository's agents never use"
+            detail="Claude Code starts without the built-in tools its sessions in that repository have not used for ten prompts over several sessions, which makes every request smaller. One start in five still gets every tool, to measure what this saves and to give a tool back once the work needs it."
+            checked={ui.spend_less_tools}
+            onChange={(v) => void saveUi({ spend_less_tools: v }, "terminals")}
+          />
+          <Switch
             label="Let agents read terminal output"
             detail="A dev server's log or a test run, instead of starting a second copy. Off until you want it: a shell's scrollback holds everything typed in it."
             checked={ui.agents_read_panes}

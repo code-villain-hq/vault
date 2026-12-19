@@ -32,6 +32,8 @@ export interface UiPrefs {
   agents_auto_mode: boolean;
   /** Agents start in macOS's sandbox, writing only in their task folder (PANE-27). */
   agents_sandbox: boolean;
+  /** Claude Code starts without the tools its repositories never use (ECON-2). */
+  spend_less_tools: boolean;
   /** Keep the Mac from idle sleep while an agent is working (STATE-7). */
   keep_awake: boolean;
   /** Layer's review starts by itself after a push to a branch with an open PR (REVW-12). */

@@ -96,6 +96,7 @@ pub(crate) fn start(app: &AppHandle, state: &AppState, def: &agents::AgentDef, s
         env,
         title_activity: None,
         title_topic: None,
+        spared: None,
     };
     let henchman = super::henchman::is_room(std::path::Path::new(&opts.cwd));
     // A routine's run, on its routine's model and effort (ROUT-4).

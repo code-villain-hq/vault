@@ -88,6 +88,7 @@ const ui: UiPrefs = {
   agents_read_panes: false,
   agents_auto_mode: true,
   agents_sandbox: false,
+  spend_less_tools: true,
   keep_awake: false,
   review_after_push: true,
   review_diagram: false,
@@ -574,6 +575,7 @@ export function pane(
     activity_since: ago(since),
     topic: null,
     acp: false,
+    spared: null,
     ...extra,
   };
 }

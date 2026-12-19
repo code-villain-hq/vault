@@ -107,6 +107,8 @@ pub struct PaneInfo {
     /// agent works again.
     #[serde(skip)]
     pub loop_said: Option<String>,
+    /// What its launch was spared (ECON-2), for an agent that is.
+    pub spared: Option<crate::economy::Spared>,
 }
 
 /// What an agent is doing, as best the app can tell.
@@ -435,6 +437,10 @@ pub struct SpawnOptions {
     /// For a CLI that names its conversation in its window title: the name.
     #[serde(skip)]
     pub title_topic: Option<fn(&str) -> Option<String>>,
+    /// What a Claude Code launch was spared (ECON-2): its run says so, and
+    /// its folding learns for the repositories it names.
+    #[serde(default)]
+    pub spared: Option<crate::economy::Spared>,
 }
 
 /// The most panes that may run at once, unless Settings raises it (PANE-2).
@@ -599,6 +605,7 @@ impl PtyManager {
             topic: None,
             acp: matches!(io, Io::Acp(_)),
             loop_said: None,
+            spared: opts.spared.clone(),
         };
         let pane = Arc::new(Pane {
             meta: Mutex::new(PaneMeta {
@@ -1298,6 +1305,21 @@ fn log_run<R: Runtime>(app: &AppHandle<R>, pane: &Pane, code: Option<i32>) {
             })
             .map_or((None, None), |used| (Some(used.tokens), used.cost)),
     };
+    // What it did teaches the next launch in its repositories (ECON-2).
+    let state = tauri::Manager::try_state::<crate::commands::AppState>(app);
+    if let (Io::Pty { .. }, Some(spared), Some(agent), Some(state)) = (&pane.io, &info.spared, &info.agent_id, state) {
+        if let Some(transcripts) = crate::agents::session_dir(agent, &info.cwd) {
+            crate::economy::fold(crate::economy::Ending {
+                folder: state.config.folder().to_path_buf(),
+                agent: agent.clone(),
+                transcripts,
+                conversations: conversations.clone(),
+                spared: spared.clone(),
+                from: born,
+                to: Timestamp::now(),
+            });
+        }
+    }
     crate::runs::record(app, crate::runs::Ended { info, born, stopping, code, tokens, cost, turns, tally });
 }
 
@@ -1325,6 +1347,7 @@ mod tests {
                 topic: None,
                 acp: false,
                 loop_said: None,
+                spared: None,
             },
             born: now - SignedDuration::from_secs(3600),
             stopping: false,
@@ -1533,6 +1556,7 @@ mod tests {
                         env: Vec::new(),
                         title_activity: None,
                         title_topic: None,
+                        spared: None,
                     },
                 )
                 .unwrap();
@@ -1592,6 +1616,7 @@ mod tests {
                     env: Vec::new(),
                     title_activity: None,
                     title_topic: None,
+                    spared: None,
                 },
             )
             .unwrap()
@@ -1723,6 +1748,7 @@ mod tests {
             env: Vec::new(),
             title_activity: None,
             title_topic: None,
+            spared: None,
         };
         let id = ptys.spawn(app.handle(), opts).unwrap().id;
         for said in ["first", "after-clear", "first"] {
@@ -1764,6 +1790,7 @@ mod tests {
             env: Vec::new(),
             title_activity: None,
             title_topic: Some(crate::agents::claude_title_topic),
+            spared: None,
         };
         let topic = |id: &str| {
             let deadline = Instant::now() + Duration::from_secs(5);
@@ -1816,6 +1843,7 @@ mod tests {
             env: Vec::new(),
             title_activity: None,
             title_topic: None,
+            spared: None,
         };
 
         let gone = dir.join("gone").to_string_lossy().to_string();
@@ -1871,6 +1899,7 @@ mod tests {
             env: Vec::new(),
             title_activity: Some(crate::agents::gemini_title_activity),
             title_topic: None,
+            spared: None,
         };
         let id = ptys.spawn(app.handle(), opts).unwrap().id;
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -1912,6 +1941,7 @@ mod tests {
                             env: Vec::new(),
                             title_activity: None,
                             title_topic: None,
+                            spared: None,
                         },
                     );
                     match spawned {
@@ -1952,6 +1982,7 @@ mod tests {
             env: Vec::new(),
             title_activity: None,
             title_topic: None,
+            spared: None,
         };
         for _ in 0..PANE_LIMIT {
             ptys.spawn(&handle, opts("/usr/bin/true")).unwrap();
@@ -1996,6 +2027,7 @@ mod tests {
             env: Vec::new(),
             title_activity: None,
             title_topic: None,
+            spared: None,
         }
     }
 

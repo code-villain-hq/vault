@@ -253,6 +253,15 @@ export interface PaneInfo {
   topic: string | null;
   /** An agent over ACP (§20): drawn as a conversation, not a terminal. */
   acp: boolean;
+  /** What a Claude Code launch was spared (ECON-2, ECON-3); null for every other pane. */
+  spared: Spared | null;
+}
+
+export interface Spared {
+  /** Drawn to start with every tool, to measure what the rest save. */
+  held_out: boolean;
+  /** Tools it started without, sorted. */
+  left_out: string[];
 }
 
 /** What a terminal coming on screen missed. See `pty_attach`. */

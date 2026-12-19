@@ -132,6 +132,11 @@ pub struct Run {
     /// by the plan.
     #[serde(default)]
     pub cost: Option<f64>,
+    /// Drawn to start with every tool (ECON-3), against the runs that
+    /// started without the ones their repositories never use. None where
+    /// nothing was left out or drawn: another CLI, or the setting off.
+    #[serde(default)]
+    pub held_out: Option<bool>,
     /// Turns it finished: how often it was given something and came back.
     #[serde(default)]
     pub turns: u32,
@@ -303,6 +308,7 @@ fn describe(config: &AppConfig, ended: Ended, on_loop: Option<LoopView>, now: Ti
                 _ => LoopEnd::Stopped,
             },
         }),
+        held_out: info.spared.as_ref().map(|s| s.held_out),
         tokens,
         cost,
         turns,
@@ -540,6 +546,7 @@ mod tests {
             on_loop: None,
             tokens: None,
             cost: None,
+            held_out: None,
             turns: 0,
             asks: 0,
             waited_secs: 0,
@@ -569,6 +576,7 @@ mod tests {
             topic: None,
             acp: false,
             loop_said: None,
+            spared: None,
         }
     }
 
@@ -629,6 +637,7 @@ mod tests {
             env: Vec::new(),
             title_activity: None,
             title_topic: None,
+            spared: None,
         }
     }
 

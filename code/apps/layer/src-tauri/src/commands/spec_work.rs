@@ -723,6 +723,7 @@ mod tests {
                     env: Vec::new(),
                     title_activity: None,
                     title_topic: None,
+                    spared: None,
                 },
             )
             .unwrap()

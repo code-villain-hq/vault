@@ -172,6 +172,7 @@ pub(crate) fn open_shell(
             env: Vec::new(),
             title_activity: None,
             title_topic: None,
+            spared: None,
         },
     )?;
     remember_pane(app, state, &pane, None);
@@ -373,6 +374,10 @@ pub(crate) fn start_agent(
     if let Some(model) = state.config.with(|c| c.ui.terminal_model(&agent_id)) {
         args.extend(["--model".to_string(), model.to_string()]);
     }
+    let spared = (def.integration == agents::Integration::Claude)
+        .then(|| super::spared_for(state, &task, checkout_id.as_deref()))
+        .flatten();
+    args.extend(spared.iter().flat_map(crate::economy::launch_args));
     // Last: see `agents::task_folder_args`.
     args.extend(task_folder_args(def, agent_file_dir(state, &task).as_deref(), &cwd));
 
@@ -393,6 +398,7 @@ pub(crate) fn start_agent(
             env,
             title_activity: agents::title_reader(def.integration),
             title_topic: agents::topic_reader(def.integration),
+            spared,
         },
     )?;
     remember_pane(app, state, &pane, None);
@@ -861,6 +867,7 @@ pub(crate) fn open_chat(
             env,
             title_activity: agents::title_reader(def.integration),
             title_topic: agents::topic_reader(def.integration),
+            spared: None,
         },
     )?;
     remember_pane(app, state, &pane, None);

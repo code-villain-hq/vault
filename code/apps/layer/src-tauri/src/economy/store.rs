@@ -64,7 +64,14 @@ pub(crate) fn learn(folder: &Path, agent: &str, repos: &[String], session: &Sess
     let _held = LOCK.lock();
     let mut evidence = load(folder);
     for key in repos {
-        evidence.repos.entry(key.clone()).or_default().tools.entry(agent.to_string()).or_default().after_session(session);
+        evidence
+            .repos
+            .entry(key.clone())
+            .or_default()
+            .tools
+            .entry(agent.to_string())
+            .or_default()
+            .after_session(session);
     }
     save(folder, &evidence)
 }
@@ -88,14 +95,14 @@ mod tests {
         let folder = temp_dir();
         let (api, web) = ("github.com/acme/api".to_string(), "github.com/acme/web".to_string());
         for _ in 0..5 {
-            learn(&folder, "claude", &[api.clone()], &quiet()).unwrap();
+            learn(&folder, "claude", std::slice::from_ref(&api), &quiet()).unwrap();
         }
         let used_skill = Session { prompts: 3, used: ["Skill".to_string()].into_iter().collect() };
-        learn(&folder, "claude", &[web.clone()], &used_skill).unwrap();
+        learn(&folder, "claude", std::slice::from_ref(&web), &used_skill).unwrap();
         for _ in 0..5 {
-            learn(&folder, "claude", &[web.clone()], &quiet()).unwrap();
+            learn(&folder, "claude", std::slice::from_ref(&web), &quiet()).unwrap();
         }
-        assert!(left_out(&folder, "claude", &[api.clone()]).contains(&"Skill".to_string()));
+        assert!(left_out(&folder, "claude", std::slice::from_ref(&api)).contains(&"Skill".to_string()));
         let both = left_out(&folder, "claude", &[api.clone(), web.clone()]);
         assert!(!both.contains(&"Skill".to_string()));
         assert!(both.contains(&"TodoWrite".to_string()));
@@ -108,9 +115,10 @@ mod tests {
         let folder = temp_dir();
         std::fs::write(folder.join(FILE), "{ not json").unwrap();
         learn(&folder, "claude", &["r".to_string()], &quiet()).unwrap();
-        let kept = std::fs::read_dir(&folder).unwrap().flatten().filter(|e| {
-            e.file_name().to_string_lossy().starts_with("economy.json.unreadable-")
-        });
+        let kept = std::fs::read_dir(&folder)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("economy.json.unreadable-"));
         assert_eq!(kept.count(), 1);
         assert!(std::fs::read_to_string(folder.join(FILE)).unwrap().contains("\"sessions\": 1"));
     }

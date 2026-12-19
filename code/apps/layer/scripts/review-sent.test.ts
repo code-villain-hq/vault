@@ -28,6 +28,7 @@ function pane(activity: PaneInfo["activity"], since: string, running = true): Pa
     activity_since: since,
     topic: null,
     acp: false,
+    spared: null,
   };
 }
 

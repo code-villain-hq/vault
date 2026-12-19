@@ -289,6 +289,7 @@ cat > /dev/null
             env: Vec::new(),
             title_activity: None,
             title_topic: None,
+            spared: None,
         };
         let launch = acp::Launch {
             mcp: None,
@@ -340,6 +341,7 @@ cat > /dev/null
             env: Vec::new(),
             title_activity: None,
             title_topic: None,
+            spared: None,
         };
         let launch = acp::Launch {
             mcp: None,
@@ -400,6 +402,7 @@ cat > /dev/null
                 env: Vec::new(),
                 title_activity: None,
                 title_topic: None,
+                spared: None,
             };
             let launch = acp::Launch {
                 mcp: None,

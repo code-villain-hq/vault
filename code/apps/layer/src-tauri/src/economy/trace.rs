@@ -40,6 +40,10 @@ struct Line {
     timestamp: Option<String>,
     #[serde(rename = "isMeta")]
     is_meta: Option<bool>,
+    /// What Claude Code wrote when it compacted the conversation, sent as
+    /// a user line: counted, it made every compaction a prompt.
+    #[serde(rename = "isCompactSummary")]
+    is_summary: Option<bool>,
     message: Option<Message>,
 }
 
@@ -51,7 +55,9 @@ struct Message {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Content {
-    Text(String),
+    /// Typed by someone: a prompt, whatever it says. Only its being text
+    /// counts, so it is never read.
+    Text(#[allow(dead_code)] String),
     Blocks(Vec<Block>),
 }
 
@@ -76,13 +82,14 @@ fn read_file(path: &Path, from: Timestamp, to: Timestamp, prompts: bool, session
         if !at.is_some_and(|at| from <= at && at <= to) {
             continue;
         }
+        let typed = prompts && entry.is_meta != Some(true) && entry.is_summary != Some(true);
         let Some(content) = entry.message.and_then(|m| m.content) else { continue };
         match (entry.kind.as_deref(), content) {
-            (Some("user"), Content::Text(_)) if prompts && entry.is_meta != Some(true) => {
+            (Some("user"), Content::Text(_)) if typed => {
                 session.prompts += 1;
             }
             // A tool's result comes back as a user line too: not a prompt.
-            (Some("user"), Content::Blocks(blocks)) if prompts && entry.is_meta != Some(true) => {
+            (Some("user"), Content::Blocks(blocks)) if typed => {
                 if blocks.iter().all(|b| b.kind.as_deref() == Some("text")) && !blocks.is_empty() {
                     session.prompts += 1;
                 }
@@ -133,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn prompts_and_tool_calls_are_read_but_tool_results_and_reminders_are_not_prompts() {
+    fn prompts_and_tool_calls_are_read_but_tool_results_reminders_and_summaries_are_not_prompts() {
         let dir = temp_dir();
         let meta = serde_json::json!({"type": "user", "isMeta": true, "timestamp": at(2).to_string(),
             "message": {"content": "<system-reminder>"}})
@@ -141,7 +148,18 @@ mod tests {
         let blocks = serde_json::json!({"type": "user", "timestamp": at(6).to_string(),
             "message": {"content": [{"type": "text", "text": "and the tests"}]}})
         .to_string();
-        let lines = [prompt(at(1), "Fix the login"), meta, call(at(3), "Bash"), result(at(4)), call(at(5), "Edit"), blocks];
+        let summary = serde_json::json!({"type": "user", "isCompactSummary": true, "timestamp": at(7).to_string(),
+            "message": {"content": "This session is being continued"}})
+        .to_string();
+        let lines = [
+            prompt(at(1), "Fix the login"),
+            meta,
+            call(at(3), "Bash"),
+            result(at(4)),
+            call(at(5), "Edit"),
+            blocks,
+            summary,
+        ];
         std::fs::write(dir.join("c1.jsonl"), lines.join("\n")).unwrap();
         let s = read(&dir, &["c1".into()], at(0), at(10));
         assert_eq!(s.prompts, 2);

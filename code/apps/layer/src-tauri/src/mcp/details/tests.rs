@@ -75,6 +75,7 @@ mod cases {
                         env: vec![],
                         title_activity: None,
                         title_topic: None,
+                        spared: None,
                     },
                 )
                 .unwrap();

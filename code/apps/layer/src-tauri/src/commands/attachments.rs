@@ -224,6 +224,7 @@ mod tests {
             env: vec![],
             title_activity: None,
             title_topic: None,
+            spared: None,
         };
         let launch = acp::Launch {
             mcp: None,
@@ -279,6 +280,7 @@ mod tests {
             env: vec![],
             title_activity: None,
             title_topic: None,
+            spared: None,
         };
         let id = state.ptys.spawn(app.handle(), opts).unwrap().id;
         let bytes = b"\x89PNG\r\n\x1a\nimage";

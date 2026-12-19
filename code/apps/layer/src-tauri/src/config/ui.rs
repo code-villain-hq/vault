@@ -88,6 +88,12 @@ pub struct UiPrefs {
     /// each CLI's needs were tried one by one.
     #[serde(default)]
     pub agents_sandbox: bool,
+    /// Start Claude Code without the built-in tools a repository's agents
+    /// have not used in a long while (ECON-2). On by default: each is a
+    /// schema sent with every request, and one launch in five still gets
+    /// them all, which both measures the saving and gives a tool back.
+    #[serde(default = "yes")]
+    pub spend_less_tools: bool,
     /// Keep the Mac from idle sleep while an agent is working (STATE-7).
     /// Off by default: on battery, an agent left working overnight would
     /// keep the machine up until it ran flat.
@@ -163,6 +169,7 @@ impl Default for UiPrefs {
             agents_read_panes: false,
             agents_auto_mode: true,
             agents_sandbox: false,
+            spend_less_tools: true,
             keep_awake: false,
             review_after_push: true,
             review_diagram: false,

@@ -41,6 +41,8 @@ export interface Run {
   tokens: RunTokens | null;
   /** What its tokens cost at list price, in dollars, where every model it used is priced (ECON-1). */
   cost: number | null;
+  /** Drawn to start with every tool (ECON-3); null where nothing was drawn or left out. */
+  held_out: boolean | null;
   /** Turns it finished. */
   turns: number;
   /** Times it stopped on something only you could answer (RUN-7). */

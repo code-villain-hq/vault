@@ -20,6 +20,7 @@ function pane(title: string, topic: string | null): PaneInfo {
     activity_since: "",
     topic,
     acp: false,
+    spared: null,
   };
 }
 

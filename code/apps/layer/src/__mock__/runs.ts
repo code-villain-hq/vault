@@ -77,6 +77,7 @@ function made(): Run[] {
           : null,
       // Priced only where the model is named: Claude Code's transcript, not ACP (ECON-1).
       cost: null,
+      held_out: null,
       worked_secs,
       turns: 1 + Math.floor(next() * 12),
       ...asked(next()),

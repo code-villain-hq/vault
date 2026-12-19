@@ -52,7 +52,8 @@ pub(crate) const CANDIDATES: &[&str] = &[
 
 /// Never left out. Not in `CANDIDATES` either; kept as a list so a
 /// candidate added by mistake is caught by a test.
-pub(crate) const PROTECTED: &[&str] = &[
+#[cfg(test)]
+const PROTECTED: &[&str] = &[
     "Agent",
     "AskUserQuestion",
     "Bash",

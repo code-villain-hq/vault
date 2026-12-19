@@ -20,6 +20,7 @@ function chat(id: string, activity: PaneInfo["activity"], running = true): PaneI
     activity_since: "",
     topic: null,
     acp: false,
+    spared: null,
   };
 }
 

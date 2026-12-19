@@ -13,6 +13,10 @@ use std::path::{Path, PathBuf};
 use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+/// One launch in this many is held out (ECON-3): enough that a fortnight's
+/// runs compare, few enough that most launches save.
+pub(crate) const HOLDOUT: u32 = 5;
+
 /// What a launch was spared (ECON-2, ECON-3), kept on its pane so the run
 /// it ends in says so, and the pane can show it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +35,7 @@ pub struct Spared {
 /// draw comes first: a held-out launch gets every tool, which is also how
 /// a tool left out here comes back once the work needs it.
 pub(crate) fn plan(folder: &Path, agent: &str, repos: Vec<String>, holdout: u32) -> Spared {
-    let held_out = holdout > 0 && uuid::Uuid::new_v4().as_u128() % u128::from(holdout) == 0;
+    let held_out = holdout > 0 && uuid::Uuid::new_v4().as_u128().is_multiple_of(u128::from(holdout));
     let left_out = if held_out { Vec::new() } else { store::left_out(folder, agent, &repos) };
     Spared { held_out, left_out, repos }
 }

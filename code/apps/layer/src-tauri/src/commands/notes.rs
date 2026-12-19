@@ -29,6 +29,31 @@ pub(crate) fn repo_key(project: &Project) -> String {
     git::origin_url(&project.repo()).map(|url| git::remote_key(&url)).unwrap_or_else(|| project.path.clone())
 }
 
+/// What a Claude Code launch for this task is spared (ECON-2, ECON-3): the
+/// tools its repositories' agents never use, unless the launch is drawn to
+/// get them all. None where it learns nothing: Settings turned it off, or
+/// the task has no repository.
+pub(crate) fn spared_for(state: &AppState, task: &Task, checkout_id: Option<&str>) -> Option<crate::economy::Spared> {
+    let config = state.config.read();
+    if !config.ui.spend_less_tools {
+        return None;
+    }
+    let repos: Vec<String> = config
+        .checkouts
+        .iter()
+        .filter(|c| match checkout_id {
+            Some(own) => c.id == own,
+            None => c.task_id == task.id,
+        })
+        .filter_map(|c| config.projects.iter().find(|p| p.id == c.project_id))
+        .map(repo_key)
+        .collect();
+    if repos.is_empty() {
+        return None;
+    }
+    Some(crate::economy::plan(state.config.folder(), "claude", repos, crate::economy::HOLDOUT))
+}
+
 /// The registered repository whose notes these are, if it still is one.
 fn project_of_key(state: &AppState, key: &str) -> Option<Project> {
     state.config.read().projects.into_iter().find(|p| repo_key(p) == key)

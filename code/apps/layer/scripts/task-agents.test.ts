@@ -20,6 +20,7 @@ function pane(task_id: string, over: Partial<PaneInfo> = {}): PaneInfo {
     activity_since: "",
     topic: null,
     acp: false,
+    spared: null,
     ...over,
   };
 }

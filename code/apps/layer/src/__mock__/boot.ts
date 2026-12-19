@@ -206,6 +206,7 @@ function newPane(args: Args, kind: PaneInfo["kind"], task: string): PaneInfo {
     activity_since: ago(0),
     topic: null,
     acp: !!args.acp,
+    spared: null,
   };
   world.panes.push(p);
   world.output[p.id] = kind === "agent" ? `${p.title} starting…\r\n` : "you@mac % ";

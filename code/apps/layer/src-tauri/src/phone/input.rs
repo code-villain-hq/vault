@@ -89,6 +89,7 @@ mod tests {
             topic: None,
             acp: false,
             loop_said: None,
+            spared: None,
         }
     }
 

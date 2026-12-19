@@ -6307,11 +6307,40 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   view MUST show the period's cost over the runs that have one, and how
   many do, and each run's.
 
-Code: `economy.rs`, `economy/pricing.rs` (the price table),
-`agents/usage.rs` (each reply's model), `runs.rs` (`cost`),
-`UsageView.tsx`, `runs/RunRow.tsx`.
+- **ECON-2** Claude Code in a task's terminal MUST start without the
+  built-in tools its sessions in the task's repositories have not used
+  over 10 prompts across at least 2 sessions, or over 5 sessions however
+  few their prompts (a notebook tool needs three times that), and MUST
+  learn this from each run as it ends, by the repository's remote, as
+  notes are (MEM-7): its prompts, which are what someone typed, not tool
+  results, reminders or a compaction's summary, and every tool it and
+  its subagents called. A tool used once in a repository is never left
+  out there again, and a run in several repositories leaves out only what
+  each of them would. Reading, editing, the shell, search, the web,
+  planning, questions, subagents and tool search are never left out, nor
+  is any MCP tool. A tool's schema goes with every request whether or
+  not it is called; Settings → Agents turns this off, on by default.
+- **ECON-3** One Claude Code start in five MUST be held out: it starts
+  with every tool and still teaches, so a tool the work comes to need
+  comes back, and its runs are what the others' cost is measured
+  against. Each run MUST record whether it was held out.
+
+Code: `economy.rs` (a launch's plan, the holdout), `economy/pricing.rs`
+(the price table), `economy/tools.rs` (when a tool is left out),
+`economy/trace.rs` (what a session did), `economy/store.rs`
+(`economy.json`), `commands/notes.rs` (`spared_for`), `pty.rs`
+(`log_run` folds), `agents/usage.rs` (each reply's model), `runs.rs`
+(`cost`, `held_out`), `UsageView.tsx`, `runs/RunRow.tsx`.
 
 Known gaps:
+- What was learned stays on this Mac, in `economy.json`; a teammate's
+  runs teach nothing here.
+- Nothing shows yet which tools a pane started without, or compares the
+  held-out runs' cost with the rest.
+- Only Claude Code's own tools are left out, from a fixed list; another
+  CLI starts with all of its tools. A resumed conversation is left out
+  of whatever its repository's list is now.
+- Runs from before this learn nothing; it starts from the next run.
 - List price, not a bill: a run paid for by a plan cost the plan.
 - The prices are a table in the app, read 2026-12-19; a price change
   needs a new build. Claude Haiku 5.5's higher price for prompts over

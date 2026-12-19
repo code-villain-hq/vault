@@ -257,6 +257,7 @@ mod tests {
             topic: None,
             acp: true,
             loop_said: None,
+            spared: None,
         }
     }
 

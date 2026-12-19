@@ -167,6 +167,7 @@ mod tests {
             topic: None,
             acp: true,
             loop_said: None,
+            spared: None,
         };
         let before = serde_json::to_value(&raw).unwrap();
         assert!(before.get("details").is_none());

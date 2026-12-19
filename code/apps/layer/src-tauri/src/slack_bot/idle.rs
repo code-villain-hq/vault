@@ -134,6 +134,7 @@ mod tests {
             env: Vec::new(),
             title_activity: None,
             title_topic: None,
+            spared: None,
         };
         let launch = crate::acp::Launch {
             mcp: None,
