@@ -1,6 +1,7 @@
 //! What a CLI's own transcripts say a run used (RUN-4), for an agent in a
 //! terminal, which tells the app nothing of its tokens while it runs. Only
-//! Claude Code's are read: each reply it writes carries its `usage`.
+//! Claude Code's are read: each reply it writes carries its `usage`, and the
+//! model it went to, which prices it (ECON-1).
 //!
 //! Its transcript is its own format, not a promise. A line this cannot read
 //! is passed over, so a change to it shows as fewer tokens or none, never as
@@ -14,9 +15,18 @@ use code_villain_time::Timestamp;
 use serde::Deserialize;
 
 use super::{find, sessions::session_dir, Integration};
+use crate::economy::pricing::{cost, price_of, Billed};
 use crate::runs::Tokens;
 
-/// The tokens of the replies Claude Code wrote between `from` and `to` in
+/// What a run's replies used, and what that cost at list price: `None`
+/// when a reply went to a model the price table does not know.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Used {
+    pub tokens: Tokens,
+    pub cost: Option<f64>,
+}
+
+/// What the replies Claude Code wrote between `from` and `to` in
 /// these conversations, and their subagents'. None when there is nothing of
 /// then to read.
 ///
@@ -29,7 +39,7 @@ pub(crate) fn transcript_tokens(
     conversations: &[String],
     from: Timestamp,
     to: Timestamp,
-) -> Option<Tokens> {
+) -> Option<Used> {
     if find(agent_id)?.integration != Integration::Claude || conversations.is_empty() {
         return None;
     }
@@ -37,7 +47,7 @@ pub(crate) fn transcript_tokens(
 }
 
 /// The same, in a folder of Claude Code's transcripts.
-fn tokens_in(dir: &Path, conversations: &[String], from: Timestamp, to: Timestamp) -> Option<Tokens> {
+fn tokens_in(dir: &Path, conversations: &[String], from: Timestamp, to: Timestamp) -> Option<Used> {
     let mut replies = Replies::default();
     for id in conversations {
         replies.read(&dir.join(format!("{id}.jsonl")), from, to);
@@ -67,6 +77,7 @@ struct Line {
 #[derive(Deserialize)]
 struct Message {
     id: Option<String>,
+    model: Option<String>,
     usage: Option<Usage>,
 }
 
@@ -76,13 +87,29 @@ struct Usage {
     output_tokens: Option<u64>,
     cache_read_input_tokens: Option<u64>,
     cache_creation_input_tokens: Option<u64>,
+    /// How the cache writes split by lifetime, which their price depends on.
+    cache_creation: Option<CacheCreation>,
+    /// `fast` for fast mode, billed at twice the price.
+    speed: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct CacheCreation {
+    ephemeral_1h_input_tokens: Option<u64>,
+}
+
+/// One reply, as it is billed.
+struct Reply {
+    billed: Billed,
+    model: Option<String>,
+    fast: bool,
 }
 
 /// Each reply's usage, once. Claude Code writes a reply as a line per
 /// content block, every one carrying the reply's usage: summed line by line,
 /// a reply with a thought, some text and two tool calls counted four times.
 #[derive(Default)]
-struct Replies(HashMap<String, Tokens>);
+struct Replies(HashMap<String, Reply>);
 
 impl Replies {
     fn read(&mut self, path: &Path, from: Timestamp, to: Timestamp) {
@@ -105,27 +132,46 @@ impl Replies {
             let Some(usage) = message.usage else { continue };
             let id = message.id.unwrap_or_else(|| format!("{}:{i}", path.display()));
             // The last line of a reply is written last, with its usage complete.
-            self.0.insert(
-                id,
-                Tokens {
-                    input: usage.input_tokens.unwrap_or(0),
-                    output: usage.output_tokens.unwrap_or(0),
-                    cached_read: usage.cache_read_input_tokens.unwrap_or(0),
-                    cached_write: usage.cache_creation_input_tokens.unwrap_or(0),
-                },
-            );
+            let cache_write = usage.cache_creation_input_tokens.unwrap_or(0);
+            let billed = Billed {
+                input: usage.input_tokens.unwrap_or(0),
+                output: usage.output_tokens.unwrap_or(0),
+                cache_read: usage.cache_read_input_tokens.unwrap_or(0),
+                cache_write,
+                cache_write_1h: usage
+                    .cache_creation
+                    .and_then(|c| c.ephemeral_1h_input_tokens)
+                    .unwrap_or(0)
+                    .min(cache_write),
+            };
+            let fast = usage.speed.as_deref() == Some("fast");
+            self.0.insert(id, Reply { billed, model: message.model, fast });
         }
     }
 
-    fn sum(self) -> Option<Tokens> {
+    fn sum(self) -> Option<Used> {
         if self.0.is_empty() {
             return None;
         }
-        let mut total = Tokens::default();
-        for used in self.0.into_values() {
-            total.add(used);
+        let mut tokens = Tokens::default();
+        let mut dollars = Some(0.0);
+        for reply in self.0.into_values() {
+            let b = reply.billed;
+            tokens.add(Tokens {
+                input: b.input,
+                output: b.output,
+                cached_read: b.cache_read,
+                cached_write: b.cache_write,
+            });
+            // Claude Code writes its own notices as replies from the model
+            // `<synthetic>`, with nothing used: nothing to price.
+            if b == Billed::default() {
+                continue;
+            }
+            let price = reply.model.as_deref().and_then(price_of);
+            dollars = dollars.zip(price).map(|(sum, price)| sum + cost(price, &b, reply.fast));
         }
-        Some(total)
+        Some(Used { tokens, cost: dollars })
     }
 }
 
@@ -144,7 +190,7 @@ mod tests {
         json!({
             "type": "assistant",
             "timestamp": at.to_string(),
-            "message": { "id": id, "role": "assistant", "usage": {
+            "message": { "id": id, "role": "assistant", "model": "claude-opus-5-5", "usage": {
                 "input_tokens": 10, "output_tokens": output,
                 "cache_read_input_tokens": 300, "cache_creation_input_tokens": 4,
             }},
@@ -155,7 +201,7 @@ mod tests {
     fn read(path: &Path, from: Timestamp, to: Timestamp) -> Option<Tokens> {
         let mut replies = Replies::default();
         replies.read(path, from, to);
-        replies.sum()
+        replies.sum().map(|u| u.tokens)
     }
 
     #[test]
@@ -216,7 +262,7 @@ mod tests {
         std::fs::write(dir.join(&second).join("subagents/notes.txt"), reply("d", now, 8)).unwrap();
         let hour = code_villain_time::SignedDuration::from_hours(1);
         let used = tokens_in(&dir, &[first, second], now - hour, now + hour);
-        assert_eq!(used.map(|t| t.output), Some(7));
+        assert_eq!(used.map(|u| u.tokens.output), Some(7));
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -241,7 +287,51 @@ mod tests {
         let used = tokens_in(&dir, &[id], Timestamp::from(code_villain_time::jiff::Timestamp::MIN), Timestamp::now())
             .expect("replies with usage");
         eprintln!("{}: {used:?}", newest.path().display());
-        assert!(used.output > 0 && used.input + used.cached_read + used.cached_write > 0);
+        let t = used.tokens;
+        assert!(t.output > 0 && t.input + t.cached_read + t.cached_write > 0);
+        assert!(used.cost.is_some_and(|c| c > 0.0), "every model it used is in the price table");
+    }
+
+    #[test]
+    fn each_reply_is_priced_by_its_model_with_its_cache_writes_split_by_lifetime() {
+        let dir = temp_dir();
+        let now = Timestamp::now();
+        let path = dir.join("s.jsonl");
+        let line = |id: &str, model: &str, speed: &str| {
+            json!({
+                "type": "assistant",
+                "timestamp": now.to_string(),
+                "message": { "id": id, "model": model, "usage": {
+                    "input_tokens": 1_000_000, "output_tokens": 0,
+                    "cache_read_input_tokens": 0, "cache_creation_input_tokens": 1_000_000,
+                    "cache_creation": { "ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 1_000_000 },
+                    "speed": speed,
+                }},
+            })
+            .to_string()
+        };
+        let synthetic = json!({
+            "type": "assistant", "timestamp": now.to_string(),
+            "message": { "id": "n", "model": "<synthetic>", "usage": { "input_tokens": 0, "output_tokens": 0 } },
+        })
+        .to_string();
+        // Opus 5.5: $4 of input and $8 of 1-hour cache writes; Sonnet 5.5 in
+        // fast mode, twice $2 and $4.
+        let lines = [line("a", "claude-opus-5-5", "standard"), line("b", "claude-sonnet-5-5", "fast"), synthetic];
+        std::fs::write(&path, lines.join("\n")).unwrap();
+        let hour = code_villain_time::SignedDuration::from_hours(1);
+        let mut replies = Replies::default();
+        replies.read(&path, now - hour, now + hour);
+        let used = replies.sum().unwrap();
+        assert!((used.cost.unwrap() - 24.0).abs() < 1e-9, "{used:?}");
+
+        std::fs::write(&path, [line("a", "claude-opus-5-5", ""), line("c", "claude-opus-9", "")].join("\n")).unwrap();
+        let mut replies = Replies::default();
+        replies.read(&path, now - hour, now + hour);
+        let used = replies.sum().unwrap();
+        assert_eq!(used.cost, None, "a run with a reply the table cannot price has no cost, not part of one");
+        assert_eq!(used.tokens.input, 2_000_000);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

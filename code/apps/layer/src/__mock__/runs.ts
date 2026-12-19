@@ -75,6 +75,8 @@ function made(): Run[] {
               cached_write: Math.floor(next() * 200_000),
             }
           : null,
+      // Priced only where the model is named: Claude Code's transcript, not ACP (ECON-1).
+      cost: null,
       worked_secs,
       turns: 1 + Math.floor(next() * 12),
       ...asked(next()),
@@ -82,6 +84,12 @@ function made(): Run[] {
       // Claude Code and Copilot say through their hooks, an agent over ACP itself; Gemini does not.
       tools: agent === "gemini" ? null : tools(Math.floor(next() * 80), next()),
     });
+  }
+  for (const r of runs) {
+    if (r.agent !== "claude" || r.acp || !r.tokens) continue;
+    const t = r.tokens;
+    // Claude Opus 5.5's list prices, per million tokens.
+    r.cost = (t.input * 4 + t.output * 20 + t.cached_read * 0.2 + t.cached_write * 5) / 1e6;
   }
   // A loop stopped by hand, and a run still on its loop when its agent ended.
   runs.push({

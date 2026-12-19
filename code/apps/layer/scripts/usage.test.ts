@@ -31,6 +31,7 @@ function run(over: Partial<Run> = {}): Run {
     code: null,
     loop: null,
     tokens: null,
+    cost: null,
     turns: 1,
     asks: 0,
     waited_secs: 0,
@@ -216,6 +217,11 @@ describe("the tiles", () => {
     expect([s.finished, s.deleted, s.open]).toEqual([2, 1, 1]);
     expect(s.leadMedianMs).toBe(2 * 86_400_000);
     expect(s.leadP90Ms).toBe(4 * 86_400_000);
+  });
+
+  test("add up the cost of the runs that were priced, and say how many were (ECON-1)", () => {
+    const s = usageStats([run({ cost: 1.25 }), run({ cost: null }), run({ cost: 0.5 })], []);
+    expect([s.cost, s.withCost, s.runs]).toEqual([1.75, 2, 3]);
   });
 
   test("of nothing are nothing, not NaN", () => {

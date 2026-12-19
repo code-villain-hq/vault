@@ -127,6 +127,11 @@ pub struct Run {
     pub on_loop: Option<LoopRun>,
     #[serde(default)]
     pub tokens: Option<Tokens>,
+    /// What its tokens cost at list price, in dollars, where every model
+    /// it used is priced (ECON-1). Not a bill: a plan's runs are paid for
+    /// by the plan.
+    #[serde(default)]
+    pub cost: Option<f64>,
     /// Turns it finished: how often it was given something and came back.
     #[serde(default)]
     pub turns: u32,
@@ -234,6 +239,7 @@ pub struct Ended {
     pub stopping: bool,
     pub code: Option<i32>,
     pub tokens: Option<Tokens>,
+    pub cost: Option<f64>,
     pub turns: u32,
     pub tally: Tally,
 }
@@ -251,7 +257,7 @@ pub fn end_of(stopping: bool, code: Option<i32>) -> End {
 
 /// The row for a run that just ended.
 fn describe(config: &AppConfig, ended: Ended, on_loop: Option<LoopView>, now: Timestamp) -> Run {
-    let Ended { info, born, stopping, code, tokens, turns, mut tally } = ended;
+    let Ended { info, born, stopping, code, tokens, cost, turns, mut tally } = ended;
     // A question still open is one that waited until the end; a turn still
     // going, one that worked until it.
     tally.settle(false, false, None, now);
@@ -298,6 +304,7 @@ fn describe(config: &AppConfig, ended: Ended, on_loop: Option<LoopView>, now: Ti
             },
         }),
         tokens,
+        cost,
         turns,
         asks: tally.asks,
         waited_secs: (tally.waited_ms / 1000) as u64,
@@ -532,6 +539,7 @@ mod tests {
             code: Some(0),
             on_loop: None,
             tokens: None,
+            cost: None,
             turns: 0,
             asks: 0,
             waited_secs: 0,
@@ -690,6 +698,7 @@ mod tests {
             stopping: true,
             code: Some(1),
             tokens: None,
+            cost: None,
             turns: 0,
             tally: Tally::default(),
         };
@@ -725,7 +734,16 @@ mod tests {
         tally.settle(true, true, None, at(100));
         tally.tool(false);
         tally.tool(true);
-        let ended = Ended { info: info(), born: at(0), stopping: true, code: Some(1), tokens: None, turns: 3, tally };
+        let ended = Ended {
+            info: info(),
+            born: at(0),
+            stopping: true,
+            code: Some(1),
+            tokens: None,
+            cost: None,
+            turns: 3,
+            tally,
+        };
         let run = describe(&AppConfig::default(), ended, None, at(160));
         assert_eq!(
             (run.asks, run.waited_secs, run.limited, run.turns),
@@ -747,7 +765,8 @@ mod tests {
         tally.settle(false, false, Some(true), at(20));
         tally.settle(false, false, Some(false), at(50));
         tally.settle(false, false, Some(true), at(100));
-        let ended = Ended { info: info(), born: at(0), stopping: true, code: None, tokens: None, turns: 2, tally };
+        let ended =
+            Ended { info: info(), born: at(0), stopping: true, code: None, tokens: None, cost: None, turns: 2, tally };
         let run = describe(&AppConfig::default(), ended, None, at(130));
         assert_eq!(run.worked_secs, Some(10 + 30 + 30));
     }

@@ -214,6 +214,12 @@ export function formatSpan(ms: number): string {
   return h % 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${Math.floor(h / 24)}d`;
 }
 
+/** "$0.04", "$3.20", "$148": dollars at list price (ECON-1). */
+export function formatCost(dollars: number): string {
+  if (dollars < 100) return `$${dollars.toFixed(2)}`;
+  return `$${Math.round(dollars).toLocaleString("en-US")}`;
+}
+
 /** "950", "12.3k", "4.5M". */
 export function formatTokens(n: number): string {
   if (n < 1000) return String(n);

@@ -1283,17 +1283,22 @@ fn log_run<R: Runtime>(app: &AppHandle<R>, pane: &Pane, code: Option<i32>) {
     if info.kind != PaneKind::Agent {
         return;
     }
-    let tokens = match &pane.io {
+    let (tokens, cost) = match &pane.io {
+        // An ACP agent's answer names no model, so its tokens are not priced.
         Io::Acp(conn) => {
             tally.tools_from(conn.tools());
-            conn.tokens()
+            (conn.tokens(), None)
         }
         // A terminal says nothing of them; Claude Code's transcript does.
-        Io::Pty { .. } => info.agent_id.as_deref().and_then(|agent| {
-            crate::agents::transcript_tokens(agent, &info.cwd, &conversations, born, Timestamp::now())
-        }),
+        Io::Pty { .. } => info
+            .agent_id
+            .as_deref()
+            .and_then(|agent| {
+                crate::agents::transcript_tokens(agent, &info.cwd, &conversations, born, Timestamp::now())
+            })
+            .map_or((None, None), |used| (Some(used.tokens), used.cost)),
     };
-    crate::runs::record(app, crate::runs::Ended { info, born, stopping, code, tokens, turns, tally });
+    crate::runs::record(app, crate::runs::Ended { info, born, stopping, code, tokens, cost, turns, tally });
 }
 
 #[cfg(test)]

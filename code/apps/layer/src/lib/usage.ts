@@ -175,6 +175,9 @@ export interface UsageStats {
   tokens: number;
   /** Runs that said what they used. */
   withTokens: number;
+  /** Dollars at list price, over the runs that could be priced (ECON-1). */
+  cost: number;
+  withCost: number;
   workedSecs: number;
   /** Runs that said whether they were working. */
   withWorked: number;
@@ -192,6 +195,8 @@ export interface UsageStats {
 export function usageStats(runs: Run[], rows: TaskRow[]): UsageStats {
   let tokens = 0,
     withTokens = 0,
+    cost = 0,
+    withCost = 0,
     workedSecs = 0,
     withWorked = 0,
     asks = 0,
@@ -200,6 +205,10 @@ export function usageStats(runs: Run[], rows: TaskRow[]): UsageStats {
     if (r.tokens) {
       withTokens++;
       tokens += totalTokens(r.tokens);
+    }
+    if (r.cost !== null && r.cost !== undefined) {
+      withCost++;
+      cost += r.cost;
     }
     if (r.worked_secs !== null && r.worked_secs !== undefined) {
       withWorked++;
@@ -213,6 +222,8 @@ export function usageStats(runs: Run[], rows: TaskRow[]): UsageStats {
   return {
     tokens,
     withTokens,
+    cost,
+    withCost,
     workedSecs,
     withWorked,
     runs: runs.length,

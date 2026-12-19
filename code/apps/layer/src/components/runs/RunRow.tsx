@@ -2,6 +2,7 @@ import { memo } from "react";
 import {
   durationMs,
   formatDuration,
+  formatCost,
   formatTokens,
   resultOf,
   totalTokens,
@@ -78,6 +79,11 @@ export const RunRow = memo(
               {formatTokens(totalTokens(run.tokens))}
             </span>
           )}
+          {run.cost != null && (
+            <span className="run-tokens" title="Cost at list price">
+              {formatCost(run.cost)}
+            </span>
+          )}
           {/* Working, where it says: open, a chat ran for days. */}
           <span
             className="run-took"
@@ -142,6 +148,12 @@ export const RunRow = memo(
                 : run.acp
                   ? "not said: this agent puts no usage on its answers"
                   : "not said: of the agents in a terminal, only Claude Code does"}
+            </dd>
+            <dt>Cost</dt>
+            <dd>
+              {run.cost != null
+                ? `${formatCost(run.cost)} at list price, by the model each reply went to`
+                : "not priced: only Claude Code in a terminal names the model its tokens went to"}
             </dd>
           </dl>
         )}

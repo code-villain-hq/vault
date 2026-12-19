@@ -5,6 +5,7 @@ mod awake;
 mod browser;
 mod commands;
 mod config;
+mod economy;
 mod error;
 mod flows;
 mod git;

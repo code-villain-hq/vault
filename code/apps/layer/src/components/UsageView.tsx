@@ -7,6 +7,7 @@ import {
   filterRuns,
   formatDuration,
   formatSpan,
+  formatCost,
   formatTokens,
   runChoices,
   runPage,
@@ -206,6 +207,17 @@ export function UsageView() {
                     ? `said by ${stats.withTokens} of ${stats.runs} runs`
                     : `over ${stats.runs} runs`
                   : "only Claude Code and agents over ACP say"
+              }
+            />
+            <Stat
+              label="Cost"
+              value={stats.withCost ? formatCost(stats.cost) : "—"}
+              note={
+                stats.withCost
+                  ? stats.withCost < stats.runs
+                    ? `at list price, ${stats.withCost} of ${stats.runs} runs`
+                    : "at list price"
+                  : "for Claude Code in a terminal"
               }
             />
             <Stat

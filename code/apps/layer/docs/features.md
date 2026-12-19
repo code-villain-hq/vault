@@ -4037,7 +4037,8 @@ Known gaps:
   removed, with no length.
 - How long a task took is from its start to Finish task. A task left
   unfinished in the app after its pull requests merged keeps counting.
-- No cost is estimated: the model each token went to is not recorded.
+- Only Claude Code in a terminal has a cost (ECON-1): an agent over ACP
+  names no model on its usage.
 - Ctrl+C typed into a terminal agent, if the CLI then exits with a code
   other than 0, reads as failed: only the app asking it to stop counts as
   stopped.
@@ -6281,6 +6282,41 @@ Known gaps:
   `openspec/changes/share-flows-with-the-workspace`.
 - Open code knows GitHub's links only.
 - Timings are the agent's estimate from the code, not measured.
+
+---
+
+## 34. Spending less
+
+Layer learns from what agents did in past runs and spares the next one
+what it did not need, as Microsoft's TokenEconomizer does: tools a
+repository's runs never use, facts they kept finding out again, and
+loops that go nowhere. It starts by measuring: a saving is only real
+against what the same work cost without it, in dollars rather than
+tokens. The plan is `openspec/changes/learn-to-spend-less`.
+
+- **ECON-1** A run of Claude Code in a terminal MUST be priced as it ends,
+  at the model's list price: each reply by the model its transcript names
+  for it, its fresh input, output, cache reads, and cache writes split
+  into the 5-minute and the 1-hour cache, which cost 1.25 and 2 times
+  input; a reply in fast mode at twice that. Tokens alone mislead: nine
+  in ten of a long run's are cache reads, billed at a twentieth of input
+  or less, while output costs five times input. A run with a reply to a
+  model the price table does not know has no cost, not part of one;
+  Claude Code's own notices, which use nothing, are not priced. The Usage
+  view MUST show the period's cost over the runs that have one, and how
+  many do, and each run's.
+
+Code: `economy.rs`, `economy/pricing.rs` (the price table),
+`agents/usage.rs` (each reply's model), `runs.rs` (`cost`),
+`UsageView.tsx`, `runs/RunRow.tsx`.
+
+Known gaps:
+- List price, not a bill: a run paid for by a plan cost the plan.
+- The prices are a table in the app, read 2026-12-19; a price change
+  needs a new build. Claude Haiku 5.5's higher price for prompts over
+  100K tokens is not applied.
+- An agent over ACP, and every agent but Claude Code in a terminal, has
+  no cost.
 
 ---
 

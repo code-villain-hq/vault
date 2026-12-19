@@ -39,6 +39,8 @@ export interface Run {
   code: number | null;
   loop: RunLoop | null;
   tokens: RunTokens | null;
+  /** What its tokens cost at list price, in dollars, where every model it used is priced (ECON-1). */
+  cost: number | null;
   /** Turns it finished. */
   turns: number;
   /** Times it stopped on something only you could answer (RUN-7). */

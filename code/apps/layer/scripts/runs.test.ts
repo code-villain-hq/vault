@@ -32,6 +32,7 @@ function run(over: Partial<Run> = {}): Run {
     code: 0,
     loop: null,
     tokens: null,
+    cost: null,
     turns: 1,
     asks: 0,
     waited_secs: 0,

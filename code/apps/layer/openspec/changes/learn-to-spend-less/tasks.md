@@ -5,10 +5,10 @@ follows the ablation: measure, then the biggest lever first.
 
 ## 0. Measure (before anything saves)
 
-- [ ] ECON requirements for cost per run in `docs/features.md`; RUN-*
+- [x] ECON requirements for cost per run in `docs/features.md`; RUN-*
       updated.
 - [ ] `economy/trace.rs`: Claude Code transcript reader, with fixtures.
-- [ ] `economy/pricing.rs`: prices with cache read and write.
+- [x] `economy/pricing.rs`: prices with cache read and write.
 - [ ] The run log records tokens and cost. The Runs view shows cost per
       prompt per repository.
 - [ ] Check: does `permissions.deny` in `--settings`, or
