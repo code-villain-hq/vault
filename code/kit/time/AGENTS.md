@@ -8,8 +8,12 @@ RUSTSEC-2026-0555). It stands on jiff, which also knows the time zones.
   UTC with 0, 3, 6 or 9 digits of the second, as chrono wrote it, so stored
   and synced text didn't change. It reads any offset, and Postgres' own text.
 - `Date`: a calendar day with no zone. Postgres `date`; `2026-12-19` in JSON.
-- Both deref to jiff's own types, and `jiff` is re-exported: an app depends on
-  this crate, not on jiff.
+- `Time`: a time of day with no zone. Postgres `time`; `07:30:00` in JSON;
+  it reads `07:30` too.
+- `Timestamp::date_in` and `time_in` give the day and the time it is in a
+  zone; `Date::add_days` counts days on.
+- All three deref to jiff's own types, and `jiff` is re-exported: an app
+  depends on this crate, not on jiff.
 
 ## Using it
 
@@ -17,9 +21,9 @@ RUSTSEC-2026-0555). It stands on jiff, which also knows the time zones.
 code-villain-time = { path = "../../kit/time", features = ["sqlx", "ts"] }
 ```
 
-- `sqlx`: both types bind and decode in Postgres, with sqlx's `chrono`
+- `sqlx`: all three bind and decode in Postgres, with sqlx's `chrono`
   feature gone. sqlx has no jiff support of its own.
-- `ts`: both are `string` in the TypeScript ts-rs writes. Drop ts-rs's
+- `ts`: all three are `string` in the TypeScript ts-rs writes. Drop ts-rs's
   `chrono-impl`.
 - `tzdb-bundled`: the time zone database goes inside the binary, for a
   server whose image may have no `/usr/share/zoneinfo`. A Mac app reads the
