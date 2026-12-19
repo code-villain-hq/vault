@@ -85,9 +85,12 @@ pub struct PaneInfo {
     pub exit_code: Option<i32>,
     pub started_at: Timestamp,
     pub last_output_at: Timestamp,
-    /// Something is waiting on the user: "usage_limit" or "trust_prompt".
-    /// Read from the agent's own output, so best-effort.
+    /// Something is waiting on the user: "usage_limit" or "trust_prompt",
+    /// read from the agent's own output, so best-effort; or "stuck" (ECON-7).
     pub notice: Option<String>,
+    /// Why the loop guard says it is going in circles (ECON-7).
+    #[serde(default)]
+    pub stuck: Option<String>,
     /// What the agent is doing. Worked out when the pane is read, not stored:
     /// "done" turns into "idle" by being looked at.
     pub activity: Activity,
@@ -259,6 +262,8 @@ impl PaneMeta {
         let over = match self.info.notice.as_deref() {
             Some("usage_limit") => activity == Activity::Working,
             Some("trust_prompt") => activity != Activity::Idle,
+            // Going in circles lasts until the turn ends (ECON-7).
+            Some("stuck") => matches!(activity, Activity::Done | Activity::Idle),
             _ => false,
         };
         if over {
@@ -600,6 +605,7 @@ impl PtyManager {
             started_at: now,
             last_output_at: now,
             notice: None,
+            stuck: None,
             activity: Activity::Idle,
             activity_since: now,
             topic: None,
@@ -804,7 +810,7 @@ impl PtyManager {
                                 // A trust prompt clears once answered, so
                                 // let it come and go; a usage limit sticks.
                                 if meta.info.notice.as_deref() != found
-                                    && meta.info.notice.as_deref() != Some("usage_limit")
+                                    && !matches!(meta.info.notice.as_deref(), Some("usage_limit" | "stuck"))
                                 {
                                     meta.info.notice = found.map(str::to_string);
                                     meta.notice_at = now;
@@ -1067,6 +1073,22 @@ impl PtyManager {
         Ok(())
     }
 
+    /// Show the agent as going in circles (ECON-7), or no longer, unless
+    /// another notice stands. True when that changed.
+    pub fn set_stuck(&self, id: &str, why: Option<String>) -> Result<bool> {
+        let pane = self.get(id)?;
+        let mut meta = pane.meta.lock();
+        let was = meta.info.notice.as_deref() == Some("stuck");
+        if (why.is_none() && !was) || (why.is_some() && meta.info.notice.is_some() && !was) {
+            return Ok(false);
+        }
+        meta.info.notice = why.as_ref().map(|_| "stuck".to_string());
+        meta.info.stuck = why;
+        meta.notice_at = Timestamp::now();
+        meta.settle();
+        Ok(true)
+    }
+
     /// The conversation the agent last said it was in (PANE-14).
     pub fn session(&self, id: &str) -> Result<Option<String>> {
         Ok(self.get(id)?.meta.lock().session.clone())
@@ -1287,6 +1309,7 @@ fn log_run<R: Runtime>(app: &AppHandle<R>, pane: &Pane, code: Option<i32>) {
         let turns = u32::try_from(*meta.turns.borrow()).unwrap_or(u32::MAX);
         (meta.info.clone(), meta.born, meta.stopping, meta.conversations.clone(), turns, meta.tally.clone())
     };
+    crate::economy::guard::forget(&info.id);
     if info.kind != PaneKind::Agent {
         return;
     }
@@ -1342,6 +1365,7 @@ mod tests {
                 started_at: now - SignedDuration::from_secs(3600),
                 last_output_at: now,
                 notice: None,
+                stuck: None,
                 activity: Activity::Idle,
                 activity_since: now,
                 topic: None,
@@ -1451,6 +1475,16 @@ mod tests {
         let mut m = meta(true, 600);
         m.info.running = false;
         assert_eq!(m.activity(false, now), Activity::Idle);
+    }
+
+    #[test]
+    fn going_in_circles_lasts_through_tool_calls_until_the_turn_ends() {
+        let mut m = meta(true, 0);
+        m.info.notice = Some("stuck".into());
+        m.take_report(Activity::Working);
+        assert_eq!(m.info.notice.as_deref(), Some("stuck"));
+        m.take_report(Activity::Done);
+        assert_eq!(m.info.notice, None);
     }
 
     #[test]

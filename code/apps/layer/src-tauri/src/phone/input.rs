@@ -84,6 +84,7 @@ mod tests {
             started_at: now,
             last_output_at: now,
             notice: None,
+            stuck: None,
             activity: Activity::Asking,
             activity_since: now,
             topic: None,

@@ -49,14 +49,16 @@ follows the ablation: measure, then the biggest lever first.
 
 ## 3. Loop guard
 
-- [ ] The PostToolUse hook prints the app's answer (2 s, fails open).
-      STATE-1 changed.
-- [ ] Transcript tailing per pane, `SpiralState` and edits made through the
+- [x] The PostToolUse hook prints the app's answer (2 s, fails open).
+      ECON-6 (STATE-1 needed no change).
+- [x] Transcript tailing per pane, `SpiralState` and edits made through the
       shell.
-- [ ] The envelope from turns that ended green, the gate, the backstop.
-- [ ] The judge as a detached Haiku one-shot. The redirect goes on the next
+- [x] The envelope from turns that ended green, the gate, the backstop.
+- [x] The judge as a detached Haiku one-shot. The redirect goes on the next
       call.
-- [ ] "Still stuck" becomes "needs you", with the reason and a banner.
+- [x] "Still stuck" becomes "needs you", with the reason and a banner.
+- [ ] Run against real Claude Code loops: does `additionalContext` reach
+      the model, and does the judge read them as TokenEconomizer's did.
 
 ## 4. More agents
 

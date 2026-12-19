@@ -192,6 +192,7 @@ mod tests {
             started_at: at,
             last_output_at: at,
             notice: None,
+            stuck: None,
             activity,
             activity_since: at,
             topic: None,

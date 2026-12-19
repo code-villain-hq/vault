@@ -162,6 +162,7 @@ mod tests {
             started_at: code_villain_time::Timestamp::now(),
             last_output_at: code_villain_time::Timestamp::now(),
             notice: None,
+            stuck: None,
             activity: Activity::Idle,
             activity_since: code_villain_time::Timestamp::now(),
             topic: None,

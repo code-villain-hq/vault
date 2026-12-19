@@ -238,8 +238,10 @@ export interface PaneInfo {
   exit_code: number | null;
   started_at: string;
   last_output_at: string;
-  /** Something is waiting on you: "usage_limit" or "trust_prompt". */
+  /** Something is waiting on you: "usage_limit", "trust_prompt" or "stuck" (ECON-7). */
   notice: string | null;
+  /** Why the loop guard says it is going in circles (ECON-7). */
+  stuck?: string | null;
   /**
    * What the agent is doing: from its own reports — hooks, a plugin or its
    * window title, for every CLI offered — and guessed from output only when

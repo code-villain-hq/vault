@@ -133,6 +133,7 @@ mod tests {
             started_at: now - SignedDuration::from_hours(3),
             last_output_at: now,
             notice: None,
+            stuck: None,
             activity,
             activity_since: now - SignedDuration::from_secs(quiet_secs),
             topic: None,

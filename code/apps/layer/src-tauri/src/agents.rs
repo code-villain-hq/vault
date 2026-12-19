@@ -274,14 +274,15 @@ fn with_trust(text: &str, dir: &Path) -> Option<String> {
 /// restart (PANE-14). The rest post their name and throw the payload away:
 /// PostToolUse carries the tool's whole output, megabytes for a big read,
 /// sent on every call — and past the server's 2MB the post was refused and
-/// the event lost.
+/// the event lost. A tool call's answer is printed: the loop guard's (ECON-6).
 fn post_hook(event: &str) -> String {
     let whole = matches!(event, "Notification" | "SessionStart");
     let body = if whole { "--data-binary @-".to_string() } else { format!("-d '{{\"hook_event_name\":\"{event}\"}}'") };
     let drain = if whole { "" } else { "cat >/dev/null; " };
+    let out = if event.starts_with("PostToolUse") { "-f" } else { "-o /dev/null" };
     format!(
         "{drain}[ -n \"$VILLAIN_HOOK_URL\" ] && [ -n \"$VILLAIN_PANE\" ] && \
-         curl -s -m 2 -o /dev/null -X POST \
+         curl -s -m 2 {out} -X POST \
          -H \"Authorization: Bearer $VILLAIN_HOOK_TOKEN\" \
          -H 'Content-Type: application/json' \
          {body} \"$VILLAIN_HOOK_URL/$VILLAIN_PANE\"; exit 0"

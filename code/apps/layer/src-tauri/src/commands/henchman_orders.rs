@@ -350,6 +350,7 @@ mod tests {
             started_at: now,
             last_output_at: now,
             notice: None,
+            stuck: None,
             activity: crate::pty::Activity::Done,
             activity_since: now,
             topic: None,

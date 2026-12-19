@@ -157,7 +157,7 @@ fn base(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-fn re(pattern: &str) -> Regex {
+pub(super) fn re(pattern: &str) -> Regex {
     // guard: allow panic — the patterns are literals in this file, and `every_pattern_compiles` builds each one.
     Regex::new(pattern).expect("a literal pattern")
 }

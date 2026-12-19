@@ -100,6 +100,11 @@ pub struct UiPrefs {
     /// without, to measure them.
     #[serde(default = "yes")]
     pub spend_less_facts: bool,
+    /// Step in when Claude Code goes in circles (ECON-6): once, with a
+    /// redirect, then by telling the person. On by default: it acts only in
+    /// repositories with five green turns, and never stops a turn.
+    #[serde(default = "yes")]
+    pub spend_less_guard: bool,
     /// Keep the Mac from idle sleep while an agent is working (STATE-7).
     /// Off by default: on battery, an agent left working overnight would
     /// keep the machine up until it ran flat.
@@ -177,6 +182,7 @@ impl Default for UiPrefs {
             agents_sandbox: false,
             spend_less_tools: true,
             spend_less_facts: true,
+            spend_less_guard: true,
             keep_awake: false,
             review_after_push: true,
             review_diagram: false,

@@ -14,6 +14,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use super::facts::Facts;
+use super::guard::{Snapshot, Usual};
 use super::observe::Observation;
 use super::tools::{Session, ToolEvidence};
 
@@ -35,6 +36,9 @@ struct RepoEvidence {
     /// About the repository's environment, whichever agent ran into it.
     #[serde(default)]
     facts: Facts,
+    /// How its turns go when they end green, for the loop guard (ECON-6).
+    #[serde(default)]
+    usual: Usual,
 }
 
 fn load(folder: &Path) -> Evidence {
@@ -112,6 +116,28 @@ pub(crate) fn learn(
         let repo = evidence.repos.entry(key.clone()).or_default();
         repo.tools.entry(agent.to_string()).or_default().after_session(session);
         repo.facts.after_session(observed, given, at);
+    }
+    save(folder, &evidence)
+}
+
+/// How turns go in these repositories when they end green, all together:
+/// one agent works in all of them.
+pub(crate) fn usual(folder: &Path, repos: &[String]) -> Usual {
+    let _held = LOCK.lock();
+    let evidence = load(folder);
+    let mut all = Usual::default();
+    for repo in repos.iter().filter_map(|key| evidence.repos.get(key)) {
+        all.merge(&repo.usual);
+    }
+    all
+}
+
+/// A turn in these repositories ended green after `calls` tool calls.
+pub(crate) fn ended_green(folder: &Path, repos: &[String], calls: u32, snapshot: Snapshot) -> std::io::Result<()> {
+    let _held = LOCK.lock();
+    let mut evidence = load(folder);
+    for key in repos {
+        evidence.repos.entry(key.clone()).or_default().usual.ended_green(calls, snapshot);
     }
     save(folder, &evidence)
 }

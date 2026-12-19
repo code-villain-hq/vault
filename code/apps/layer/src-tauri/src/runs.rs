@@ -571,6 +571,7 @@ mod tests {
             started_at: Timestamp::now(),
             last_output_at: Timestamp::now(),
             notice: None,
+            stuck: None,
             activity: crate::pty::Activity::Idle,
             activity_since: Timestamp::now(),
             topic: None,

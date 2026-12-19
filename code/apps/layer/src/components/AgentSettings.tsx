@@ -127,6 +127,12 @@ export function AgentSettings() {
             onChange={(v) => void saveUi({ spend_less_facts: v }, "terminals")}
           />
           <Switch
+            label="Step in when an agent goes in circles"
+            detail="When Claude Code keeps editing and failing the same way, far past how long its turns in that repository usually take, Haiku looks at what it did (its commands and file names, never the code) and Layer tells it once to try something materially different. If it is still stuck, the pane says it needs you. Layer never stops a turn. It waits until five turns in a repository have ended well."
+            checked={ui.spend_less_guard}
+            onChange={(v) => void saveUi({ spend_less_guard: v }, "terminals")}
+          />
+          <Switch
             label="Let agents read terminal output"
             detail="A dev server's log or a test run, instead of starting a second copy. Off until you want it: a shell's scrollback holds everything typed in it."
             checked={ui.agents_read_panes}

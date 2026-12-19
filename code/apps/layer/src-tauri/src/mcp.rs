@@ -164,15 +164,22 @@ async fn hook(
     Path(pane): Path<String>,
     headers: HeaderMap,
     body: Json<Value>,
-) -> impl IntoResponse {
+) -> axum::response::Response {
     if !bearer_ok(&headers, &ctx.hook_token) {
-        return StatusCode::UNAUTHORIZED;
+        return StatusCode::UNAUTHORIZED.into_response();
     }
     if take_hook(&ctx.app.state::<AppState>().ptys, &pane, &body.0) {
         use tauri::Emitter;
         let _ = ctx.app.emit("pty:activity", &pane);
     }
-    StatusCode::NO_CONTENT
+    // The loop guard reads the transcript, and may answer with a redirect.
+    let event = body.0.get("hook_event_name").and_then(Value::as_str).unwrap_or("").to_string();
+    let (app, said_event) = (ctx.app.clone(), event.clone());
+    let said = commands::off_runtime(move || crate::economy::guard::hook(&app, &pane, &said_event)).await;
+    match said.ok().flatten() {
+        Some(text) => Json(crate::economy::guard::answer(&event, &text)).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    }
 }
 
 /// Claude Code's status line, saying how much of its plan is used

@@ -4,6 +4,7 @@
 //! which Layer never touches, and keeps what it learns on one Mac.
 
 pub(crate) mod facts;
+pub(crate) mod guard;
 mod observe;
 pub(crate) mod pricing;
 mod store;
@@ -37,6 +38,9 @@ pub struct Spared {
     /// The repositories it learns for, by remote key.
     #[serde(skip)]
     pub repos: Vec<String>,
+    /// Watched for going in circles (ECON-6).
+    #[serde(default)]
+    pub guarded: bool,
 }
 
 /// What Settings lets a launch be spared.
@@ -44,6 +48,7 @@ pub struct Spared {
 pub(crate) struct Wants {
     pub tools: bool,
     pub facts: bool,
+    pub guard: bool,
 }
 
 /// What a launch of Claude Code in these repositories is spared, with one
@@ -56,7 +61,7 @@ pub(crate) fn plan(folder: &Path, agent: &str, repos: Vec<String>, holdout: u32,
     let given = if held_out || !wants.facts { Vec::new() } else { store::given(folder, &repos) };
     let told = told(&given);
     let facts = given.into_iter().map(|(_, id, _)| id).collect();
-    Spared { held_out, left_out, facts, told, repos }
+    Spared { held_out, left_out, facts, told, repos, guarded: !held_out && wants.guard }
 }
 
 /// What Layer learned about a repository's environment (ECON-5).
@@ -157,9 +162,18 @@ mod tests {
     fn one_launch_in_n_is_held_out_and_none_at_zero() {
         let folder = std::env::temp_dir();
         let held = (0..2000)
-            .filter(|_| plan(&folder, "claude", Vec::new(), 5, Wants { tools: true, facts: true }).held_out)
+            .filter(|_| {
+                plan(&folder, "claude", Vec::new(), 5, Wants { tools: true, facts: true, guard: true }).held_out
+            })
             .count();
         assert!((300..500).contains(&held), "{held} of 2000");
-        assert!(!(0..200).any(|_| plan(&folder, "claude", Vec::new(), 0, Wants { tools: true, facts: true }).held_out));
+        assert!(!(0..200).any(|_| plan(
+            &folder,
+            "claude",
+            Vec::new(),
+            0,
+            Wants { tools: true, facts: true, guard: true }
+        )
+        .held_out));
     }
 }

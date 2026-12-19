@@ -36,6 +36,8 @@ export interface UiPrefs {
   spend_less_tools: boolean;
   /** Claude Code starts with the facts learned about its repositories (ECON-4). */
   spend_less_facts: boolean;
+  /** Claude Code is redirected once when it goes in circles (ECON-6). */
+  spend_less_guard: boolean;
   /** Keep the Mac from idle sleep while an agent is working (STATE-7). */
   keep_awake: boolean;
   /** Layer's review starts by itself after a push to a branch with an open PR (REVW-12). */

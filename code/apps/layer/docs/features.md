@@ -6329,7 +6329,7 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   view MUST show the share of cost per turn the others saved, as the
   period's cost over its turns on each side, once each side has 20 priced
   runs; before that, how many each has. A held-out start is also given
-  no learned facts (ECON-4).
+  no learned facts (ECON-4) and no loop guard (ECON-6).
 - **ECON-4** Claude Code in a task's terminal MUST start knowing what
   earlier sessions in the task's repositories kept running into, as
   learned facts added to its system prompt, learned from each run's shell
@@ -6360,12 +6360,40 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   ones given to new sessions first, each with how many sessions showed
   it and in how many of those that could hit it it came up, and MUST let
   the user forget one: it is never given again, and never learned again.
+- **ECON-6** While Claude Code in a task's terminal works on a prompt,
+  Layer MUST watch each tool call it makes, from its transcript after
+  each PostToolUse hook, for a turn going in circles: edits to the same
+  files, errors, and the same failure coming back. After TokenEconomizer's
+  loop guard. It acts only in a repository with 5 turns that ended green
+  (the agent stopped on its own, and no check after its last edit
+  failed), and only past a free gate (a repeated failure, or many
+  errors, after enough calls for this repository). Then a Claude Haiku
+  one-shot, run on its own and never awaited by a hook, judges the
+  turn's recent actions; stuck at 0.7 or more, or stuck by the strict
+  rule and past 2.5 times this repository's usual length, the agent's
+  next tool call gets one redirect (the hook's `additionalContext`):
+  its own actions told back to it, and to try a different idea. It is
+  never told to stop, and its window to recover starts again. A hook
+  answers within its 2 s or not at all; no answer means no redirect,
+  never a held-up call. Settings → Agents turns it off.
+- **ECON-7** Still stuck after its redirect, the pane MUST read as
+  needing you, with why ("going in circles after a redirect, 46 tool
+  calls"), and banner as anything else that needs you does. Layer never
+  stops the turn. It clears when the turn ends, or the person gives it
+  a prompt.
+- **ECON-8** What the judge is shown MUST be the turn's actions only:
+  tool names, commands cut short, the names of files edited, and a hash
+  of each failure, never a file's contents, an edit, a tool's output or
+  the prompt.
 
 Code: `economy.rs` (a launch's plan, the holdout, the facts' prompt),
 `economy/pricing.rs` (the price table), `economy/tools.rs` (when a tool
 is left out), `economy/trace.rs` (what a session did),
 `economy/observe.rs` (what a shell command meant and how it went),
 `economy/facts.rs` (the learned facts and their life),
+`economy/guard.rs` (the loop guard: `spiral.rs` what a turn did,
+`rules.rs` when it is stuck, `turn.rs` one turn, `tail.rs` its
+transcript), `mcp.rs` (`hook` answers with a redirect),
 `economy/store.rs` (`economy.json`), `commands/notes.rs` (`spared_for`,
 `forget_learned_fact`), `pty.rs` (`log_run` folds), `agents/usage.rs`
 (each reply's model), `runs.rs` (`cost`, `held_out`), `UsageView.tsx`,
@@ -6387,6 +6415,12 @@ Known gaps:
   Over this studio's own 370 sessions they learned one true fact
   (`biome` is only there as `bunx biome`), which came up too seldom to
   be given.
+- The loop guard reads Claude Code's own tool calls, not a subagent's,
+  and acts only for Claude Code: Codex and Copilot hooks post the same
+  way but are not answered. A turn that ran no check counts as green,
+  so a failing turn can lengthen what is usual (TokenEconomizer's own
+  gap). Whether a redirect turns a looping model was measured by
+  TokenEconomizer only on loops it provoked.
 - A resumed conversation keeps the system prompt of its first start:
   facts learned since reach it only in a new conversation.
 - List price, not a bill: a run paid for by a plan cost the plan.

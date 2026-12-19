@@ -43,6 +43,7 @@ pub(crate) fn waiting(info: &PaneInfo) -> Option<&'static str> {
     match info.notice.as_deref() {
         Some("usage_limit") => return Some("hit a usage limit — hand it off"),
         Some("trust_prompt") => return Some("is asking whether to trust its folder"),
+        Some("stuck") => return Some("is going in circles — have a look"),
         _ => {}
     }
     match info.activity {
@@ -281,6 +282,7 @@ mod tests {
             started_at: now,
             last_output_at: now,
             notice: None,
+            stuck: None,
             activity,
             activity_since: now,
             topic: None,

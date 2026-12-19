@@ -35,8 +35,12 @@ pub(crate) fn repo_key(project: &Project) -> String {
 /// Settings turned both off, or the task has no repository.
 pub(crate) fn spared_for(state: &AppState, task: &Task, checkout_id: Option<&str>) -> Option<crate::economy::Spared> {
     let config = state.config.read();
-    let wants = crate::economy::Wants { tools: config.ui.spend_less_tools, facts: config.ui.spend_less_facts };
-    if !wants.tools && !wants.facts {
+    let wants = crate::economy::Wants {
+        tools: config.ui.spend_less_tools,
+        facts: config.ui.spend_less_facts,
+        guard: config.ui.spend_less_guard,
+    };
+    if !wants.tools && !wants.facts && !wants.guard {
         return None;
     }
     let repos: Vec<String> = config

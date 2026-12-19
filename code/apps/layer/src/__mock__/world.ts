@@ -93,6 +93,7 @@ const ui: UiPrefs = {
   agents_sandbox: false,
   spend_less_tools: true,
   spend_less_facts: true,
+  spend_less_guard: true,
   keep_awake: false,
   review_after_push: true,
   review_diagram: false,
