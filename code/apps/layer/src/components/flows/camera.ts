@@ -74,15 +74,28 @@ export function fit(view: { w: number; h: number }, content: { w: number; h: num
 
 /**
  * Where the camera goes so the point (x, y) of the map is in view, or null
- * when it already is. Only zoomed in: at 100% or less the map is in view.
+ * when it already is. It moves only along an axis where the map is larger
+ * than the view: a long flow scrolls even at 100%, so Play keeps the step
+ * it is on in sight; a map that fits that way never moves.
  */
-export function follow(c: Cam, view: { w: number; h: number }, x: number, y: number): Cam | null {
-  if (c.k <= 1.05) return null;
+export function follow(
+  c: Cam,
+  view: { w: number; h: number },
+  content: { w: number; h: number },
+  x: number,
+  y: number,
+): Cam | null {
+  const pad = 90;
   const sx = x * c.k + c.x;
   const sy = y * c.k + c.y;
-  const pad = 90;
-  if (sx > pad && sx < view.w - pad && sy > pad && sy < view.h - pad) return null;
-  return { k: c.k, x: view.w / 2 - x * c.k, y: view.h / 2 - y * c.k };
+  const outX = content.w * c.k > view.w && (sx < pad || sx > view.w - pad);
+  const outY = content.h * c.k > view.h && (sy < pad || sy > view.h - pad);
+  if (!outX && !outY) return null;
+  return {
+    k: c.k,
+    x: outX ? view.w / 2 - x * c.k : c.x,
+    y: outY ? view.h / 2 - y * c.k : c.y,
+  };
 }
 
 /** The link from one step to the next: down, across, down. */

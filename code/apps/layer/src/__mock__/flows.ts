@@ -132,8 +132,61 @@ function signIn(): Flow {
   };
 }
 
+/** A flow longer than the map, so stepping through it has to scroll. */
+function longFlow(): Flow {
+  const titles = [
+    "Open the hotel page",
+    "Ask for rates",
+    "Check the session",
+    "Look up the hotel",
+    "Read cached rooms",
+    "Ask the supplier",
+    "Map the rooms",
+    "Save the rooms",
+    "Merge the offers",
+    "Price the offers",
+    "Sort by price",
+    "Send the offers",
+    "Fetch offer details",
+    "Pick one photo each",
+    "Show the room cards",
+    "Open a room",
+    "Show its photos",
+    "Book the room",
+  ];
+  const lanes = [0, 1, 1, 2, 3, 2, 2, 3, 1, 1, 1, 0, 0, 1, 0, 0, 0, 1];
+  const steps = titles.map((t, k) =>
+    step(
+      lanes[k],
+      t,
+      `Step ${k + 1} of the room pictures' way to the card.`,
+      [`field ${k}`],
+      "web/src/hotel.ts",
+      10 + k,
+    ),
+  );
+  return {
+    id: "flow-long",
+    title: "Room pictures to the room card",
+    question: "How does the page get room pictures?",
+    services: [
+      { name: "Web app", kind: "web", repo: "web" },
+      { name: "API", kind: "service", repo: "api" },
+      { name: "Supplier", kind: "external" },
+      { name: "Rooms", kind: "db", repo: "api" },
+    ],
+    steps,
+    routes: [],
+    drawn_at: Date.now() - HOUR,
+    source: "Claude Code",
+    notes: [],
+    stale: [],
+    links: steps.map(() => null),
+  };
+}
+
 export function flowAnswers(seeded: boolean) {
-  let flows: Flow[] = seeded ? [signIn()] : [];
+  let flows: Flow[] = seeded ? [signIn(), longFlow()] : [];
   let next = 2;
   const find = (a: Args) => {
     const f = flows.find((x) => x.id === a.id);

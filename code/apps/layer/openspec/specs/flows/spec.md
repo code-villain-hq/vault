@@ -93,13 +93,18 @@ the map, and it keeps sliding a little after you let go. Scrolling moves the
 map; pinching, or scrolling with ⌘, zooms around the pointer, between 40%
 and 400%. A double-click zooms in there. Buttons zoom in, zoom out, and fit
 the whole flow; the zoom is shown as a percentage. The map never moves so far
-that the flow leaves the view. When zoomed in, the map follows the step you
-are on. Hovering a service lights its column without redrawing the map.
+that the flow leaves the view. When the step you are on leaves the view,
+zoomed in or on a flow longer than the map, the map moves to it. Hovering a service lights its column without redrawing the map.
 
 #### Scenario: Dragging while zoomed in
 
 - **WHEN** the map is at 250% and you drag it
 - **THEN** it moves with the pointer and stops at the flow's edges
+
+#### Scenario: Playing a long flow at 100%
+
+- **WHEN** a flow is longer than the map and Play reaches a step below it
+- **THEN** the map moves down to that step
 
 ### Requirement: You step through a flow (FLOW-6)
 

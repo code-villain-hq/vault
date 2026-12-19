@@ -136,12 +136,13 @@ export function FlowMap({
     apply();
   }, [width, apply, view]);
 
-  // Zoomed in, the camera keeps the current step in view.
+  // The camera keeps the current step in view, zoomed in or on a flow
+  // taller than the map.
   const current = pos[at];
   useEffect(() => {
     if (!current) return;
-    const to = follow(cam.current, view(), current.x, current.y);
-    if (to) animateTo(to);
+    const to = follow(cam.current, view(), contentRef.current, current.x, current.y);
+    if (to) animateTo(clamp(to, view(), contentRef.current));
   }, [at, current?.x, current?.y, animateTo, view]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The data moves along the link when stepping forward by one (FLOW-6).

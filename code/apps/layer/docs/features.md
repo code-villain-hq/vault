@@ -6235,7 +6235,7 @@ and `openspec/changes/`.
   band above the map, over their columns, however it is zoomed or moved. Drag moves it, with a little glide after; scroll moves
   it; pinch or ⌘-scroll zooms around the pointer (40–400%); double-click
   zooms in; buttons zoom and fit, with the zoom shown. The flow never leaves
-  the view, and when zoomed in the map follows the step you are on.
+  the view, and the map follows the step you are on whenever it leaves the view.
   Hovering a service lights its column without redrawing the map.
 - **FLOW-6** ← and → MUST step, Play steps by itself, a click on a step
   goes there, and ticks under the map show where you are. The data moves

@@ -116,10 +116,15 @@ describe("the map's camera", () => {
     expect(narrow).toEqual({ k: 1, x: 200, y: 0 });
   });
 
-  test("zoomed in, the camera moves only to a step out of view", () => {
-    expect(follow({ x: 0, y: 0, k: 1 }, view, 5000, 5000)).toBeNull();
-    expect(follow({ x: 0, y: 0, k: 2 }, view, 100, 100)).toBeNull();
-    expect(follow({ x: 0, y: 0, k: 2 }, view, 600, 100)).toEqual({ k: 2, x: -850, y: 80 });
+  test("the camera moves only to a step out of view", () => {
+    const wide = { w: 1000, h: 300 };
+    const tall = { w: 300, h: 1200 };
+    // The whole map in view: nothing to follow, wherever the step is.
+    expect(follow({ x: 0, y: 0, k: 1 }, view, { w: 300, h: 300 }, 5000, 5000)).toBeNull();
+    expect(follow({ x: 0, y: 0, k: 2 }, view, wide, 100, 100)).toBeNull();
+    expect(follow({ x: 0, y: 0, k: 2 }, view, wide, 600, 100)).toEqual({ k: 2, x: -850, y: 0 });
+    // At 100%, a flow taller than the map follows the step down it, not across.
+    expect(follow({ x: 0, y: 0, k: 1 }, view, tall, 150, 900)).toEqual({ k: 1, x: 0, y: -620 });
   });
 
   test("the packet starts and ends on the steps", () => {
