@@ -126,7 +126,6 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_deep_link::init())
         .on_window_event(|window, event| {
             match event {
@@ -548,6 +547,7 @@ pub fn run() {
             commands::browser_input,
             commands::browser_copy,
             commands::browser_screenshot,
+            commands::copy_text,
             commands::browser_answer_site,
             commands::approvals_list,
             commands::approvals_answer,

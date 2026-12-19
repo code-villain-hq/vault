@@ -1,16 +1,16 @@
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
+import { api } from "./api";
 
 /**
  * Put text on the system clipboard.
  *
  * The browser Clipboard API is unreliable in a Tauri webview (no secure
- * context, and macOS often refuses the call), so this goes through the
- * clipboard plugin that talks to the OS pasteboard directly.
+ * context, and macOS often refuses the call), so the backend writes the
+ * Mac's pasteboard directly.
  */
 export async function copyText(text: string): Promise<void> {
-  await writeText(text);
+  await api.copyText(text);
 }
 
 const NO_CLIPBOARD = "Couldn't reach the clipboard. Try again.";

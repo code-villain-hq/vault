@@ -5,8 +5,6 @@ use std::process::Command;
 use std::sync::Arc;
 
 use serde::Serialize;
-#[cfg(not(target_os = "macos"))]
-use tauri::Emitter;
 use tauri::{AppHandle, Runtime, State};
 
 use crate::config::{
@@ -241,40 +239,14 @@ fn banner_inner<R: Runtime>(
     if handled {
         return Ok(());
     }
-    // A dev build has no bundle id macOS will attribute a notification to.
-    // Borrowing Terminal's is what the plugin does, and without it a `tauri
-    // dev` banner is delivered to nobody.
-    #[cfg(target_os = "macos")]
+    // A dev build has no bundle id macOS will attribute a notification to:
+    // without one a `tauri dev` banner is delivered to nobody.
+    if tauri::is_dev() {
+        legacy_banner::borrow_terminals_bundle_id();
+    }
     let post: BannerPost = {
-        let identifier = app.config().identifier.clone();
-        let bundle = if tauri::is_dev() { "com.apple.Terminal" } else { identifier.as_str() };
-        let _ = notify_rust::set_application(bundle);
         let app = app.clone();
         Box::new(move || legacy_banner::post(app, &title, &body, &target))
-    };
-    #[cfg(not(target_os = "macos"))]
-    let post: BannerPost = {
-        let app = app.clone();
-        let guarded = submit.is_some();
-        Box::new(move || {
-            let mut notification = notify_rust::Notification::new();
-            notification.summary(&title).body(&body);
-            let Ok(handle) = notification.show() else {
-                return;
-            };
-            let wait = move || {
-                handle.wait_for_action(move |action| {
-                    if action == "default" {
-                        let _ = app.emit("system-notify-click", target);
-                    }
-                });
-            };
-            if guarded {
-                let _ = spawn_banner(Box::new(wait));
-            } else {
-                wait();
-            }
-        })
     };
     if let Some(submit) = submit {
         submit(post);

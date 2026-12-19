@@ -233,6 +233,25 @@ fn save_new(dir: &std::path::Path, stem: &str, png: &[u8]) -> std::io::Result<St
     Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, format!("“{stem}.png” and 98 more are taken")))
 }
 
+/// Text on the Mac's clipboard, for every Copy in the window. The webview's
+/// Clipboard API is unreliable in Tauri (no secure context, and macOS often
+/// refuses the call), so this writes the general pasteboard itself.
+#[tauri::command]
+pub async fn copy_text(text: String) -> Result<()> {
+    let put = super::off_runtime(move || {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+        let board = NSPasteboard::generalPasteboard();
+        board.clearContents();
+        board.setString_forType(&objc2_foundation::NSString::from_str(&text), unsafe { NSPasteboardTypeString })
+    })
+    .await?;
+    if put {
+        Ok(())
+    } else {
+        Err(Error::Other("Couldn't reach the clipboard. Try again.".into()))
+    }
+}
+
 /// The PNG on the general pasteboard, the one ⌘V reads, as `public.png`.
 /// The clipboard plugin takes only decoded pixels, which would need a PNG
 /// decoder in the build to turn Chrome's PNG back into; the pasteboard

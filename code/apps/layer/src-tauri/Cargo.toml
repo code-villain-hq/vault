@@ -66,14 +66,12 @@ code-villain-time.workspace = true
 base64 = "0.23"
 parking_lot = "0.13"
 libc = "0.2"
-tauri-plugin-clipboard-manager = "2"
-# Banners, with UserNotifications: notify-rust posts through
-# NSUserNotificationCenter, which macOS no longer shows for Layer's bundle id.
-# An unbundled dev build uses that center with notify-rust's app attribution.
+# Banners, with UserNotifications. An unbundled dev build has no bundle for
+# them and posts through NSUserNotificationCenter under Terminal's identifier
+# (`legacy_banner.rs`).
 code-villain-notify = { workspace = true }
 # The window keeps drawing when WebKit loses its GPU helper (WIN-7).
 code-villain-webview = { workspace = true }
-notify-rust = "4"
 # The Spec tab follows `<task>/spec/` as an agent writes it (SPEC-36): FSEvents,
 # pushed to the window. Nothing else in the tree watches files, and polling
 # would break "push, don't poll".
@@ -91,6 +89,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSGeometry",
   "NSAttributedString",
   "NSData",
+  "NSBundle",
 ] }
 objc2-app-kit = { version = "0.3", default-features = false, features = [
   "std",
