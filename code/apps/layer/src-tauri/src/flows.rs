@@ -312,6 +312,34 @@ impl Book {
         Ok(flow)
     }
 
+    /// A flow asked for and not drawn yet (FLOW-9): the question as its
+    /// title, no steps, and the chat asked to draw it, which fills it in.
+    fn start(&mut self, question: &str, room: &str, now: i64) -> Result<Flow> {
+        let question = clean("the question", question, QUESTION_MAX, true)?;
+        if self.flows.len() >= MAX_FLOWS {
+            return Err(Error::Other(format!("Layer already keeps {MAX_FLOWS} flows; delete one first")));
+        }
+        let flow = Flow {
+            id: uuid::Uuid::now_v7().to_string(),
+            title: question.chars().take(TITLE_MAX).collect(),
+            question,
+            services: vec![],
+            steps: vec![],
+            routes: vec![],
+            drawn_at: now,
+            source: "you".into(),
+            notes: vec![],
+            chat: Some(room.to_string()),
+        };
+        self.flows.push(flow.clone());
+        Ok(flow)
+    }
+
+    /// The flow a chat was started to draw and has not yet (FLOW-9).
+    fn waiting_for(&self, room: &str) -> Option<String> {
+        self.flows.iter().find(|f| f.steps.is_empty() && f.chat.as_deref() == Some(room)).map(|f| f.id.clone())
+    }
+
     fn note(&mut self, id: &str, step: usize, text: &str, by: &str, now: i64) -> Result<Flow> {
         let text = clean("a note", text, NOTE_MAX, true)?;
         let flow = self.find(id)?;
@@ -385,6 +413,14 @@ impl Flows {
 
     pub fn draw(&self, d: Drawing, replace: Option<&str>) -> Result<Flow> {
         self.change(|book, now| book.draw(d, replace, now))
+    }
+
+    pub fn start(&self, question: &str, room: &str) -> Result<Flow> {
+        self.change(|book, now| book.start(question, room, now))
+    }
+
+    pub fn waiting_for(&self, room: &str) -> Option<String> {
+        self.book.lock().waiting_for(room)
     }
 
     pub fn note(&self, id: &str, step: usize, text: &str, by: &str) -> Result<Flow> {
@@ -497,6 +533,23 @@ mod tests {
         assert_eq!(kept.chat.as_deref(), Some("flow-aaaa1111"));
         let again = book.draw(drawing(vec![step(0, "Open page")]), Some(&first.id), 2).expect("drawn again");
         assert_eq!(again.chat.as_deref(), Some("flow-aaaa1111"));
+    }
+
+    #[test]
+    fn a_flow_asked_for_waits_in_its_chat_until_drawn_in_its_place() {
+        let mut book = Book::default();
+        let asked = book.start("  how does sign-in work?  ", "flow-aaaa1111", 1).expect("started");
+        assert_eq!(asked.title, "how does sign-in work?");
+        assert!(asked.steps.is_empty());
+        assert_eq!(book.waiting_for("flow-aaaa1111"), Some(asked.id.clone()));
+        assert_eq!(book.waiting_for("flow-bbbb2222"), None);
+
+        let drawn = book.draw(drawing(vec![step(0, "Open page")]), Some(&asked.id), 2).expect("drawn");
+        assert_eq!(drawn.id, asked.id);
+        assert_eq!(drawn.title, "Sign-in");
+        assert_eq!(drawn.chat.as_deref(), Some("flow-aaaa1111"));
+        assert_eq!(book.waiting_for("flow-aaaa1111"), None);
+        assert_eq!(book.all().len(), 1);
     }
 
     #[test]

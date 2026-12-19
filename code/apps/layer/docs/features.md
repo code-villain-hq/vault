@@ -6254,7 +6254,9 @@ and `openspec/changes/`.
   step, and delete it. Notes are kept with the flow.
 - **FLOW-9** The view MUST have a field to ask for a flow: it starts a new
   chat with the agent chats start with, told to read the code and call
-  `draw_flow`, and shows it on the right (FLOW-13). Ask about this step and
+  `draw_flow`. The question shows at once as a new flow at the top of the
+  list, opened, "Being drawn", with that chat on the right (FLOW-13); the
+  chat's `draw_flow` draws it in that flow's place. Ask about this step and
   Redraw ask in the flow's own chat.
 - **FLOW-10** A flow MUST copy as a Mermaid sequence diagram.
 - **FLOW-11** Flows MUST be kept on this Mac in `flows.json`, beside
@@ -6268,8 +6270,7 @@ and `openspec/changes/`.
   width it is dragged to. The chat runs in a room of its own
   (`_chat/flow-<8 letters>`), named on the flow (`chat`), so it is the same
   chat after a restart, resumed from the panel when it has exited. The
-  chat that draws a flow from the ask field becomes that flow's, and the
-  flow opens beside it once drawn; a flow with none gets one at its first
+  chat a flow is asked from is that flow's; a flow with none gets one at its first
   question. A question to a running chat is typed into it. Flows' chats
   are not in the Chat tab, and their banners open the flow.
 

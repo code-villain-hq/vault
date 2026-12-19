@@ -195,14 +195,35 @@ export function flowAnswers(seeded: boolean, chatIn: (room: string, args: Args) 
     return f;
   };
   return {
-    flows_list: () => structuredClone(flows),
+    flows_list: () => structuredClone(flows).sort((x, y) => y.drawn_at - x.drawn_at),
     flow_delete: (a: Args) => {
       flows = flows.filter((f) => f.id !== a.id);
       return null;
     },
     flow_chat: (a: Args) => {
       const room = () => `flow-${Math.random().toString(16).slice(2, 10).padEnd(8, "0")}`;
-      if (!a.id) return chatIn(room(), a);
+      if (!a.id) {
+        const r = room();
+        // The flow asked for shows at once, empty until the chat draws it (FLOW-9).
+        if (a.question) {
+          const q = a.question as string;
+          flows.push({
+            id: `asked-${next++}`,
+            title: q,
+            question: q,
+            services: [],
+            steps: [],
+            routes: [],
+            drawn_at: Date.now(),
+            source: "you",
+            notes: [],
+            stale: [],
+            links: [],
+            chat: r,
+          });
+        }
+        return chatIn(r, a);
+      }
       const f = find(a);
       f.chat ??= room();
       return chatIn(f.chat, a);

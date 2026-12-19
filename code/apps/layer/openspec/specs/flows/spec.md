@@ -133,7 +133,9 @@ delete it. Notes are kept with the flow and shown with the step.
 
 The Flows view MUST have a field to ask for a flow. Asking starts a new
 chat with the agent chats start with, telling it to read the code and draw
-the flow with `draw_flow`, and shows that chat on the right of the view.
+the flow with `draw_flow`. The question shows at once as a new flow at the
+top of the list, opened and marked as being drawn, with that chat on its
+right; the chat's `draw_flow` draws it in that flow's place.
 Ask about this step and Redraw ask in the flow's own chat (FLOW-13), with
 the step's question or the flow's id.
 
@@ -163,12 +165,13 @@ runs in a room of its own, `_chat/flow-<8 letters>`, which the flow names
 from the panel. Flows' chats are not in the Chat tab, and their banners
 open the flow.
 
-#### Scenario: The chat that draws a flow keeps it
+#### Scenario: A flow asked for shows before it is drawn
 
 - **GIVEN** a question asked in the view's ask field
-- **WHEN** the new chat it starts calls `draw_flow`
-- **THEN** the flow it draws names that chat as its own
-- **AND** the flow opens beside it
+- **THEN** a new flow with the question as its title opens at the top of
+  the list, marked as being drawn, with its new chat on the right
+- **WHEN** that chat calls `draw_flow`
+- **THEN** the drawing fills that flow, and no second flow appears
 
 #### Scenario: A question goes to the running chat
 

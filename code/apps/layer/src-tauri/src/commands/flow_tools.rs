@@ -137,6 +137,10 @@ async fn draw(app: &AppHandle, args: Value, caller: Option<&str>) -> Result<Valu
         }
         let task = task_id.and_then(|id| state.config.task(&id).ok());
         drawing.source = super::agent_source(agent.as_deref(), task.as_ref());
+        // The flow this chat was asked to draw, still empty, is drawn in
+        // its place rather than beside it (FLOW-9).
+        let replace =
+            replace.or_else(|| super::flows::room_name(room.as_deref()).and_then(|r| state.flows.waiting_for(&r)));
         let flow = state.flows.draw(drawing, replace.as_deref())?;
         super::flows::give_caller_chat(state, &flow.id, room.as_deref());
         state.flows.get(&flow.id)

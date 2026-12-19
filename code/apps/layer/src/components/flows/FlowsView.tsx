@@ -29,7 +29,6 @@ export function FlowsView() {
   const show = useFlows((s) => s.show);
   const refresh = useFlows((s) => s.refresh);
   const chatShown = useFlows((s) => s.chatShown);
-  const drawing = useFlows((s) => s.drawing);
   const failure = useFailure();
 
   useEffect(() => {
@@ -52,7 +51,9 @@ export function FlowsView() {
           >
             <span className="flows-item-title">{f.title}</span>
             <span className="flow-muted">
-              {f.services.length} services · {f.steps.length} steps · {ago(f.drawn_at)}
+              {f.steps.length === 0
+                ? `Being drawn · asked ${ago(f.drawn_at)}`
+                : `${f.services.length} services · ${f.steps.length} steps · ${ago(f.drawn_at)}`}
               {f.stale.length > 0 && <span className="flow-warn"> · {f.stale.length} changed</span>}
             </span>
           </button>
@@ -72,7 +73,7 @@ export function FlowsView() {
         )}
         {failure.error && <ErrorMessage>{failure.error}</ErrorMessage>}
       </main>
-      {chatShown && (flow || drawing) && <FlowChat flow={drawing ? undefined : flow} />}
+      {chatShown && flow && <FlowChat key={flow.id} flow={flow} />}
     </div>
   );
 }
@@ -84,7 +85,7 @@ function AskField() {
   const ask = () => {
     if (!q.trim()) return;
     failure.clear();
-    askInFlowChat(null, askPrompt(q))
+    askInFlowChat(null, askPrompt(q), q.trim())
       .then(() => setQ(""))
       .catch(failure.fail);
   };
@@ -169,8 +170,10 @@ function OpenFlow({ flow }: { flow: Flow }) {
         <div>
           <h2>{flow.title}</h2>
           <span className="flow-muted">
-            Drawn {ago(flow.drawn_at)} by {flow.source}
-            {flow.question && ` · “${flow.question}”`}
+            {flow.steps.length === 0
+              ? `Asked ${ago(flow.drawn_at)}`
+              : `Drawn ${ago(flow.drawn_at)} by ${flow.source}`}
+            {flow.question && flow.question !== flow.title && ` · “${flow.question}”`}
           </span>
         </div>
         <div className="flow-actions">
@@ -183,14 +186,16 @@ function OpenFlow({ flow }: { flow: Flow }) {
               Redraw
             </button>
           )}
-          <button
-            type="button"
-            className="ui-button"
-            title="As a Mermaid sequence diagram, for a pull request or a doc"
-            onClick={() => copyAndSay(toMermaid(flow, route), "Mermaid")}
-          >
-            Copy as Mermaid
-          </button>
+          {order.length > 0 && (
+            <button
+              type="button"
+              className="ui-button"
+              title="As a Mermaid sequence diagram, for a pull request or a doc"
+              onClick={() => copyAndSay(toMermaid(flow, route), "Mermaid")}
+            >
+              Copy as Mermaid
+            </button>
+          )}
           <button type="button" className="ui-button" onClick={() => setDeleting(true)}>
             Delete
           </button>
@@ -206,6 +211,67 @@ function OpenFlow({ flow }: { flow: Flow }) {
         </div>
       </header>
 
+      {flow.steps.length === 0 ? (
+        <div className="empty">
+          <h2>Being drawn</h2>
+          <p>
+            The chat on the right reads the code of your repositories and draws this flow here, step
+            by step. It can take a few minutes.
+          </p>
+        </div>
+      ) : (
+        <Drawn
+          flow={flow}
+          order={order}
+          shown={shown}
+          route={route}
+          playing={playing}
+          setAt={setAt}
+          setRoute={setRoute}
+          setPlaying={setPlaying}
+          go={go}
+        />
+      )}
+      {failure.error && <ErrorMessage>{failure.error}</ErrorMessage>}
+
+      {deleting && (
+        <Confirm
+          title={`Delete “${flow.title}”?`}
+          body="Its notes and its chat go with it. An agent can draw it again from the code."
+          confirmLabel="Delete flow"
+          busyLabel="Deleting…"
+          onConfirm={remove}
+          onCancel={() => setDeleting(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** A drawn flow: its controls, map, step marks and the step's panel. */
+function Drawn({
+  flow,
+  order,
+  shown,
+  route,
+  playing,
+  setAt,
+  setRoute,
+  setPlaying,
+  go,
+}: {
+  flow: Flow;
+  order: number[];
+  shown: number;
+  route: number;
+  playing: boolean;
+  setAt: (at: number) => void;
+  setRoute: (route: number) => void;
+  setPlaying: (playing: boolean) => void;
+  go: (by: number) => void;
+}) {
+  return (
+    <>
       <div className="flow-controls">
         <button type="button" className="ui-button" aria-label="Step back" onClick={() => go(-1)}>
           ←
@@ -273,18 +339,6 @@ function OpenFlow({ flow }: { flow: Flow }) {
       </div>
 
       {order.length > 0 && <FlowStepPanel flow={flow} order={order} at={shown} />}
-      {failure.error && <ErrorMessage>{failure.error}</ErrorMessage>}
-
-      {deleting && (
-        <Confirm
-          title={`Delete “${flow.title}”?`}
-          body="Its notes and its chat go with it. An agent can draw it again from the code."
-          confirmLabel="Delete flow"
-          busyLabel="Deleting…"
-          onConfirm={remove}
-          onCancel={() => setDeleting(false)}
-        />
-      )}
-    </div>
+    </>
   );
 }

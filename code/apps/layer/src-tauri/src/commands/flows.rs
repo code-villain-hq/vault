@@ -112,14 +112,15 @@ fn panes_in(state: &AppState, dir: &std::path::Path) -> Vec<crate::pty::PaneInfo
 }
 
 /// Asks in a flow's own chat (FLOW-13): typed into it while it runs, else
-/// a new chat in its room with the question. With no flow, a new room for
-/// a flow still to be drawn: `draw_flow` from it gives the flow that chat.
+/// a new chat in its room with the question. With no flow, `question` is
+/// a new flow, empty until the new chat's `draw_flow` draws it (FLOW-9).
 #[tauri::command]
 pub async fn flow_chat(
     app: AppHandle,
     id: Option<String>,
     agent_id: String,
     prompt: Option<String>,
+    question: Option<String>,
 ) -> Result<crate::pty::PaneInfo> {
     let handle = app.clone();
     super::blocking(app, move |state| {
@@ -131,7 +132,15 @@ pub async fn flow_chat(
                     None => state.flows.give_chat(id, &crate::flows::new_chat_room())?.chat.unwrap_or_default(),
                 }
             }
-            None => crate::flows::new_chat_room(),
+            None => {
+                let room = crate::flows::new_chat_room();
+                // The flow shows in the list at once, as asked, and the
+                // chat's draw_flow fills it in (FLOW-9).
+                if let Some(q) = question.as_deref() {
+                    state.flows.start(q, &room)?;
+                }
+                room
+            }
         };
         let dir = super::panes::chat_room(state, &room)?;
         if let Some(pane) = panes_in(state, &dir).into_iter().find(|p| p.running) {
@@ -150,13 +159,15 @@ pub async fn flow_chat(
 /// The flow a chat draws becomes that chat's, when the chat is a flow's
 /// room (FLOW-13); a chat in the Chat tab leaves it with none.
 pub(crate) fn give_caller_chat(state: &AppState, flow: &str, caller_room: Option<&str>) {
-    let Some(room) = caller_room
-        .and_then(|cwd| std::path::Path::new(cwd).file_name()?.to_str().map(str::to_string))
-        .filter(|r| crate::flows::is_chat_room(r))
-    else {
-        return;
-    };
-    let _ = state.flows.give_chat(flow, &room);
+    if let Some(room) = room_name(caller_room) {
+        let _ = state.flows.give_chat(flow, &room);
+    }
+}
+
+/// A calling chat's flow room, from its folder: none for any other chat.
+pub(crate) fn room_name(cwd: Option<&str>) -> Option<String> {
+    let name = std::path::Path::new(cwd?).file_name()?.to_str()?;
+    crate::flows::is_chat_room(name).then(|| name.to_string())
 }
 
 /// A note on a step, written by hand (FLOW-8).

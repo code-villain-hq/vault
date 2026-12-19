@@ -14,12 +14,11 @@ import { ErrorMessage, useFailure } from "../ui";
 /**
  * A flow's own chat, on the right of it (FLOW-13): one agent in the flow's
  * room, which asks about its steps, redraws it, and answers questions about
- * it. With no flow, the chat asked for a new one, until it draws it.
+ * it.
  */
-export function FlowChat({ flow }: { flow: Flow | undefined }) {
-  const drawing = useFlows((s) => s.drawing);
+export function FlowChat({ flow }: { flow: Flow }) {
   const setChatShown = useFlows((s) => s.setChatShown);
-  const room = drawing ?? flow?.chat ?? null;
+  const room = flow.chat ?? null;
   const panes = useStore(
     useShallow((s) =>
       room ? s.panes.filter((p) => p.task_id === CHAT_TASK_ID && roomOf(p.cwd) === room) : [],
@@ -78,9 +77,7 @@ export function FlowChat({ flow }: { flow: Flow | undefined }) {
       >
         <div className="flow-chat-head">
           <b>Flow chat</b>
-          <span className="flow-muted">
-            {drawing ? "drawing a new flow" : flow ? flow.title : ""}
-          </span>
+          <span className="flow-muted">{flow.title}</span>
           <button
             type="button"
             className="ui-button ui-icon-button"
@@ -98,12 +95,8 @@ export function FlowChat({ flow }: { flow: Flow | undefined }) {
               <PaneView pane={pane} visible />
             </div>
           </>
-        ) : flow ? (
-          <Ask flow={flow} />
         ) : (
-          <p className="flow-chat-empty flow-muted">
-            Ask for a flow on the left: the chat that draws it opens here.
-          </p>
+          <Ask flow={flow} />
         )}
       </aside>
     </>
