@@ -23,7 +23,7 @@ use sha2::Sha256;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-pub use app::GitHubApp;
+pub use app::{AppKey, GitHubApp};
 
 use crate::auth::{CurrentUser, Member};
 use crate::error::AppError;
@@ -102,7 +102,7 @@ pub struct InstallationInfo {
 pub struct RepositoryInfo {
     pub full_name: String,
     pub default_branch: String,
-    pub mirrored_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub mirrored_at: Option<code_villain_time::Timestamp>,
     pub mirror_error: Option<String>,
 }
 

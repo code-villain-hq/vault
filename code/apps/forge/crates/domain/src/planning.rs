@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use code_villain_time::{Date, Timestamp};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -29,10 +29,10 @@ pub struct Project {
     pub status: ProjectStatus,
     pub lead_id: Option<Uuid>,
     pub initiative_id: Option<Uuid>,
-    pub target_date: Option<NaiveDate>,
+    pub target_date: Option<Date>,
     pub sort_order: f64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -44,7 +44,7 @@ pub struct ProjectCreate {
     pub status: Option<ProjectStatus>,
     pub lead_id: Option<Uuid>,
     pub initiative_id: Option<Uuid>,
-    pub target_date: Option<NaiveDate>,
+    pub target_date: Option<Date>,
     pub sort_order: Option<f64>,
 }
 
@@ -57,7 +57,7 @@ pub struct ProjectPatch {
     pub status: Option<ProjectStatus>,
     pub lead_id: Option<Option<Uuid>>,
     pub initiative_id: Option<Option<Uuid>>,
-    pub target_date: Option<Option<NaiveDate>>,
+    pub target_date: Option<Option<Date>>,
     pub sort_order: Option<f64>,
 }
 
@@ -99,9 +99,9 @@ pub struct Initiative {
     pub description: String,
     pub status: InitiativeStatus,
     pub owner_id: Option<Uuid>,
-    pub target_date: Option<NaiveDate>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub target_date: Option<Date>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -112,7 +112,7 @@ pub struct InitiativeCreate {
     pub description: Option<String>,
     pub status: Option<InitiativeStatus>,
     pub owner_id: Option<Uuid>,
-    pub target_date: Option<NaiveDate>,
+    pub target_date: Option<Date>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
@@ -123,7 +123,7 @@ pub struct InitiativePatch {
     pub description: Option<String>,
     pub status: Option<InitiativeStatus>,
     pub owner_id: Option<Option<Uuid>>,
-    pub target_date: Option<Option<NaiveDate>>,
+    pub target_date: Option<Option<Date>>,
 }
 
 impl Validate for InitiativeCreate {

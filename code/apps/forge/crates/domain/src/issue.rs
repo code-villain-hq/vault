@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use code_villain_time::{Date, Timestamp};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -37,14 +37,14 @@ pub struct Issue {
     /// The service the issue is about.
     pub service_id: Option<Uuid>,
     pub label_ids: Vec<Uuid>,
-    pub due_date: Option<NaiveDate>,
+    pub due_date: Option<Date>,
     /// Manual order in lists.
     pub sort_order: f64,
     /// When the issue moved into a completed or canceled state. Set by the server.
-    pub completed_at: Option<DateTime<Utc>>,
+    pub completed_at: Option<Timestamp>,
     pub created_by: Uuid,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// What a client sends to create an issue. The id travels with the
@@ -65,7 +65,7 @@ pub struct IssueCreate {
     pub project_id: Option<Uuid>,
     pub service_id: Option<Uuid>,
     pub label_ids: Option<Vec<Uuid>>,
-    pub due_date: Option<NaiveDate>,
+    pub due_date: Option<Date>,
     pub sort_order: Option<f64>,
 }
 
@@ -86,7 +86,7 @@ pub struct IssuePatch {
     pub project_id: Option<Option<Uuid>>,
     pub service_id: Option<Option<Uuid>>,
     pub label_ids: Option<Vec<Uuid>>,
-    pub due_date: Option<Option<NaiveDate>>,
+    pub due_date: Option<Option<Date>>,
     pub sort_order: Option<f64>,
 }
 
@@ -130,8 +130,8 @@ pub struct IssueRelation {
     pub related_issue_id: Uuid,
     #[serde(rename = "type")]
     pub kind: RelationType,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -177,8 +177,8 @@ pub struct Comment {
     pub author_id: Uuid,
     /// Markdown.
     pub body: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]

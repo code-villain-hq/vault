@@ -17,11 +17,11 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use chrono::Utc;
 use code_villain_claude::mcp::{self, Called, Tools};
 use code_villain_claude::{
     Adapter, Answer, Answered, App, Failure, HandedQuestion, Open, Question, bearer, handed,
 };
+use code_villain_time::Timestamp;
 use forge_ai::ModelProvider;
 use forge_domain::{Actor, AiRunStatus, ModelKind, Operation};
 use serde::Deserialize;
@@ -122,7 +122,7 @@ pub async fn claim(
         return Ok(());
     }
     let agent = ai_agent(db, workspace_id).await?;
-    let started = object(json!({ "status": AiRunStatus::Running, "started_at": Utc::now() }));
+    let started = object(json!({ "status": AiRunStatus::Running, "started_at": Timestamp::now() }));
     write(
         db,
         agent,

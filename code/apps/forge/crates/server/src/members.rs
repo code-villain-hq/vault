@@ -6,7 +6,7 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use forge_domain::{
     Actor, MemberInfo, ModelKind, Operation, Role, SyncAction, Transaction, UpdateAccessRequest,
     UpdateMemberRequest, UserInfo,
@@ -26,7 +26,7 @@ type MemberRow = (
     String,
     String,
     String,
-    DateTime<Utc>,
+    Timestamp,
     Vec<Uuid>,
     Option<String>,
 );

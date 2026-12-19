@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use chrono::{DateTime, Duration, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use forge_domain::{LinkProvider, PullRequestBlocker, PullRequestChecks};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
@@ -29,11 +29,11 @@ use crate::github::webhook::{
 };
 
 /// How far back the first check looks for closed pull requests to link.
-const FIRST_LOOK_BACK: Duration = Duration::days(30);
+const FIRST_LOOK_BACK: SignedDuration = SignedDuration::from_hours(24 * 30);
 
 /// Overlap between checks, so a pull request closed while one ran isn't
 /// missed by the next.
-const OVERLAP: Duration = Duration::minutes(10);
+const OVERLAP: SignedDuration = SignedDuration::from_mins(10);
 
 /// A pull request as Forgejo describes it.
 struct PullRequest {
@@ -49,7 +49,7 @@ struct PullRequest {
     state: &'static str,
     draft: bool,
     mergeable: bool,
-    closed_at: Option<DateTime<Utc>>,
+    closed_at: Option<Timestamp>,
     /// Asked for open ones only.
     checks: Option<PullRequestChecks>,
     /// Its author may write to the repository, so it may work on issues.
@@ -102,8 +102,8 @@ struct Connection {
     server: String,
     token: String,
     repositories: Vec<String>,
-    connected_at: DateTime<Utc>,
-    checked_at: Option<DateTime<Utc>>,
+    connected_at: Timestamp,
+    checked_at: Option<Timestamp>,
 }
 
 /// Checks a workspace's Forgejo connection once, if it has one.
@@ -122,7 +122,7 @@ pub async fn check(pool: &PgPool, workspace_id: Uuid) -> Result<(), AppError> {
     // of it (Postgres in Docker on a Mac trails the Mac by tens of
     // milliseconds), and a failure just after this check would then seem
     // older than it, the connection up to date.
-    let started: DateTime<Utc> = sqlx::query_scalar("SELECT now()").fetch_one(pool).await?;
+    let started: Timestamp = sqlx::query_scalar("SELECT now()").fetch_one(pool).await?;
     let pull_requests = match ask(pool, workspace_id, &connection).await {
         Ok(found) => found,
         Err(error) => {
@@ -260,7 +260,7 @@ struct Before {
 async fn apply(
     pool: &PgPool,
     workspace_id: Uuid,
-    connected_at: DateTime<Utc>,
+    connected_at: Timestamp,
     pull_requests: Vec<PullRequest>,
 ) -> Result<(), AppError> {
     // Open pull requests to settle, and whether each was just asked for

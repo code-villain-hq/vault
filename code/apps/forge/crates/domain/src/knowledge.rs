@@ -2,7 +2,7 @@
 //! exists, and where its code lives), specs (how it should work) and
 //! decisions (what was decided, and whether it still holds).
 
-use chrono::{DateTime, NaiveDate, Utc};
+use code_villain_time::{Date, Timestamp};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -31,12 +31,12 @@ pub struct Service {
     pub paths: Vec<String>,
     /// Markdown: what the code actually does today.
     pub current_state: String,
-    pub current_state_updated_at: Option<DateTime<Utc>>,
+    pub current_state_updated_at: Option<Timestamp>,
     /// When a push last changed the service's code, which makes the
     /// verdicts checked before it stale. Set by the server.
-    pub code_changed_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub code_changed_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -65,8 +65,8 @@ pub struct ServicePatch {
     pub repository: Option<Option<String>>,
     pub paths: Option<Vec<String>>,
     pub current_state: Option<String>,
-    pub current_state_updated_at: Option<Option<DateTime<Utc>>>,
-    pub code_changed_at: Option<Option<DateTime<Utc>>>,
+    pub current_state_updated_at: Option<Option<Timestamp>>,
+    pub code_changed_at: Option<Option<Timestamp>>,
 }
 
 /// An area of the product that specs are about, such as Accounts: specs sit
@@ -83,8 +83,8 @@ pub struct Domain {
     pub icon: String,
     /// `#rrggbb`.
     pub color: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -222,8 +222,8 @@ pub struct Spec {
     pub project_id: Option<Uuid>,
     /// Set by the server.
     pub created_by: Uuid,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -310,11 +310,11 @@ pub struct Decision {
     pub service_id: Option<Uuid>,
     pub project_id: Option<Uuid>,
     pub superseded_by_id: Option<Uuid>,
-    pub decided_on: Option<NaiveDate>,
+    pub decided_on: Option<Date>,
     /// Set by the server.
     pub created_by: Uuid,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -329,7 +329,7 @@ pub struct DecisionCreate {
     pub service_id: Option<Uuid>,
     pub project_id: Option<Uuid>,
     pub superseded_by_id: Option<Uuid>,
-    pub decided_on: Option<NaiveDate>,
+    pub decided_on: Option<Date>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
@@ -344,7 +344,7 @@ pub struct DecisionPatch {
     pub service_id: Option<Option<Uuid>>,
     pub project_id: Option<Option<Uuid>>,
     pub superseded_by_id: Option<Option<Uuid>>,
-    pub decided_on: Option<Option<NaiveDate>>,
+    pub decided_on: Option<Option<Date>>,
 }
 
 fn check_decision_text(texts: [&Option<String>; 3]) -> Result<(), ValidationError> {

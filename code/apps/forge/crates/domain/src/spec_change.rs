@@ -5,7 +5,7 @@
 //! OpenSpec's delta format as-is: `## ADDED Requirements`, `## MODIFIED
 //! Requirements`, `## REMOVED Requirements` and `## RENAMED Requirements`.
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -31,7 +31,7 @@ pub struct SpecChange {
     /// Why no spec changes, when none does.
     pub no_change_reason: Option<String>,
     /// When it took effect: when the issue was done. Set by the server.
-    pub applied_at: Option<DateTime<Utc>>,
+    pub applied_at: Option<Timestamp>,
     /// The specs it changed or created then.
     pub applied_spec_ids: Vec<Uuid>,
     /// The specs it couldn't change then, because they no longer fit it.
@@ -42,8 +42,8 @@ pub struct SpecChange {
     pub as_started: Option<StartedWith>,
     /// Set by the server.
     pub created_by: Uuid,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// An issue's spec change as it was when work on the issue started. Empty
@@ -116,14 +116,14 @@ pub struct SpecDelta {
     /// Of an issue rewriting a spec and another changing it, the one written
     /// first goes first. Set by the server.
     #[serde(default)]
-    pub written_at: Option<DateTime<Utc>>,
+    pub written_at: Option<Timestamp>,
     /// When the part first touched each requirement it changes, removes,
     /// renames or adds, by name. Of two open issues touching the same one,
     /// the one that touched it first goes first, so widening a part later
     /// never jumps ahead. Set by the server.
     #[serde(default)]
     #[ts(type = "Record<string, string>")]
-    pub touched_at: std::collections::BTreeMap<String, DateTime<Utc>>,
+    pub touched_at: std::collections::BTreeMap<String, Timestamp>,
     /// The spec's text when this part was last written, to tell whether
     /// what it changes has changed since. Set by the server.
     #[serde(default)]
@@ -161,7 +161,7 @@ pub struct SpecChangePatch {
     pub specs: Option<Vec<SpecDelta>>,
     pub replaces_decision_ids: Option<Vec<Uuid>>,
     pub no_change_reason: Option<Option<String>>,
-    pub applied_at: Option<DateTime<Utc>>,
+    pub applied_at: Option<Timestamp>,
     pub applied_spec_ids: Option<Vec<Uuid>>,
     pub not_applied: Option<Vec<NotApplied>>,
     pub as_started: Option<Option<StartedWith>>,
@@ -523,7 +523,7 @@ enum Touch {
 /// a spec another changes. Adding different requirements never conflicts.
 pub fn spec_conflicts(open: &[SpecChange]) -> Vec<SpecConflict> {
     struct Part<'a> {
-        when: DateTime<Utc>,
+        when: Timestamp,
         change: Uuid,
         spec: Uuid,
         touch: Touch,
@@ -948,8 +948,8 @@ Passwords SHALL have at least 3 characters.
 
     /// An open spec change, its part for `spec` first written `minute` minutes in.
     fn open_change(spec: Uuid, text: &str, rewrite: bool, minute: i64) -> SpecChange {
-        let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap()
-            + chrono::TimeDelta::minutes(minute);
+        let at = Timestamp::from_second(1_800_000_000).unwrap()
+            + code_villain_time::SignedDuration::from_mins(minute);
         SpecChange {
             id: Uuid::now_v7(),
             workspace_id: Uuid::nil(),
@@ -1059,8 +1059,8 @@ Passwords SHALL have at least 3 characters.
     fn widening_an_old_part_later_never_jumps_ahead() {
         let spec = Uuid::now_v7();
         let at = |minute: i64| {
-            DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap()
-                + chrono::TimeDelta::minutes(minute)
+            Timestamp::from_second(1_800_000_000).unwrap()
+                + code_villain_time::SignedDuration::from_mins(minute)
         };
         // B's part added "Bursts" first; A then changed "Minimum length";
         // B's part then changed it too, keeping the time it was first written.
@@ -1093,8 +1093,8 @@ Passwords SHALL have at least 3 characters.
     fn two_issues_holding_each_other_back_is_a_loop() {
         let (x, y, z) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
         let at = |minute: i64| {
-            DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap()
-                + chrono::TimeDelta::minutes(minute)
+            Timestamp::from_second(1_800_000_000).unwrap()
+                + code_villain_time::SignedDuration::from_mins(minute)
         };
         let rule = modifies("Minimum length", "At least 8.");
         let part = |spec: Uuid, minute: i64| SpecDelta {
@@ -1132,8 +1132,8 @@ Passwords SHALL have at least 3 characters.
     fn a_new_spec_of_the_same_name_holds_back_and_can_loop() {
         let x = Uuid::now_v7();
         let at = |minute: i64| {
-            DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap()
-                + chrono::TimeDelta::minutes(minute)
+            Timestamp::from_second(1_800_000_000).unwrap()
+                + code_villain_time::SignedDuration::from_mins(minute)
         };
         let quotas = |title: &str, minute: i64| SpecDelta {
             written_at: Some(at(minute)),

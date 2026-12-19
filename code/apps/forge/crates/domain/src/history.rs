@@ -1,6 +1,6 @@
 //! An issue's history, worked out from its versions in the change log.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use code_villain_time::{Date, SignedDuration, Timestamp};
 use serde::Serialize;
 use ts_rs::TS;
 use uuid::Uuid;
@@ -11,7 +11,7 @@ use crate::issue::{Issue, Priority};
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct IssueEvent {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// Who did it: a person or an agent.
     pub actor_id: Uuid,
     #[serde(flatten)]
@@ -66,8 +66,8 @@ pub enum IssueChange {
         to: Option<Uuid>,
     },
     DueDate {
-        from: Option<NaiveDate>,
-        to: Option<NaiveDate>,
+        from: Option<Date>,
+        to: Option<Date>,
     },
     Team {
         from: Uuid,
@@ -76,11 +76,11 @@ pub enum IssueChange {
 }
 
 /// Edits to the text by the same person this close together count as one.
-const TYPING: chrono::TimeDelta = chrono::TimeDelta::minutes(10);
+const TYPING: SignedDuration = SignedDuration::from_mins(10);
 
 /// One version of an issue from the change log.
 pub struct IssueVersion {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     pub actor_id: Uuid,
     /// Whether this version created the issue.
     pub created: bool,
@@ -243,7 +243,7 @@ fn merge(events: &mut Vec<IssueEvent>, event: &IssueEvent) -> bool {
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct SpecVersion {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// Who saved it: a person or an agent, or whoever finished the issue
     /// whose spec change it was.
     pub actor_id: Uuid,
@@ -279,13 +279,13 @@ mod tests {
             sort_order: 0.0,
             completed_at: None,
             created_by: Uuid::nil(),
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
+            created_at: Timestamp::now(),
+            updated_at: Timestamp::now(),
         }
     }
 
-    fn minutes(m: i64) -> DateTime<Utc> {
-        DateTime::UNIX_EPOCH + chrono::TimeDelta::minutes(m)
+    fn minutes(m: i64) -> Timestamp {
+        Timestamp::UNIX_EPOCH + SignedDuration::from_mins(m)
     }
 
     /// Versions at the given minutes; the first one created the issue.
@@ -312,7 +312,7 @@ mod tests {
         v2.priority = 2;
         v2.label_ids = vec![Uuid::from_u128(5)];
         v2.sort_order = 3.0; // bookkeeping, not history
-        v2.updated_at = Utc::now();
+        v2.updated_at = Timestamp::now();
         let mut v3 = v2.clone();
         v3.label_ids = vec![Uuid::from_u128(6)];
 

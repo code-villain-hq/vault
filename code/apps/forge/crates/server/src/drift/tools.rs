@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use forge_ai::{Repo, ToolHandler, ToolOutput};
 use forge_domain::{Actor, ModelKind, Operation, Service, Spec, Verdict, requirements};
 use futures::future::BoxFuture;
@@ -29,7 +29,7 @@ pub struct DriftTools {
     repo: Repo,
     run_id: Uuid,
     /// When the check started: verdicts are about the code as it was then.
-    started_at: DateTime<Utc>,
+    started_at: Timestamp,
     /// The latest commit touching the service's code, when it started.
     commit: Option<String>,
     /// The requirements given a verdict so far, by spec.
@@ -56,7 +56,7 @@ impl DriftTools {
             service,
             repo,
             run_id,
-            started_at: Utc::now(),
+            started_at: Timestamp::now(),
             commit,
             judged: BTreeSet::new(),
             suggestions: 0,
@@ -637,7 +637,7 @@ impl DriftTools {
 
     async fn update_current_state(&mut self, current_state: String) -> Result<String, String> {
         let data = object(
-            json!({ "current_state": current_state, "current_state_updated_at": chrono::Utc::now() }),
+            json!({ "current_state": current_state, "current_state_updated_at": code_villain_time::Timestamp::now() }),
         );
         let mut db = self.pool.begin().await.map_err(|e| e.to_string())?;
         write(

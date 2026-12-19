@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use forge_domain::{
     Actor, CheckVerdict, ModelKind, Operation, Spec, Transaction, UsagePart, VerdictTally,
     requirements,
@@ -110,7 +110,7 @@ struct Check {
     created_by: Uuid,
     /// running, succeeded or failed.
     status: String,
-    started_at: DateTime<Utc>,
+    started_at: Timestamp,
     commit_to: Option<String>,
 }
 
@@ -590,7 +590,7 @@ fn describe(tally: &VerdictTally) -> String {
 /// clock may run ahead of the database's (Postgres in Docker on a Mac trails
 /// the Mac by tens of milliseconds), and an issue filed just after the check
 /// started then fell before its start and went unseen.
-async fn db_now(db: &mut PgConnection) -> ToolResult<DateTime<Utc>> {
+async fn db_now(db: &mut PgConnection) -> ToolResult<Timestamp> {
     sqlx::query_scalar("SELECT now()")
         .fetch_one(db)
         .await
@@ -603,8 +603,8 @@ pub async fn seen(
     db: &mut PgConnection,
     workspace_id: Uuid,
     agent: Uuid,
-    from: DateTime<Utc>,
-    to: Option<DateTime<Utc>>,
+    from: Timestamp,
+    to: Option<Timestamp>,
 ) -> Result<(Vec<Uuid>, Vec<Uuid>), sqlx::Error> {
     let filed = sqlx::query_scalar(
         "SELECT id FROM issues WHERE workspace_id = $1 AND created_by = $2 \

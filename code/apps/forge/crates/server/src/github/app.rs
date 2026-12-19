@@ -8,10 +8,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::signature::{self, RsaKeyPair};
+use base64::Engine;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use forge_domain::PullRequestBlocker;
-use jsonwebtoken::{Algorithm, EncodingKey, Header};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::Sha256;
 use tokio::process::Command;
 use tokio_util::task::TaskTracker;
 
@@ -20,7 +25,7 @@ pub struct GitHubApp {
     pub app_id: String,
     /// For the install link: github.com/apps/<slug>.
     pub slug: String,
-    key: EncodingKey,
+    key: AppKey,
     pub webhook_secret: String,
     /// Clones live in `<data_dir>/repos/<owner>/<name>`.
     pub data_dir: PathBuf,
@@ -28,7 +33,6 @@ pub struct GitHubApp {
     api: String,
     /// Where repositories are cloned from.
     web: String,
-    algorithm: Algorithm,
     /// How long to wait before asking again while GitHub works out whether
     /// a pull request can be merged.
     retry_after: Duration,
@@ -55,6 +59,74 @@ impl std::fmt::Debug for GitHubApp {
     }
 }
 
+/// The key the app signs its JWT with: GitHub's RSA key (RS256), or for
+/// tests a shared secret (HS256). Signed here rather than with a JWT crate:
+/// it is one header, one payload and one signature.
+#[derive(Clone)]
+pub struct AppKey(Signer);
+
+#[derive(Clone)]
+enum Signer {
+    Rsa(Arc<RsaKeyPair>),
+    Shared(Vec<u8>),
+}
+
+impl AppKey {
+    /// From the PEM GitHub hands out (`BEGIN RSA PRIVATE KEY`), or the
+    /// PKCS #8 form (`BEGIN PRIVATE KEY`) a converted key has.
+    pub fn from_rsa_pem(pem: &str) -> Result<AppKey, String> {
+        let body: String = pem
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with("-----"))
+            .collect();
+        let der = STANDARD
+            .decode(body)
+            .map_err(|_| "the key isn't PEM".to_string())?;
+        let key = if pem.contains("BEGIN RSA PRIVATE KEY") {
+            RsaKeyPair::from_der(&der)
+        } else {
+            RsaKeyPair::from_pkcs8(&der)
+        }
+        .map_err(|e| e.to_string())?;
+        Ok(AppKey(Signer::Rsa(Arc::new(key))))
+    }
+
+    pub fn shared(secret: &[u8]) -> AppKey {
+        AppKey(Signer::Shared(secret.to_vec()))
+    }
+
+    fn sign(&self, claims: &impl Serialize) -> Result<String, String> {
+        let alg = match &self.0 {
+            Signer::Rsa(_) => "RS256",
+            Signer::Shared(_) => "HS256",
+        };
+        let header = URL_SAFE_NO_PAD.encode(format!(r#"{{"alg":"{alg}","typ":"JWT"}}"#));
+        let payload = serde_json::to_vec(claims).map_err(|e| e.to_string())?;
+        let signed = format!("{header}.{}", URL_SAFE_NO_PAD.encode(payload));
+        let signature = match &self.0 {
+            Signer::Rsa(key) => {
+                let mut signature = vec![0; key.public_modulus_len()];
+                key.sign(
+                    &signature::RSA_PKCS1_SHA256,
+                    &SystemRandom::new(),
+                    signed.as_bytes(),
+                    &mut signature,
+                )
+                .map_err(|_| "the key couldn't sign".to_string())?;
+                signature
+            }
+            Signer::Shared(secret) => {
+                let mut mac = Hmac::<Sha256>::new_from_slice(secret)
+                    .map_err(|_| "the key couldn't sign".to_string())?;
+                mac.update(signed.as_bytes());
+                mac.finalize().into_bytes().to_vec()
+            }
+        };
+        Ok(format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature)))
+    }
+}
+
 #[derive(Serialize)]
 struct Claims {
     iat: i64,
@@ -76,7 +148,7 @@ impl GitHubApp {
         let pem = var("FORGE_GITHUB_PRIVATE_KEY").or_else(|| {
             var("FORGE_GITHUB_PRIVATE_KEY_PATH").and_then(|p| std::fs::read_to_string(p).ok())
         })?;
-        let key = match EncodingKey::from_rsa_pem(pem.as_bytes()) {
+        let key = match AppKey::from_rsa_pem(&pem) {
             Ok(key) => key,
             Err(e) => {
                 tracing::error!(error = %e, "FORGE_GITHUB_PRIVATE_KEY isn't a valid RSA key");
@@ -95,7 +167,7 @@ impl GitHubApp {
     pub fn new(
         app_id: String,
         slug: String,
-        key: EncodingKey,
+        key: AppKey,
         webhook_secret: String,
         data_dir: PathBuf,
     ) -> Self {
@@ -113,7 +185,6 @@ impl GitHubApp {
             client,
             api: "https://api.github.com".into(),
             web: "https://github.com".into(),
-            algorithm: Algorithm::RS256,
             retry_after: Duration::from_secs(3),
             checks_after: Duration::from_secs(10),
             page_size: 100,
@@ -124,12 +195,11 @@ impl GitHubApp {
 
     /// For tests: talks to a stand-in for GitHub at `api` (its API, and
     /// where repositories are cloned from), which takes an app token signed
-    /// with the shared key the app was made with, and lists repositories
-    /// two to a page.
+    /// with the shared key the app was made with (`AppKey::shared`), and
+    /// lists repositories two to a page.
     pub fn with_test_api(mut self, api: String) -> Self {
         self.web = api.clone();
         self.api = api;
-        self.algorithm = Algorithm::HS256;
         self.retry_after = Duration::from_millis(10);
         self.checks_after = Duration::from_millis(10);
         self.page_size = 2;
@@ -138,15 +208,14 @@ impl GitHubApp {
 
     /// The app's own short-lived JWT, for app-level API calls.
     fn jwt(&self) -> Result<String, String> {
-        let now = chrono::Utc::now().timestamp();
+        let now = code_villain_time::Timestamp::now().as_second();
         // Backdated a minute for clock drift; GitHub allows at most ten minutes.
         let claims = Claims {
             iat: now - 60,
             exp: now + 540,
             iss: self.app_id.clone(),
         };
-        jsonwebtoken::encode(&Header::new(self.algorithm), &claims, &self.key)
-            .map_err(|e| e.to_string())
+        self.key.sign(&claims)
     }
 
     async fn get(&self, path: &str, token: &str) -> Result<Value, String> {
@@ -555,6 +624,39 @@ async fn git(dir: &Path, args: &[&str]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_app_token_is_signed_with_its_rsa_key() {
+        use aws_lc_rs::encoding::AsDer;
+        use aws_lc_rs::signature::KeyPair as _;
+        let key = RsaKeyPair::generate(aws_lc_rs::rsa::KeySize::Rsa2048).unwrap();
+        let der = key.as_der().unwrap();
+        let pem = format!(
+            "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n",
+            STANDARD.encode(der.as_ref())
+        );
+        let token = AppKey::from_rsa_pem(&pem)
+            .unwrap()
+            .sign(&serde_json::json!({ "iss": "1" }))
+            .unwrap();
+        let (signed, signature) = token.rsplit_once('.').unwrap();
+        let (header, payload) = signed.split_once('.').unwrap();
+        assert_eq!(
+            URL_SAFE_NO_PAD.decode(header).unwrap(),
+            br#"{"alg":"RS256","typ":"JWT"}"#
+        );
+        assert_eq!(URL_SAFE_NO_PAD.decode(payload).unwrap(), br#"{"iss":"1"}"#);
+        signature::UnparsedPublicKey::new(
+            &signature::RSA_PKCS1_2048_8192_SHA256,
+            key.public_key().as_ref(),
+        )
+        .verify(
+            signed.as_bytes(),
+            &URL_SAFE_NO_PAD.decode(signature).unwrap(),
+        )
+        .unwrap();
+        assert!(AppKey::from_rsa_pem("not a key").is_err());
+    }
 
     #[test]
     fn basic_auth_is_standard_base64() {

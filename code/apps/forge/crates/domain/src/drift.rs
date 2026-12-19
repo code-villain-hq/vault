@@ -2,7 +2,7 @@
 //! produce. Both are written by the server only; clients sync them to show
 //! progress and to let people accept or dismiss suggestions.
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -116,15 +116,15 @@ pub struct AiRun {
     /// The agent's own key for its check.
     pub run_key: Option<String>,
     /// When the agent last started or reported into its check.
-    pub last_report_at: Option<DateTime<Utc>>,
+    pub last_report_at: Option<Timestamp>,
     pub tally: Option<VerdictTally>,
     /// What an agent's check used, per part; `None` when it didn't say.
     pub usage: Option<Vec<UsagePart>>,
     pub created_by: Uuid,
-    pub started_at: Option<DateTime<Utc>>,
-    pub finished_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub started_at: Option<Timestamp>,
+    pub finished_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// What an agent's check found about one requirement.
@@ -149,7 +149,7 @@ pub enum CheckVerdict {
 pub struct CheckResult {
     pub spec_id: Option<Uuid>,
     pub spec_title: String,
-    pub spec_updated_at: DateTime<Utc>,
+    pub spec_updated_at: Timestamp,
     pub requirement: String,
     pub requirement_text: String,
     /// `None` while it's planned and not judged yet.
@@ -158,7 +158,7 @@ pub struct CheckResult {
     pub why: String,
     /// The open issue that covers it.
     pub issue_id: Option<Uuid>,
-    pub reported_at: DateTime<Utc>,
+    pub reported_at: Timestamp,
 }
 
 /// What a drift check's page shows beyond the run itself: the requirements
@@ -187,9 +187,9 @@ pub struct AiRunCreate {
     pub checker: Option<String>,
     pub full_audit: Option<bool>,
     pub run_key: Option<String>,
-    pub last_report_at: Option<DateTime<Utc>>,
+    pub last_report_at: Option<Timestamp>,
     pub tally: Option<VerdictTally>,
-    pub started_at: Option<DateTime<Utc>>,
+    pub started_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -207,11 +207,11 @@ pub struct AiRunPatch {
     pub cost_usd: Option<f64>,
     pub suggestions: Option<i32>,
     pub service_ids: Option<Vec<Uuid>>,
-    pub last_report_at: Option<Option<DateTime<Utc>>>,
+    pub last_report_at: Option<Option<Timestamp>>,
     pub tally: Option<Option<VerdictTally>>,
     pub usage: Option<Option<Vec<UsagePart>>>,
-    pub started_at: Option<Option<DateTime<Utc>>>,
-    pub finished_at: Option<Option<DateTime<Utc>>>,
+    pub started_at: Option<Option<Timestamp>>,
+    pub finished_at: Option<Option<Timestamp>>,
 }
 
 impl Validate for AiRunCreate {
@@ -275,9 +275,9 @@ pub struct Suggestion {
     pub run_id: Option<Uuid>,
     pub created_by: Uuid,
     pub resolved_by: Option<Uuid>,
-    pub resolved_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub resolved_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -307,7 +307,7 @@ pub struct SuggestionPatch {
     pub run_id: Option<Option<Uuid>>,
     pub status: Option<SuggestionStatus>,
     pub resolved_by: Option<Option<Uuid>>,
-    pub resolved_at: Option<Option<DateTime<Utc>>>,
+    pub resolved_at: Option<Option<Timestamp>>,
 }
 
 impl Validate for SuggestionCreate {

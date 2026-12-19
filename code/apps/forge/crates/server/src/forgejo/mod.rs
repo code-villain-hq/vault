@@ -14,7 +14,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use forge_domain::Actor;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -31,7 +31,7 @@ const EVERY: Duration = Duration::from_secs(60);
 
 /// How old the last successful check may be for Forgejo's pull requests to
 /// count as up to date.
-pub const UP_TO_DATE: chrono::Duration = chrono::Duration::minutes(5);
+pub const UP_TO_DATE: SignedDuration = SignedDuration::from_mins(5);
 
 /// The workspace's "Forgejo" agent, which links pull requests and moves
 /// issues, so history says who did it.
@@ -67,11 +67,11 @@ pub struct ForgejoStatus {
     pub connected: bool,
     pub server: Option<String>,
     pub repositories: Vec<String>,
-    pub connected_at: Option<DateTime<Utc>>,
+    pub connected_at: Option<Timestamp>,
     /// When a check last worked.
-    pub checked_at: Option<DateTime<Utc>>,
+    pub checked_at: Option<Timestamp>,
     /// When the last check failed, if it did, and why.
-    pub failed_at: Option<DateTime<Utc>>,
+    pub failed_at: Option<Timestamp>,
     pub check_error: Option<String>,
     /// Whether the last successful check is recent enough for Forgejo's
     /// pull requests to count as up to date (`UP_TO_DATE`).
@@ -81,9 +81,9 @@ pub struct ForgejoStatus {
 type ConnectionRow = (
     String,
     Vec<String>,
-    DateTime<Utc>,
-    Option<DateTime<Utc>>,
-    Option<DateTime<Utc>>,
+    Timestamp,
+    Option<Timestamp>,
+    Option<Timestamp>,
     Option<String>,
 );
 
@@ -108,7 +108,7 @@ async fn read_status(state: &AppState, workspace_id: Uuid) -> Result<ForgejoStat
                 // A failure since the last success means Forge can't tell,
                 // however recent that success.
                 up_to_date: checked_at.is_some_and(|at| {
-                    Utc::now() - at < UP_TO_DATE && failed_at.is_none_or(|failed| failed < at)
+                    Timestamp::now() - at < UP_TO_DATE && failed_at.is_none_or(|failed| failed < at)
                 }),
             }
         }

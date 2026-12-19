@@ -15,8 +15,8 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
 use code_villain_net::Reach;
+use code_villain_time::Timestamp;
 use forge_domain::{RunnerInfo, RunnerSecret, SetRunnerRequest, WakeupInfo};
 use forge_sync::WORK_LEASE_MINUTES;
 use hmac::{Hmac, KeyInit, Mac};
@@ -150,7 +150,7 @@ pub async fn of_workspace(
     pool: &PgPool,
     workspace_id: Uuid,
 ) -> Result<Vec<(Uuid, RunnerInfo)>, AppError> {
-    let runners: Vec<(Uuid, String, DateTime<Utc>)> = sqlx::query_as(
+    let runners: Vec<(Uuid, String, Timestamp)> = sqlx::query_as(
         "SELECT user_id, url, created_at FROM agent_runners WHERE workspace_id = $1",
     )
     .bind(workspace_id)
@@ -164,8 +164,8 @@ pub async fn of_workspace(
         String,
         i32,
         Option<String>,
-        DateTime<Utc>,
-        Option<DateTime<Utc>>,
+        Timestamp,
+        Option<Timestamp>,
     );
     // Pending ones wait while the agent isn't free.
     let wakeups: Vec<WakeupRow> = sqlx::query_as(AssertSqlSafe(format!(

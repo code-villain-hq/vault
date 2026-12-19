@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -43,16 +43,16 @@ pub struct Notification {
     pub suggestion_id: Option<Uuid>,
     /// Who caused it.
     pub actor_id: Option<Uuid>,
-    pub read_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub read_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export, optional_fields)]
 pub struct NotificationPatch {
-    pub read_at: Option<Option<DateTime<Utc>>>,
+    pub read_at: Option<Option<Timestamp>>,
 }
 
 impl Validate for NotificationPatch {

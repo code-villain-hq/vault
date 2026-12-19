@@ -7,7 +7,7 @@ use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::Response;
-use chrono::{DateTime, Duration, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use forge_domain::{
     AGENT_EMAIL_DOMAIN, Actor, AgentInfo, ApiTokenInfo, CreateAgentRequest, CreatedToken, Role,
     SyncAction, UpdateAgentRequest, clean_name,
@@ -86,13 +86,7 @@ pub async fn forge_agent(
 const HINT_LENGTH: usize = 4;
 
 /// id, agent, hint, created, last used.
-type TokenRow = (
-    Uuid,
-    Uuid,
-    Option<String>,
-    DateTime<Utc>,
-    Option<DateTime<Utc>>,
-);
+type TokenRow = (Uuid, Uuid, Option<String>, Timestamp, Option<Timestamp>);
 
 pub async fn list(
     State(state): State<AppState>,
@@ -323,7 +317,7 @@ async fn token_actor(state: &AppState, headers: &axum::http::HeaderMap) -> Resul
     let token = session_token(headers)
         .filter(|t| t.starts_with(TOKEN_PREFIX))
         .ok_or_else(unauthorized)?;
-    let found: Option<(Uuid, Uuid, Uuid, Option<DateTime<Utc>>)> = sqlx::query_as(
+    let found: Option<(Uuid, Uuid, Uuid, Option<Timestamp>)> = sqlx::query_as(
         "SELECT t.id, t.workspace_id, t.user_id, t.last_used_at FROM api_tokens t \
          JOIN workspace_members m ON m.workspace_id = t.workspace_id AND m.user_id = t.user_id \
          WHERE t.token_hash = $1 AND t.revoked_at IS NULL",
@@ -334,7 +328,7 @@ async fn token_actor(state: &AppState, headers: &axum::http::HeaderMap) -> Resul
     let (id, workspace_id, user_id, last_used) = found.ok_or_else(unauthorized)?;
 
     // Note use, at most once a minute.
-    if last_used.is_none_or(|at| Utc::now() - at > Duration::minutes(1)) {
+    if last_used.is_none_or(|at| Timestamp::now() - at > SignedDuration::from_mins(1)) {
         sqlx::query("UPDATE api_tokens SET last_used_at = now() WHERE id = $1")
             .bind(id)
             .execute(&state.pool)

@@ -479,7 +479,7 @@ pub(crate) async fn rejoin(
     let Some((id, Value::Array(mut specs))) = change else {
         return Ok(vec![]);
     };
-    let now = json!(chrono::Utc::now());
+    let now = json!(code_villain_time::Timestamp::now());
     for part in &mut specs {
         part["written_at"] = now.clone();
         if let Some(Value::Object(touched)) = part.get_mut("touched_at") {
@@ -649,7 +649,10 @@ pub(crate) async fn take_effect(
         model: ModelKind::SpecChange,
         id: change.id,
         data: Map::from_iter([
-            ("applied_at".to_string(), json!(chrono::Utc::now())),
+            (
+                "applied_at".to_string(),
+                json!(code_villain_time::Timestamp::now()),
+            ),
             ("applied_spec_ids".to_string(), json!(applied)),
             ("not_applied".to_string(), json!(not_applied)),
         ]),

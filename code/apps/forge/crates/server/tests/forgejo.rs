@@ -11,7 +11,7 @@ use axum::extract::{Path, Query};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use chrono::{Duration, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use common::App;
 use forge_server::{AppState, forgejo};
 use serde_json::{Value, json};
@@ -299,22 +299,22 @@ impl Setup {
             .find(|pr| pr["number"] == number)
             .unwrap();
         change(pr);
-        pr["updated_at"] = json!(Utc::now().to_rfc3339());
+        pr["updated_at"] = json!(Timestamp::now().to_string());
     }
 
     fn merge(&self, number: i64) {
         self.change(number, |pr| {
             pr["state"] = json!("closed");
             pr["merged"] = json!(true);
-            pr["merged_at"] = json!(Utc::now().to_rfc3339());
-            pr["closed_at"] = json!(Utc::now().to_rfc3339());
+            pr["merged_at"] = json!(Timestamp::now().to_string());
+            pr["closed_at"] = json!(Timestamp::now().to_string());
         });
     }
 
     fn close(&self, number: i64) {
         self.change(number, |pr| {
             pr["state"] = json!("closed");
-            pr["closed_at"] = json!(Utc::now().to_rfc3339());
+            pr["closed_at"] = json!(Timestamp::now().to_string());
         });
     }
 
@@ -381,7 +381,7 @@ impl Setup {
 
 /// An open pull request pushed with `refs/for/main` (AGit: no branch).
 fn pull_request(number: i64, title: &str, body: &str) -> Value {
-    let now = Utc::now().to_rfc3339();
+    let now = Timestamp::now().to_string();
     json!({
         "number": number,
         "title": title,
@@ -627,7 +627,7 @@ async fn a_token_that_cannot_say_who_may_write_fails_the_check(pool: PgPool) {
 #[sqlx::test(migrations = "../../migrations")]
 async fn pull_requests_closed_before_connecting_only_link(pool: PgPool) {
     let s = setup(pool).await;
-    let yesterday = (Utc::now() - Duration::days(1)).to_rfc3339();
+    let yesterday = (Timestamp::now() - SignedDuration::from_hours(24)).to_string();
     let mut old = pull_request(3, "Rate limits", "Fixes FOR-1");
     old["state"] = json!("closed");
     old["merged"] = json!(true);

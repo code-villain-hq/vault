@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -20,8 +20,8 @@ pub struct Team {
     /// The Code Villain account's group whose people are this team's: set,
     /// nobody joins or leaves the team by hand.
     pub group_name: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// Someone in a team. A guest sees only the teams they're in; admins and
@@ -34,8 +34,8 @@ pub struct TeamMember {
     pub workspace_id: Uuid,
     pub team_id: Uuid,
     pub user_id: Uuid,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// Teams are created through `POST /api/w/{workspace}/teams`, which also sets
@@ -142,8 +142,8 @@ pub struct WorkflowState {
     pub color: String,
     /// Order within the team's workflow.
     pub position: f64,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -205,8 +205,8 @@ pub struct Label {
     pub team_id: Option<Uuid>,
     pub name: String,
     pub color: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -17,15 +17,15 @@ pub struct User {
     pub email: String,
     pub role: Role,
     /// When they joined the workspace.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     pub kind: UserKind,
     /// For an agent: the issue it's working on (FOR-24). It says when it
     /// starts and finishes; moving the issue on ends it too.
     pub working_on_id: Option<Uuid>,
-    pub working_since: Option<DateTime<Utc>>,
+    pub working_since: Option<Timestamp>,
     /// Its latest sign of life while working. An hour without one means the
     /// run stopped (`WORK_LEASE_MINUTES` in the sync engine).
-    pub working_seen_at: Option<DateTime<Utc>>,
+    pub working_seen_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

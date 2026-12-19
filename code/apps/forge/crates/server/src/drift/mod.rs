@@ -22,8 +22,8 @@ use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path as UrlPath, State};
-use chrono::{DateTime, Utc};
 use code_villain_claude::HandedQuestion;
+use code_villain_time::{SignedDuration, Timestamp};
 use forge_ai::ModelProvider;
 use forge_domain::{
     Actor, AiRunStatus, CheckResult, DriftCheckDetails, ModelKind, Operation, Transaction,
@@ -45,7 +45,7 @@ pub struct DriftSettings {
     /// this directory. `None` turns local repositories off.
     pub repos_root: Option<PathBuf>,
     /// How often each service is checked on its own. `None`: only on request.
-    pub check_every: Option<chrono::Duration>,
+    pub check_every: Option<SignedDuration>,
     pub max_turns: usize,
     /// Where the GitHub connection keeps its clones, when it's set up.
     pub github_clones: Option<PathBuf>,
@@ -85,7 +85,7 @@ impl DriftSettings {
         let max_turns = number("ai.max_turns", 40)?;
         Ok(DriftSettings {
             repos_root,
-            check_every: (hours > 0).then(|| chrono::Duration::hours(hours)),
+            check_every: (hours > 0).then(|| SignedDuration::from_hours(hours)),
             max_turns: max_turns as usize,
             github_clones: None,
             triage_new_issues: settings.flag("ai.triage", true)?,
@@ -212,8 +212,8 @@ pub async fn check_details(
     struct Run {
         created_by: Uuid,
         trigger: String,
-        started_at: DateTime<Utc>,
-        finished_at: Option<DateTime<Utc>>,
+        started_at: Timestamp,
+        finished_at: Option<Timestamp>,
     }
     let run: Run = sqlx::query_as(
         "SELECT created_by, trigger, coalesce(started_at, created_at) AS started_at, finished_at \
@@ -459,7 +459,7 @@ pub async fn run_next_in(
     };
     let agent = ai_agent(&mut db, workspace_id).await?;
     let started = object(
-        json!({ "status": AiRunStatus::Running, "started_at": Utc::now(), "model": provider.model() }),
+        json!({ "status": AiRunStatus::Running, "started_at": Timestamp::now(), "model": provider.model() }),
     );
     write(
         &mut db,
@@ -498,7 +498,7 @@ async fn finish(
     run_id: Uuid,
     outcome: Result<run::RunResult, String>,
 ) -> Result<(), AppError> {
-    let mut finish = object(json!({ "finished_at": Utc::now() }));
+    let mut finish = object(json!({ "finished_at": Timestamp::now() }));
     let mut db = pool.begin().await?;
     match outcome {
         Ok(result) => {
@@ -568,7 +568,7 @@ async fn recover_interrupted(pool: &PgPool, model: bool) -> Result<(), AppError>
             format!("No model is set up to run {what}.")
         };
         let data = object(json!({
-            "status": "failed", "error": error, "finished_at": Utc::now(),
+            "status": "failed", "error": error, "finished_at": Timestamp::now(),
         }));
         write(
             &mut db,
@@ -591,13 +591,13 @@ pub async fn queue_scheduled(
     pool: &PgPool,
     settings: &DriftSettings,
     model: &str,
-    every: chrono::Duration,
+    every: SignedDuration,
 ) -> Result<usize, AppError> {
     let due: Vec<(Uuid, Uuid, String)> = sqlx::query_as(
         "SELECT s.id, s.workspace_id, s.repository FROM services s WHERE s.repository IS NOT NULL \
          AND NOT EXISTS (SELECT 1 FROM ai_runs r WHERE r.service_id = s.id AND r.created_at > now() - $1::interval)",
     )
-    .bind(format!("{} seconds", every.num_seconds()))
+    .bind(format!("{} seconds", every.as_secs()))
     .fetch_all(pool)
     .await?;
     let mut queued = 0;

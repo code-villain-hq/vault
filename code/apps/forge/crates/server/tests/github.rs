@@ -13,10 +13,9 @@ use axum::http::{HeaderMap, Request, StatusCode, header};
 use axum::routing::{get, post};
 use common::App;
 use forge_server::AppState;
-use forge_server::github::GitHubApp;
 use forge_server::github::oauth::GitHubOAuth;
+use forge_server::github::{AppKey, GitHubApp};
 use hmac::{Hmac, KeyInit, Mac};
-use jsonwebtoken::EncodingKey;
 use serde_json::{Value, json};
 use sha2::Sha256;
 use sqlx::PgPool;
@@ -196,7 +195,7 @@ async fn setup_with(pool: PgPool, oauth: bool) -> Setup {
     let github = GitHubApp::new(
         "1".into(),
         "forge-test".into(),
-        EncodingKey::from_secret(b"shared with the stand-in").unwrap(),
+        AppKey::shared(b"shared with the stand-in"),
         SECRET.into(),
         data.path().to_path_buf(),
     )

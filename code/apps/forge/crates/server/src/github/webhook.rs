@@ -441,7 +441,7 @@ async fn mark_code_changed(
     .bind(format!("github:{repository}"))
     .fetch_all(&mut *db)
     .await?;
-    let now = chrono::Utc::now();
+    let now = code_villain_time::Timestamp::now();
     let operations: Vec<Operation> = services
         .into_iter()
         .filter(|(_, paths)| {

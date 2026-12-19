@@ -1,7 +1,7 @@
 //! Accounts, workspaces and membership: the request and response types of
 //! the account API, and the rules for names and emails.
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -87,7 +87,7 @@ pub struct UpdateProfileRequest {
 pub struct MemberInfo {
     pub user: UserInfo,
     pub role: Role,
-    pub joined_at: DateTime<Utc>,
+    pub joined_at: Timestamp,
     /// The teams they're in.
     pub access: Vec<Uuid>,
     /// The company's group their role comes from, such as `forge-admins`:
@@ -271,7 +271,7 @@ pub struct AgentInfo {
 #[ts(export)]
 pub struct RunnerInfo {
     pub url: String,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// The latest wake-ups, newest first.
     pub wakeups: Vec<WakeupInfo>,
 }
@@ -288,8 +288,8 @@ pub struct WakeupInfo {
     pub attempts: i32,
     /// Why the last attempt failed, e.g. "HTTP 500" or "couldn't connect".
     pub last_error: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub delivered_at: Option<DateTime<Utc>>,
+    pub created_at: Timestamp,
+    pub delivered_at: Option<Timestamp>,
 }
 
 /// Why an agent is woken.
@@ -347,8 +347,8 @@ pub struct ApiTokenInfo {
     /// The token's last four characters, so people can tell their keys apart.
     /// None for tokens made before hints were kept.
     pub hint: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub last_used_at: Option<DateTime<Utc>>,
+    pub created_at: Timestamp,
+    pub last_used_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

@@ -4,7 +4,7 @@
 //! Reads use a [`Snapshot`]; writes go through the sync engine as the agent,
 //! so they follow the same rules as the app and show up live for everyone.
 
-use chrono::Utc;
+use code_villain_time::{SignedDuration, Timestamp};
 use forge_domain::{
     Actor, Decision, DecisionStatus, Issue, IssueChange, IssuePatch, ModelKind, Operation, Spec,
     SpecChange, SpecDelta, SpecStatus, StateType, Transaction, UserKind, Validate,
@@ -367,7 +367,10 @@ pub fn knowledge<'a>(
         })
         .collect();
     // Newest first; a proposed decision counts from when it was written.
-    let decided_on = |d: &Decision| d.decided_on.unwrap_or(d.created_at.date_naive());
+    let decided_on = |d: &Decision| {
+        d.decided_on
+            .unwrap_or(d.created_at.date_in(&code_villain_time::TimeZone::UTC))
+    };
     decisions.sort_by(|(a, _), (b, _)| {
         decided_on(b)
             .cmp(&decided_on(a))
@@ -1131,7 +1134,7 @@ pub async fn propose_description(
             data: object(json!({
                 "status": "dismissed",
                 "resolved_by": actor.user_id,
-                "resolved_at": Utc::now(),
+                "resolved_at": Timestamp::now(),
             })),
         })
         .collect();
@@ -1539,7 +1542,10 @@ pub async fn save_service(pool: &PgPool, actor: Actor, input: SaveService) -> To
     if let Some(current) = &input.current_state {
         data.insert("current_state".into(), json!(current));
         if input.service.is_some() {
-            data.insert("current_state_updated_at".into(), json!(chrono::Utc::now()));
+            data.insert(
+                "current_state_updated_at".into(),
+                json!(code_villain_time::Timestamp::now()),
+            );
         }
     }
     save(
@@ -1638,7 +1644,7 @@ struct LatestVerdict {
     evidence: String,
     requirement_text: String,
     commit_sha: Option<String>,
-    checked_at: chrono::DateTime<Utc>,
+    checked_at: Timestamp,
 }
 
 /// Each requirement's latest verdict, in the spec's order, so an agent sees
@@ -1990,8 +1996,8 @@ pub async fn save_spec_change(
             "{identifier} is closed, so its spec change can't change any more; a further change goes on a new issue"
         ));
     }
-    let lease =
-        chrono::Utc::now() - chrono::TimeDelta::minutes(forge_sync::WORK_LEASE_MINUTES.into());
+    let lease = code_villain_time::Timestamp::now()
+        - SignedDuration::from_mins(forge_sync::WORK_LEASE_MINUTES.into());
     if let Some(worker) = s.users.iter().find(|u| {
         u.id != actor.user_id
             && u.working_on_id == Some(issue.id)
@@ -2159,7 +2165,7 @@ pub async fn save_spec_change(
     // Coming second to an issue this one already goes before, directly or
     // through others, would leave both waiting for good.
     let id = existing.map_or_else(Uuid::now_v7, |c| c.id);
-    let now = chrono::Utc::now();
+    let now = code_villain_time::Timestamp::now();
     let mine = SpecChange {
         id,
         specs: specs.clone(),
@@ -2327,7 +2333,7 @@ fn spec_delta(
         new_service_id,
         text,
         rewrite,
-        written_at: Some(chrono::Utc::now()),
+        written_at: Some(code_villain_time::Timestamp::now()),
         touched_at: Default::default(),
         based_on: spec.map(|sp| sp.body.clone()),
     };
@@ -2335,7 +2341,7 @@ fn spec_delta(
     delta.touched_at = touched(&delta)
         .unwrap_or_default()
         .into_iter()
-        .map(|name| (name, chrono::Utc::now()))
+        .map(|name| (name, code_villain_time::Timestamp::now()))
         .collect();
     if input.drop == Some(true) {
         return Ok((delta, name));

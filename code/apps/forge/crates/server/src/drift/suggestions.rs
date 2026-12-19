@@ -3,7 +3,7 @@
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use chrono::Utc;
+use code_villain_time::Timestamp;
 use forge_domain::{ModelKind, Operation, Transaction};
 use forge_sync::{Origin, apply_in};
 use serde_json::{Value, json};
@@ -86,7 +86,7 @@ async fn resolve(
     let data = object(json!({
         "status": if accept { "accepted" } else { "dismissed" },
         "resolved_by": member.actor.user_id,
-        "resolved_at": Utc::now(),
+        "resolved_at": Timestamp::now(),
     }));
     write(
         &mut db,

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use forge_domain::PullRequestChecks;
 use reqwest::StatusCode;
 use serde_json::Value;
@@ -107,7 +107,7 @@ impl Client {
     pub async fn closed_since(
         &self,
         full_name: &str,
-        since: DateTime<Utc>,
+        since: Timestamp,
     ) -> Result<Vec<Value>, String> {
         check_name(full_name)?;
         let mut all = Vec::new();
@@ -215,15 +215,12 @@ pub fn checks_from(combined: &Value) -> PullRequestChecks {
     }
 }
 
-pub fn updated_at(pr: &Value) -> Option<DateTime<Utc>> {
+pub fn updated_at(pr: &Value) -> Option<Timestamp> {
     time(&pr["updated_at"])
 }
 
-pub fn time(value: &Value) -> Option<DateTime<Utc>> {
-    value
-        .as_str()
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-        .map(|t| t.with_timezone(&Utc))
+pub fn time(value: &Value) -> Option<Timestamp> {
+    value.as_str().and_then(|s| s.parse().ok())
 }
 
 fn check_name(full_name: &str) -> Result<(), String> {

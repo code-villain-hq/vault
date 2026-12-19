@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -100,13 +100,13 @@ pub struct RequirementVerdict {
     /// The requirement as it read when checked.
     pub requirement_text: String,
     /// The spec's version that was checked: its `updated_at` then.
-    pub spec_updated_at: DateTime<Utc>,
+    pub spec_updated_at: Timestamp,
     /// The latest commit touching the service's code when checked.
     pub commit_sha: Option<String>,
     pub run_id: Option<Uuid>,
-    pub checked_at: DateTime<Utc>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub checked_at: Timestamp,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -117,10 +117,10 @@ pub struct RequirementVerdictCreate {
     pub verdict: Verdict,
     pub evidence: String,
     pub requirement_text: String,
-    pub spec_updated_at: DateTime<Utc>,
+    pub spec_updated_at: Timestamp,
     pub commit_sha: Option<String>,
     pub run_id: Option<Uuid>,
-    pub checked_at: DateTime<Utc>,
+    pub checked_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
@@ -129,11 +129,11 @@ pub struct RequirementVerdictPatch {
     pub verdict: Option<Verdict>,
     pub evidence: Option<String>,
     pub requirement_text: Option<String>,
-    pub spec_updated_at: Option<DateTime<Utc>>,
+    pub spec_updated_at: Option<Timestamp>,
     pub commit_sha: Option<Option<String>>,
     /// Cleared when the run is deleted.
     pub run_id: Option<Option<Uuid>>,
-    pub checked_at: Option<DateTime<Utc>>,
+    pub checked_at: Option<Timestamp>,
 }
 
 impl Validate for RequirementVerdictCreate {

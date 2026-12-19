@@ -79,7 +79,7 @@ pub fn queue_positions(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeDelta, Utc};
+    use code_villain_time::{SignedDuration, Timestamp};
 
     use super::*;
     use crate::account::Role;
@@ -93,8 +93,8 @@ mod tests {
     const OTHER_AGENT: Uuid = Uuid::from_u128(11);
     const PERSON: Uuid = Uuid::from_u128(12);
 
-    fn at(minutes: i64) -> DateTime<Utc> {
-        DateTime::UNIX_EPOCH + TimeDelta::minutes(minutes)
+    fn at(minutes: i64) -> Timestamp {
+        Timestamp::UNIX_EPOCH + SignedDuration::from_mins(minutes)
     }
 
     fn state(id: Uuid, kind: StateType, position: f64) -> WorkflowState {

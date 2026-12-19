@@ -14,7 +14,7 @@ pub async fn issue_events(
     viewer: Actor,
     issue_id: Uuid,
 ) -> Result<Option<Vec<IssueEvent>>, SyncError> {
-    type Row = (chrono::DateTime<chrono::Utc>, Uuid, String, Option<Value>);
+    type Row = (code_villain_time::Timestamp, Uuid, String, Option<Value>);
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT created_at, actor_id, action, data FROM sync_log \
          WHERE model_id = $1 AND workspace_id = $2 AND model = 'Issue' AND visible_to IS NULL \
@@ -60,7 +60,7 @@ pub async fn spec_versions(
         return Ok(None);
     }
     type Row = (
-        chrono::DateTime<chrono::Utc>,
+        code_villain_time::Timestamp,
         Uuid,
         String,
         Option<String>,

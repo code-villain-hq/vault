@@ -126,7 +126,7 @@ fn context(s: &Snapshot, service: &Service, files: usize, history: &str) -> Stri
         "\n## Recorded current state{}\n\n{}",
         service
             .current_state_updated_at
-            .map(|at| format!(" (as of {})", at.date_naive()))
+            .map(|at| format!(" (as of {})", at.date_in(&code_villain_time::TimeZone::UTC)))
             .unwrap_or_default(),
         or_none(&service.current_state)
     );
@@ -191,7 +191,8 @@ fn context(s: &Snapshot, service: &Service, files: usize, history: &str) -> Stri
         );
     }
 
-    let recent = chrono::Utc::now() - chrono::Duration::days(30);
+    let recent = code_villain_time::Timestamp::now()
+        - code_villain_time::SignedDuration::from_hours(24 * 30);
     let issues: Vec<&Issue> = s
         .issues
         .iter()
