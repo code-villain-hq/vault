@@ -222,6 +222,32 @@ mod tests {
         assert_eq!(verdict("no idea"), Verdict::default());
     }
 
+    /// Replays a real transcript through the guard as five green turns of
+    /// eight calls would see it, asking Haiku for real.
+    #[test]
+    #[ignore = "runs Claude Code: LAYER_GUARD_TRANSCRIPT=<file.jsonl> cargo test --lib guard_on_a_real_transcript -- --ignored --nocapture"]
+    fn guard_on_a_real_transcript() {
+        let Ok(path) = std::env::var("LAYER_GUARD_TRANSCRIPT") else { return };
+        let mut usual = Usual::default();
+        for _ in 0..5 {
+            usual.ended_green(8, Snapshot::default());
+        }
+        let mut turn = Turn::default();
+        for (i, call) in Tail::at_start(path.into()).read().iter().enumerate() {
+            match turn.fold(call, &usual) {
+                Some(Act::Judge(digest)) => {
+                    println!("#{} judge:\n{digest}", i + 1);
+                    let v = judge(&digest).unwrap_or_default();
+                    println!("-> {v:?}\n");
+                    turn.answered(turn.segment(), v);
+                }
+                Some(act) => println!("#{} {act:?}\n", i + 1),
+                None => {}
+            }
+        }
+        println!("{} calls, green: {}", turn.calls(), turn.green());
+    }
+
     #[test]
     fn the_answer_is_claude_codes_additional_context() {
         let a = answer("PostToolUse", "Try another file.");

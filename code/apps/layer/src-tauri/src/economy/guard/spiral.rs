@@ -157,8 +157,15 @@ impl Spiral {
             self.checks += 1;
         }
         // A call known to have worked fails nothing; a read only when the
-        // tool itself failed; otherwise the output's own words decide.
-        let can_fail = if kind == Kind::Content { call.failed == Some(true) } else { call.failed != Some(false) };
+        // tool itself failed; otherwise the output's own words decide. A
+        // shell command's status after a pipe or `;` is the last command's:
+        // `python3 -m unittest 2>&1 | tail` failing read as having worked,
+        // and a real loop of 27 calls counted no errors at all.
+        let can_fail = match kind {
+            Kind::Content => call.failed == Some(true),
+            Kind::Shell if status_hidden(call.command.as_deref().unwrap_or("")) => true,
+            _ => call.failed != Some(false),
+        };
         let mut tag = String::new();
         if can_fail && ERROR.is_match(&call.output) {
             self.error_outputs += 1;
@@ -220,6 +227,12 @@ impl Spiral {
             self.repeated_fails,
         )
     }
+}
+
+/// Whether a shell command's exit status is someone else's: the last
+/// command of a pipe or a list.
+pub(crate) fn status_hidden(command: &str) -> bool {
+    command.contains(['|', ';', '\n'])
 }
 
 /// The files a shell command writes, by name: `sed -i`, `perl -i`, a
@@ -291,6 +304,15 @@ mod tests {
         s.fold(&shell("pytest", "ImportError: no module named x", true), true, &[]);
         assert_eq!((s.error_outputs, s.repeated_fails, s.checks), (3, 1, 3));
         assert!((s.stagnation() - 1.0 / 3.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_failing_check_behind_a_pipe_is_a_failure_though_the_pipe_worked() {
+        let mut s = Spiral::default();
+        let out = "Traceback (most recent call last):\nAssertionError: 'a' != 'b'\nFAILED (failures=1)";
+        s.fold(&shell("python3 -m unittest -q 2>&1 | tail -6", out, false), true, &[]);
+        s.fold(&shell("python3 -m unittest -q 2>&1 | tail -6", out, false), true, &[]);
+        assert_eq!((s.error_outputs, s.repeated_fails), (2, 1));
     }
 
     #[test]

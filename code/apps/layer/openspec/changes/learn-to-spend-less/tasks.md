@@ -57,8 +57,12 @@ follows the ablation: measure, then the biggest lever first.
 - [x] The judge as a detached Haiku one-shot. The redirect goes on the next
       call.
 - [x] "Still stuck" becomes "needs you", with the reason and a banner.
-- [ ] Run against real Claude Code loops: does `additionalContext` reach
-      the model, and does the judge read them as TokenEconomizer's did.
+- [x] Run against real Claude Code loops (Haiku, Dec 19). The answer
+      reaches the model as a hook message. Replaying a 50-call loop first
+      counted no failures, because `unittest | tail` exits 0. Once the
+      output decided, the judge said stuck at call 16 (0.78) and the turn
+      stopped at 29. Given live, the redirect made the agent stop guessing,
+      look for the lost code, then give up and restore the file by itself.
 
 ## 4. More agents
 

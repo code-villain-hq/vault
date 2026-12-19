@@ -66,6 +66,12 @@ impl Tail {
         Tail { path, at, partial: Vec::new(), waiting: HashMap::new() }
     }
 
+    /// From the start, to replay a whole transcript.
+    #[cfg(test)]
+    pub(crate) fn at_start(path: PathBuf) -> Tail {
+        Tail { path, at: 0, partial: Vec::new(), waiting: HashMap::new() }
+    }
+
     pub(crate) fn path(&self) -> &std::path::Path {
         &self.path
     }

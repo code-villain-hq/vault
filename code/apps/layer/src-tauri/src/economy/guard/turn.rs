@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use super::rules::{gate, is_stuck, Usual};
-use super::spiral::{shell_edits, Call, Kind, Spiral};
+use super::spiral::{shell_edits, status_hidden, Call, Kind, Spiral};
 use crate::economy::observe::{observe, Intent, ShellCall};
 
 /// Calls between judge questions, which grows while it finds the turn
@@ -86,7 +86,7 @@ fn check_of(call: &Call) -> Option<bool> {
     if !checks {
         return None;
     }
-    if command.contains('|') || call.failed.is_none() {
+    if status_hidden(command) || call.failed.is_none() {
         let mut probe = Spiral::default();
         probe.fold(&Call { failed: None, ..call.clone() }, false, &[]);
         return Some(probe.error_outputs > 0);
