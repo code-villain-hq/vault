@@ -65,6 +65,10 @@ uuid = { version = "1", features = ["v4", "v7", "serde"] }
 code-villain-time.workspace = true
 base64 = "0.23"
 parking_lot = "0.13"
+# Reading what a command's output says went wrong (ECON-4): case-blind
+# alternatives and line anchors, as TokenEconomizer's classes are written.
+# Already in the build through other crates.
+regex = "1"
 libc = "0.2"
 # Banners, with UserNotifications. An unbundled dev build has no bundle for
 # them and posts through NSUserNotificationCenter under Terminal's identifier

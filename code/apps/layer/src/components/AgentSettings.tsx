@@ -121,6 +121,12 @@ export function AgentSettings() {
             onChange={(v) => void saveUi({ spend_less_tools: v }, "terminals")}
           />
           <Switch
+            label="Tell agents what earlier sessions ran into"
+            detail="When three sessions in a repository fail the same way and find what works, like a test command that is only installed under another launcher, Claude Code starts knowing it. Every fact is in Notes, where you can forget it. One start in five goes without, to measure what this saves."
+            checked={ui.spend_less_facts}
+            onChange={(v) => void saveUi({ spend_less_facts: v }, "terminals")}
+          />
+          <Switch
             label="Let agents read terminal output"
             detail="A dev server's log or a test run, instead of starting a second copy. Off until you want it: a shell's scrollback holds everything typed in it."
             checked={ui.agents_read_panes}

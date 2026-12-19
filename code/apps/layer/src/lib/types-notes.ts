@@ -22,7 +22,24 @@ export interface RepoNote {
   changed: string[] | null;
 }
 
+/** What Layer learned from a repository's sessions' commands (ECON-4, ECON-5). */
+export interface LearnedFact {
+  id: string;
+  text: string;
+  /** Given to new sessions now. */
+  given: boolean;
+  /** Sessions that showed it so far, of the 3 that make it a fact. */
+  confirmed: number;
+  /** Sessions where the failure occurred or was prevented… */
+  fired: number;
+  /** …of those that did what it is about. */
+  exercised: number;
+  /** Unix milliseconds of the first session that showed it. */
+  since: number;
+}
+
 export interface ProjectNotes {
   project_id: string;
   notes: RepoNote[];
+  learned: LearnedFact[];
 }

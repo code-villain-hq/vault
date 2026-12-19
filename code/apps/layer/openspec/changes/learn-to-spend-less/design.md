@@ -138,9 +138,26 @@ different files. It retires on contradiction: for a command-spelling fact,
 prevents keeps occurring, or keeps being prevented, in at least 40% of the
 sessions that exercise it (over at least 4).
 
-**Inject.** Active facts are repo notes with `kind: learned`, written into
-the task's `CLAUDE.md`/`AGENTS.md` (MEM-4) under a cap of their own (20
-facts, about 1,500 characters per repository). A lint refuses any fact that
+**Inject.** Active facts are kept apart from notes, in this Mac's
+`economy.json` beside the tool evidence, and given per launch as one
+`--append-system-prompt=` argument, under a cap of their own (20 facts,
+1,500 characters per repository). Decided while building it, instead of
+notes with `kind: learned` in the task's `CLAUDE.md`/`AGENTS.md`: the task
+context is written once per task for every pane, so a held-out launch
+could not go without, and a synced note would let one Mac's evidence steer
+a teammate's agents before the `Evidence` record exists. MEM-1 says
+learned facts are not notes; MEM-4 is unchanged.
+
+**Measured, Dec 19.** Folding this studio's 370 vault sessions (37,263
+shell commands, 766 failed) found three faults in a literal port, now
+fixed: a missing command printed by a script was blamed on the script's
+own form; a build was "repaired" by any command sharing a word (`cargo
+clippy` by `cargo fmt`); and forms starting with `cd …` depend on where
+the shell happens to be. After that one true fact remained (`biome` only
+as `bunx biome`), seen once in 118 build sessions, so the firing gate
+rightly keeps it out. The free families will save little on repositories
+whose agents rarely hit the same environment failure; the proposer is
+where more would come from. A lint refuses any fact that
 reads as completion or verification advice ("always run the tests before
 you finish") or as an instruction beyond the repository's commands, paths
 and environment.
@@ -156,7 +173,8 @@ fact needs evidence instead:
   evidence;
 - the lint and the cap limit what a fact can say;
 - every learned fact is in the Notes list with the sessions that confirmed
-  it. Forget retires it for good (`forget_facts`, the `forgotten` set).
+  it. Forget retires it for good (`forget_learned_fact`, the `forgotten`
+  set).
 
 The remaining risk: a repository whose own scripts print misleading output
 can teach a wrong spelling. The firing gate retires such a fact once

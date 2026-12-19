@@ -21,6 +21,8 @@ pub(crate) struct Session {
     pub prompts: u32,
     /// Every tool it called.
     pub used: BTreeSet<String>,
+    /// Its shell commands, in order, with what they printed (ECON-4).
+    pub calls: Vec<super::observe::ShellCall>,
 }
 
 /// Claude Code's tools that may be left out once a repository's sessions
@@ -144,7 +146,7 @@ mod tests {
     use super::*;
 
     fn session(prompts: u32, used: &[&str]) -> Session {
-        Session { prompts, used: used.iter().map(|t| (*t).to_string()).collect() }
+        Session { prompts, used: used.iter().map(|t| (*t).to_string()).collect(), ..Session::default() }
     }
 
     fn after(sessions: &[Session]) -> ToolEvidence {

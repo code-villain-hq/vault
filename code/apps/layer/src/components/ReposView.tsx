@@ -6,7 +6,7 @@ import { groupProjects, ownCommits, repoTrouble } from "../lib/derive";
 import { pressKeys } from "../lib/press";
 import { syncSummary } from "../lib/report";
 import { ago } from "../lib/time";
-import type { Project, RepoHealth, RepoNote, SpecCommit, Synced, UpdateBy } from "../lib/types";
+import type { Project, ProjectNotes, RepoHealth, SpecCommit, Synced, UpdateBy } from "../lib/types";
 import type { Elsewhere } from "../lib/types-profiles";
 import type { SignalSource } from "../lib/types-signals";
 import { useNow, useStore } from "../store";
@@ -14,7 +14,7 @@ import { AddRepos } from "./AddRepos";
 import { CleanUp } from "./CleanUp";
 import { ChevronIcon } from "./icons";
 import { LessonsButton, RepoLessons, useRepoLessons } from "./RepoLessons";
-import { RepoNotes } from "./RepoNotes";
+import { notesLabel, RepoNotes } from "./RepoNotes";
 import { ReposElsewhere } from "./ReposElsewhere";
 import { CheckCommand, RepoSpecs, UpdateByPicker } from "./RepoSettings";
 import { RepoSignals } from "./RepoSignals";
@@ -41,7 +41,7 @@ export function ReposView() {
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const [syncing, setSyncing] = useState<Set<string>>(new Set());
   const [synced, setSynced] = useState<Record<string, Synced>>({});
-  const [notes, setNotes] = useState<Record<string, RepoNote[]>>({});
+  const [notes, setNotes] = useState<Record<string, ProjectNotes>>({});
   const [notesOpen, setNotesOpen] = useState<Set<string>>(new Set());
   const [lessons, setLessons] = useRepoLessons(projects);
   const [lessonsOpen, setLessonsOpen] = useState<string | null>(null);
@@ -73,7 +73,7 @@ export function ReposView() {
   const loadNotes = useCallback(() => {
     void api
       .listRepoNotes()
-      .then((rows) => setNotes(Object.fromEntries(rows.map((r) => [r.project_id, r.notes]))))
+      .then((rows) => setNotes(Object.fromEntries(rows.map((r) => [r.project_id, r]))))
       .catch(fail);
   }, [fail]);
   useEffect(() => {
@@ -377,7 +377,7 @@ export function ReposView() {
                 ).length;
                 const last = synced[p.id];
                 const busy = syncing.has(p.id);
-                const noted = notes[p.id] ?? [];
+                const noted = notes[p.id]?.notes ?? [];
                 const stale = noted.filter((n) => n.changed?.length).length;
                 const showNotes = notesOpen.has(p.id);
                 return (
@@ -420,9 +420,7 @@ export function ReposView() {
                           })
                         }
                       >
-                        {noted.length
-                          ? `${noted.length} note${noted.length === 1 ? "" : "s"}`
-                          : "Notes"}
+                        {notesLabel(notes[p.id])}
                       </button>
                       <LessonsButton
                         lessons={lessons[p.id]}
@@ -504,7 +502,14 @@ export function ReposView() {
                       <div className={`repo-synced${last.ok ? "" : " failed"}`}>{last.detail}</div>
                     )}
                     {failedAt === p.id && <ErrorMessage>{row.error}</ErrorMessage>}
-                    {showNotes && <RepoNotes project={p} notes={noted} onChanged={loadNotes} />}
+                    {showNotes && (
+                      <RepoNotes
+                        project={p}
+                        notes={noted}
+                        learned={notes[p.id]?.learned ?? []}
+                        onChanged={loadNotes}
+                      />
+                    )}
                     {lessonsOpen === p.id && (
                       <RepoLessons
                         project={p}

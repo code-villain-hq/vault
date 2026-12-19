@@ -136,6 +136,8 @@ export const api = {
     invoke<void>("edit_repo_note", { id, text, paths }),
   checkRepoNote: (id: string) => invoke<void>("check_repo_note", { id }),
   deleteRepoNote: (id: string) => invoke<void>("delete_repo_note", { id }),
+  forgetLearnedFact: (projectId: string, id: string) =>
+    invoke<void>("forget_learned_fact", { projectId, id }),
 
   // tasks
   listTasks: (focus?: string | null) => invoke<TaskView[]>("list_tasks", { focus: focus ?? null }),

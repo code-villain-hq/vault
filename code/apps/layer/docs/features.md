@@ -2466,7 +2466,9 @@ list, to read, edit, check and delete them.
   quoting the note, before saving it, and `remember` needs `confirm: true`
   (MCP-3). A note is read into every later task on the repository as
   instructions, so one saved unasked, or planted by a ticket's text, would
-  steer every agent after it.
+  steer every agent after it. What Layer learns by itself from sessions'
+  commands is not a note: it is a learned fact (ECON-4), each sentence of
+  it written by Layer from what the commands printed, never by an agent.
 - **MEM-2** A note MUST record when it was written, from which task and
   agent, and the commit the default branch of the app's copy was at. It
   MAY name the paths it is about.
@@ -6326,14 +6328,48 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
   against. Each run MUST record whether it was held out, and the Usage
   view MUST show the share of cost per turn the others saved, as the
   period's cost over its turns on each side, once each side has 20 priced
-  runs; before that, how many each has.
+  runs; before that, how many each has. A held-out start is also given
+  no learned facts (ECON-4).
+- **ECON-4** Claude Code in a task's terminal MUST start knowing what
+  earlier sessions in the task's repositories kept running into, as
+  learned facts added to its system prompt, learned from each run's shell
+  commands and what they printed as it ends. Three kinds, each sentence
+  made by Layer from the commands' own words:
+  - a test run, build, interpreter or package tool that fails with an
+    environment error (a missing command or module, a refused
+    permission) and a fuller way of starting it, keeping every word of
+    it, that then works: "`pytest …` fails here with command not found;
+    `uv run pytest …` works";
+  - a tool that is not found and that nothing else has run;
+  - hosts that every fetch from fails with a network error, but never
+    this Mac's own (a server that is not running is no boundary).
+  A missing command is put on the command it names, so one that a
+  script runs says nothing of how the script was started, and a usage
+  error in a test run or a build is a wrong argument, not a wrong way
+  of starting it. A command that changes directory first is learned
+  nowhere: where the shell is differs from session to session. A fact
+  MUST be confirmed by 3 sessions before it is given; after that,
+  sessions that contradict it (the plain command works again, the host
+  answers) count five times against it, and a missing tool or a
+  boundary goes at the first. It is given only while its failure still
+  occurs, or is prevented, in 40% of at least 4 sessions that do what it
+  is about, at most 20 facts and 1,500 characters a repository, and
+  never one that reads as advice to stop, skip, verify or finish.
+  Settings → Agents turns this off, on by default.
+- **ECON-5** Each repository's Notes MUST show its learned facts, the
+  ones given to new sessions first, each with how many sessions showed
+  it and in how many of those that could hit it it came up, and MUST let
+  the user forget one: it is never given again, and never learned again.
 
-Code: `economy.rs` (a launch's plan, the holdout), `economy/pricing.rs`
-(the price table), `economy/tools.rs` (when a tool is left out),
-`economy/trace.rs` (what a session did), `economy/store.rs`
-(`economy.json`), `commands/notes.rs` (`spared_for`), `pty.rs`
-(`log_run` folds), `agents/usage.rs` (each reply's model), `runs.rs`
-(`cost`, `held_out`), `UsageView.tsx`, `runs/RunRow.tsx`.
+Code: `economy.rs` (a launch's plan, the holdout, the facts' prompt),
+`economy/pricing.rs` (the price table), `economy/tools.rs` (when a tool
+is left out), `economy/trace.rs` (what a session did),
+`economy/observe.rs` (what a shell command meant and how it went),
+`economy/facts.rs` (the learned facts and their life),
+`economy/store.rs` (`economy.json`), `commands/notes.rs` (`spared_for`,
+`forget_learned_fact`), `pty.rs` (`log_run` folds), `agents/usage.rs`
+(each reply's model), `runs.rs` (`cost`, `held_out`), `UsageView.tsx`,
+`runs/RunRow.tsx`, `RepoNotes.tsx`.
 
 Known gaps:
 - What was learned stays on this Mac, in `economy.json`; a teammate's
@@ -6345,6 +6381,14 @@ Known gaps:
   CLI starts with all of its tools. A resumed conversation is left out
   of whatever its repository's list is now.
 - Runs from before this learn nothing; it starts from the next run.
+- Learned facts are TokenEconomizer's free kinds only, three of its six:
+  not yet a test that needs a label to run, a value a variable must
+  have, or a search that finds nothing; and no model proposes facts.
+  Over this studio's own 370 sessions they learned one true fact
+  (`biome` is only there as `bunx biome`), which came up too seldom to
+  be given.
+- A resumed conversation keeps the system prompt of its first start:
+  facts learned since reach it only in a new conversation.
 - List price, not a bill: a run paid for by a plan cost the plan.
 - The prices are a table in the app, read 2026-12-19; a price change
   needs a new build. Claude Haiku 5.5's higher price for prompts over

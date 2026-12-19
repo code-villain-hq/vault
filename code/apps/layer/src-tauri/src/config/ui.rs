@@ -94,6 +94,12 @@ pub struct UiPrefs {
     /// them all, which both measures the saving and gives a tool back.
     #[serde(default = "yes")]
     pub spend_less_tools: bool,
+    /// Start Claude Code with the facts Layer learned from what earlier
+    /// sessions in its repositories ran into (ECON-4). On by default: each
+    /// stands on three sessions' evidence, and one launch in five goes
+    /// without, to measure them.
+    #[serde(default = "yes")]
+    pub spend_less_facts: bool,
     /// Keep the Mac from idle sleep while an agent is working (STATE-7).
     /// Off by default: on battery, an agent left working overnight would
     /// keep the machine up until it ran flat.
@@ -170,6 +176,7 @@ impl Default for UiPrefs {
             agents_auto_mode: true,
             agents_sandbox: false,
             spend_less_tools: true,
+            spend_less_facts: true,
             keep_awake: false,
             review_after_push: true,
             review_diagram: false,

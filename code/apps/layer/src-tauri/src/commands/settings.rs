@@ -175,6 +175,7 @@ fn set_ui_prefs_inner(app: &AppHandle, state: &AppState, ui: UiPrefs) -> Result<
         agents_auto_mode: ui.agents_auto_mode,
         agents_sandbox: ui.agents_sandbox,
         spend_less_tools: ui.spend_less_tools,
+        spend_less_facts: ui.spend_less_facts,
         trust_agent_dirs: ui.trust_agent_dirs,
         sync_jira_status: ui.sync_jira_status,
         system_notifications: ui.system_notifications,

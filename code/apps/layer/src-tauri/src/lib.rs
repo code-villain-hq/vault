@@ -518,6 +518,7 @@ pub fn run() {
             commands::edit_repo_note,
             commands::check_repo_note,
             commands::delete_repo_note,
+            commands::forget_learned_fact,
             commands::lessons_all,
             commands::lesson_add,
             commands::lesson_edit,

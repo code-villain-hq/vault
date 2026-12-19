@@ -1,12 +1,19 @@
 import { useState } from "react";
 import { api } from "../lib/api";
 import { ago } from "../lib/time";
-import type { Project, RepoNote } from "../lib/types";
+import type { LearnedFact, Project, ProjectNotes, RepoNote } from "../lib/types";
 import { useNow } from "../store";
 import { Confirm, ErrorMessage, useFailure } from "./ui";
 
 /** The most a note may say, as `notes::NOTE_MAX` has it. */
 const NOTE_MAX = 500;
+
+/** A repository's Notes button: its notes and the learned facts given to
+ *  new sessions, which are what an agent there is told. */
+export function notesLabel(row: ProjectNotes | undefined): string {
+  const n = (row?.notes.length ?? 0) + (row?.learned.filter((f) => f.given).length ?? 0);
+  return n ? `${n} note${n === 1 ? "" : "s"}` : "Notes";
+}
 
 /**
  * What agents learned about one repository, to look through and keep true
@@ -16,10 +23,12 @@ const NOTE_MAX = 500;
 export function RepoNotes({
   project,
   notes,
+  learned,
   onChanged,
 }: {
   project: Project;
   notes: RepoNote[];
+  learned: LearnedFact[];
   onChanged: () => void;
 }) {
   // Fails in the editor while one is open, else under the notes (NOTE-6).
@@ -31,6 +40,7 @@ export function RepoNotes({
   const [paths, setPaths] = useState("");
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<RepoNote | null>(null);
+  const [forgetting, setForgetting] = useState<LearnedFact | null>(null);
 
   function start(n?: RepoNote) {
     failure.clear();
@@ -216,7 +226,56 @@ export function RepoNotes({
           Add a note
         </button>
       )}
+      {learned.length > 0 && (
+        <>
+          <div className="repo-notes-head">Learned from earlier sessions</div>
+          {learned.map((f) => (
+            <div key={f.id} className={`repo-note${f.given ? "" : " learning"}`}>
+              <div className="note-text">{f.text}</div>
+              <div className="note-meta">
+                <span>
+                  {f.given
+                    ? "given to new sessions"
+                    : f.confirmed < 3
+                      ? `seen in ${f.confirmed} of the 3 sessions it needs`
+                      : "not given: it has stopped coming up"}
+                </span>
+                <span>
+                  came up in {f.fired} of {f.exercised} session{f.exercised === 1 ? "" : "s"} that
+                  could hit it
+                </span>
+                <span>first seen {ago(f.since, now)}</span>
+              </div>
+              <div className="note-actions">
+                <button
+                  className="ui-button ui-button-danger"
+                  disabled={busy}
+                  onClick={() => setForgetting(f)}
+                >
+                  Forget
+                </button>
+              </div>
+            </div>
+          ))}
+        </>
+      )}
       {!editing && <ErrorMessage>{failure.error}</ErrorMessage>}
+      {forgetting && (
+        <Confirm
+          title="Forget fact"
+          confirmLabel="Forget"
+          body={
+            <>
+              No later session on <b>{project.name}</b> will be told this, and Layer will not learn
+              it again:
+              <div className="confirm-detail">{forgetting.text}</div>
+            </>
+          }
+          busyLabel="Forgetting…"
+          onConfirm={() => run(api.forgetLearnedFact(project.id, forgetting.id))}
+          onCancel={() => setForgetting(null)}
+        />
+      )}
       {deleting && (
         <Confirm
           title="Delete note"

@@ -34,6 +34,8 @@ export interface UiPrefs {
   agents_sandbox: boolean;
   /** Claude Code starts without the tools its repositories never use (ECON-2). */
   spend_less_tools: boolean;
+  /** Claude Code starts with the facts learned about its repositories (ECON-4). */
+  spend_less_facts: boolean;
   /** Keep the Mac from idle sleep while an agent is working (STATE-7). */
   keep_awake: boolean;
   /** Layer's review starts by itself after a push to a branch with an open PR (REVW-12). */

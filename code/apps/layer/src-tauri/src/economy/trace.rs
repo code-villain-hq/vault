@@ -1,6 +1,6 @@
 //! What a Claude Code session did, read from its transcript, after
-//! TokenEconomizer's `trace/claude.py`: the prompts the person gave it and
-//! the tools it called. The same files as its cost (`agents/usage.rs`), in
+//! TokenEconomizer's `trace/claude.py`: the prompts the person gave it, the
+//! tools it called, and its shell commands with what they printed. The same files as its cost (`agents/usage.rs`), in
 //! the same window, so a resumed conversation's earlier runs are not read
 //! again.
 //!
@@ -8,13 +8,19 @@
 //! cannot read is passed over; a session read as having no prompt teaches
 //! nothing (`tools::ToolEvidence::after_session`).
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use code_villain_time::Timestamp;
 use serde::Deserialize;
 
+use super::observe::ShellCall;
 use super::tools::Session;
+
+/// What is kept of a command's output: its start and its end, where the
+/// errors that teach are.
+const OUTPUT_KEPT: usize = 4_000;
 
 /// The session these conversations, and their subagents, held between
 /// `from` and `to`. A subagent's tool calls are the session's; its opening
@@ -66,15 +72,55 @@ struct Block {
     #[serde(rename = "type")]
     kind: Option<String>,
     name: Option<String>,
+    id: Option<String>,
+    input: Option<Input>,
+    tool_use_id: Option<String>,
+    content: Option<Output>,
+    is_error: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct Input {
+    command: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Output {
+    Text(String),
+    Blocks(Vec<OutputBlock>),
+}
+
+#[derive(Deserialize)]
+struct OutputBlock {
+    text: Option<String>,
+}
+
+impl Output {
+    fn text(self) -> String {
+        let text = match self {
+            Output::Text(t) => t,
+            Output::Blocks(blocks) => blocks.into_iter().filter_map(|b| b.text).collect::<Vec<_>>().join("\n"),
+        };
+        let chars = text.chars().count();
+        if chars <= 2 * OUTPUT_KEPT {
+            return text;
+        }
+        let head: String = text.chars().take(OUTPUT_KEPT).collect();
+        let tail: String = text.chars().skip(chars - OUTPUT_KEPT).collect();
+        format!("{head}\n…\n{tail}")
+    }
 }
 
 fn read_file(path: &Path, from: Timestamp, to: Timestamp, prompts: bool, session: &mut Session) {
     let Ok(file) = std::fs::File::open(path) else { return };
+    // Shell commands waiting for their output, by tool call.
+    let mut running: HashMap<String, String> = HashMap::new();
     for line in BufReader::new(file).lines() {
         let Ok(line) = line else { break };
-        // Prompts and tool calls only; most lines are tool output.
+        // Prompts, tool calls and tool output only.
         let user = line.contains("\"type\":\"user\"");
-        if !(user && prompts) && !line.contains("\"tool_use\"") {
+        if !user && !line.contains("\"tool_use\"") {
             continue;
         }
         let Ok(entry) = serde_json::from_str::<Line>(&line) else { continue };
@@ -89,14 +135,24 @@ fn read_file(path: &Path, from: Timestamp, to: Timestamp, prompts: bool, session
                 session.prompts += 1;
             }
             // A tool's result comes back as a user line too: not a prompt.
-            (Some("user"), Content::Blocks(blocks)) if typed => {
-                if blocks.iter().all(|b| b.kind.as_deref() == Some("text")) && !blocks.is_empty() {
+            (Some("user"), Content::Blocks(blocks)) => {
+                if typed && blocks.iter().all(|b| b.kind.as_deref() == Some("text")) && !blocks.is_empty() {
                     session.prompts += 1;
+                }
+                for block in blocks.into_iter().filter(|b| b.kind.as_deref() == Some("tool_result")) {
+                    let Some(command) = block.tool_use_id.and_then(|id| running.remove(&id)) else { continue };
+                    let output = block.content.map(Output::text).unwrap_or_default();
+                    session.calls.push(ShellCall { command, output, ok: block.is_error != Some(true) });
                 }
             }
             (Some("assistant"), Content::Blocks(blocks)) => {
                 for block in blocks {
                     if let (Some("tool_use"), Some(name)) = (block.kind.as_deref(), block.name) {
+                        if let (true, Some(id), Some(command)) =
+                            (name == "Bash", block.id, block.input.and_then(|i| i.command))
+                        {
+                            running.insert(id, command);
+                        }
                         session.used.insert(name);
                     }
                 }
@@ -164,6 +220,41 @@ mod tests {
         let s = read(&dir, &["c1".into()], at(0), at(10));
         assert_eq!(s.prompts, 2);
         assert_eq!(s.used, ["Bash", "Edit"].iter().map(|t| t.to_string()).collect());
+    }
+
+    #[test]
+    fn a_shell_command_is_kept_with_what_it_printed_and_whether_it_failed() {
+        let dir = temp_dir();
+        let bash = |t: Timestamp, id: &str, command: &str| {
+            serde_json::json!({"type": "assistant", "timestamp": t.to_string(), "message": {"content": [
+                {"type": "tool_use", "id": id, "name": "Bash", "input": {"command": command}}]}})
+            .to_string()
+        };
+        let output = |t: Timestamp, id: &str, content: serde_json::Value, error: bool| {
+            serde_json::json!({"type": "user", "timestamp": t.to_string(), "message": {"content": [
+                {"type": "tool_result", "tool_use_id": id, "content": content, "is_error": error}]}})
+            .to_string()
+        };
+        let lines = [
+            bash(at(1), "a", "pytest -q"),
+            output(at(2), "a", "Exit code 127\nzsh: command not found: pytest".into(), true),
+            bash(at(3), "b", "uv run pytest -q"),
+            output(at(4), "b", serde_json::json!([{"type": "text", "text": "3 passed"}]), false),
+        ];
+        std::fs::write(dir.join("c1.jsonl"), lines.join("\n")).unwrap();
+        let s = read(&dir, &["c1".into()], at(0), at(10));
+        assert_eq!(s.prompts, 0);
+        assert_eq!(
+            s.calls,
+            vec![
+                ShellCall {
+                    command: "pytest -q".into(),
+                    output: "Exit code 127\nzsh: command not found: pytest".into(),
+                    ok: false
+                },
+                ShellCall { command: "uv run pytest -q".into(), output: "3 passed".into(), ok: true },
+            ]
+        );
     }
 
     #[test]

@@ -1412,6 +1412,7 @@ const answer: Record<string, Answer> = {
     world.projects.map((p) => ({
       project_id: p.id,
       notes: structuredClone(world.notes[p.id] ?? []),
+      learned: structuredClone(world.learned[p.id] ?? []),
     })),
   add_repo_note: (a) => {
     const list = (world.notes[a.projectId as string] ??= []);
@@ -1448,6 +1449,11 @@ const answer: Record<string, Answer> = {
       .flat()
       .find((x) => x.id === a.id);
     if (n) Object.assign(n, { checked_at: Date.now(), changed: n.paths.length ? [] : null });
+    return null;
+  },
+  forget_learned_fact: (a) => {
+    const list = world.learned[a.projectId as string] ?? [];
+    world.learned[a.projectId as string] = list.filter((f) => f.id !== a.id);
     return null;
   },
   delete_repo_note: (a) => {

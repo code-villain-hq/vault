@@ -3,11 +3,14 @@
 //! than installed: it writes into the repository's own agent settings,
 //! which Layer never touches, and keeps what it learns on one Mac.
 
+pub(crate) mod facts;
+mod observe;
 pub(crate) mod pricing;
 mod store;
 pub(crate) mod tools;
 mod trace;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use code_villain_time::Timestamp;
@@ -25,28 +28,80 @@ pub struct Spared {
     pub held_out: bool,
     /// Tools left out of it, sorted.
     pub left_out: Vec<String>,
+    /// The learned facts it was given (ECON-4), by id.
+    #[serde(default)]
+    pub facts: Vec<String>,
+    /// Those facts, as they are added to its system prompt.
+    #[serde(skip)]
+    pub told: String,
     /// The repositories it learns for, by remote key.
     #[serde(skip)]
     pub repos: Vec<String>,
 }
 
-/// What a launch of Claude Code in these repositories is spared, with
-/// tool pruning on and one launch in `holdout` held out (none at 0). The
-/// draw comes first: a held-out launch gets every tool, which is also how
-/// a tool left out here comes back once the work needs it.
-pub(crate) fn plan(folder: &Path, agent: &str, repos: Vec<String>, holdout: u32) -> Spared {
-    let held_out = holdout > 0 && uuid::Uuid::new_v4().as_u128().is_multiple_of(u128::from(holdout));
-    let left_out = if held_out { Vec::new() } else { store::left_out(folder, agent, &repos) };
-    Spared { held_out, left_out, repos }
+/// What Settings lets a launch be spared.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Wants {
+    pub tools: bool,
+    pub facts: bool,
 }
 
-/// The argument that leaves the tools out: one, so it cannot take a prompt
-/// after it for another tool's name.
-pub(crate) fn launch_args(spared: &Spared) -> Vec<String> {
-    if spared.left_out.is_empty() {
-        return Vec::new();
+/// What a launch of Claude Code in these repositories is spared, with one
+/// launch in `holdout` held out (none at 0). The draw comes first: a
+/// held-out launch gets every tool and no facts, which is also how a tool
+/// left out here comes back once the work needs it.
+pub(crate) fn plan(folder: &Path, agent: &str, repos: Vec<String>, holdout: u32, wants: Wants) -> Spared {
+    let held_out = holdout > 0 && uuid::Uuid::new_v4().as_u128().is_multiple_of(u128::from(holdout));
+    let left_out = if held_out || !wants.tools { Vec::new() } else { store::left_out(folder, agent, &repos) };
+    let given = if held_out || !wants.facts { Vec::new() } else { store::given(folder, &repos) };
+    let told = told(&given);
+    let facts = given.into_iter().map(|(_, id, _)| id).collect();
+    Spared { held_out, left_out, facts, told, repos }
+}
+
+/// What Layer learned about a repository's environment (ECON-5).
+pub(crate) fn learned(folder: &Path, repo: &str) -> Vec<facts::LearnedFact> {
+    store::facts(folder, repo)
+}
+
+/// Forget one of them for good. False when there is no such fact.
+pub(crate) fn forget(folder: &Path, repo: &str, id: &str) -> std::io::Result<bool> {
+    store::forget(folder, repo, id)
+}
+
+/// The facts as a system prompt's last section, under the repository each
+/// is about, by the last part of its key (`github.com/acme/api` is `api`).
+fn told(given: &[(String, String, String)]) -> String {
+    if given.is_empty() {
+        return String::new();
     }
-    vec![format!("--disallowedTools={}", spared.left_out.join(","))]
+    let mut md = String::from(concat!(
+        "# Facts learned from earlier sessions in these repositories\n\n",
+        "Layer learned these from what earlier sessions' commands ran into, not from a person. ",
+        "If one turns out wrong, go on without it.\n",
+    ));
+    let mut last = None;
+    for (repo, _, text) in given {
+        if last != Some(repo) {
+            md.push_str(&format!("\n## {}\n\n", repo.rsplit('/').next().unwrap_or(repo)));
+            last = Some(repo);
+        }
+        md.push_str(&format!("- {text}\n"));
+    }
+    md
+}
+
+/// The arguments that leave the tools out and give the facts: one each, so
+/// neither can take the word after it for its value.
+pub(crate) fn launch_args(spared: &Spared) -> Vec<String> {
+    let mut args = Vec::new();
+    if !spared.left_out.is_empty() {
+        args.push(format!("--disallowedTools={}", spared.left_out.join(",")));
+    }
+    if !spared.told.is_empty() {
+        args.push(format!("--append-system-prompt={}", spared.told));
+    }
+    args
 }
 
 /// A Claude Code session that ended, as folding reads it.
@@ -68,7 +123,9 @@ pub(crate) fn fold(ending: Ending) {
     }
     std::thread::spawn(move || {
         let session = trace::read(&ending.transcripts, &ending.conversations, ending.from, ending.to);
-        let _ = store::learn(&ending.folder, &ending.agent, &ending.spared.repos, &session);
+        let observed = observe::observe(&session.calls);
+        let given: BTreeSet<String> = ending.spared.facts.iter().cloned().collect();
+        let _ = store::learn(&ending.folder, &ending.agent, &ending.spared.repos, &session, &observed, &given);
     });
 }
 
@@ -84,10 +141,25 @@ mod tests {
     }
 
     #[test]
+    fn facts_are_given_in_one_argument_under_their_repository() {
+        let given = vec![
+            ("github.com/acme/api".to_string(), "a".to_string(), "`pytest …` fails here.".to_string()),
+            ("github.com/acme/api".to_string(), "b".to_string(), "`ruff …` fails here.".to_string()),
+        ];
+        let spared = Spared { told: told(&given), ..Spared::default() };
+        let args = launch_args(&spared);
+        assert_eq!(args.len(), 1);
+        assert!(args[0].starts_with("--append-system-prompt=# Facts learned"));
+        assert!(args[0].contains("\n## api\n\n- `pytest …` fails here.\n- `ruff …` fails here.\n"));
+    }
+
+    #[test]
     fn one_launch_in_n_is_held_out_and_none_at_zero() {
         let folder = std::env::temp_dir();
-        let held = (0..2000).filter(|_| plan(&folder, "claude", Vec::new(), 5).held_out).count();
+        let held = (0..2000)
+            .filter(|_| plan(&folder, "claude", Vec::new(), 5, Wants { tools: true, facts: true }).held_out)
+            .count();
         assert!((300..500).contains(&held), "{held} of 2000");
-        assert!(!(0..200).any(|_| plan(&folder, "claude", Vec::new(), 0).held_out));
+        assert!(!(0..200).any(|_| plan(&folder, "claude", Vec::new(), 0, Wants { tools: true, facts: true }).held_out));
     }
 }

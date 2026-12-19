@@ -22,6 +22,7 @@ import type {
   Project,
   RepoFeedback,
   RepoHealth,
+  LearnedFact,
   RepoNote,
   ReviewPrDetails,
   ReviewQueue,
@@ -65,6 +66,8 @@ export interface World {
   messages: Message[];
   /** Repo notes by project id (MEM-6). */
   notes: Record<string, RepoNote[]>;
+  /** What Layer learned from each repository's sessions (ECON-5). */
+  learned: Record<string, LearnedFact[]>;
   /** The workspace's repositories with no clone here (REPO-9). */
   notHere: Elsewhere[];
   /** The Slack bot's connection and threads (§24). */
@@ -89,6 +92,7 @@ const ui: UiPrefs = {
   agents_auto_mode: true,
   agents_sandbox: false,
   spend_less_tools: true,
+  spend_less_facts: true,
   keep_awake: false,
   review_after_push: true,
   review_diagram: false,
@@ -1343,6 +1347,28 @@ function busy(): World {
       ],
     },
     notes: notes(),
+    learned: {
+      "p-api": [
+        {
+          id: "form_repair:run_tests:pytest",
+          text: "`pytest …` fails here with command not found; `uv run pytest …` works.",
+          given: true,
+          confirmed: 6,
+          fired: 5,
+          exercised: 7,
+          since: now - 12 * 86_400_000,
+        },
+        {
+          id: "absent_tool:ruff",
+          text: "`ruff …` fails here with command not found, and no other way to run it has worked.",
+          given: false,
+          confirmed: 2,
+          fired: 2,
+          exercised: 2,
+          since: now - 2 * 86_400_000,
+        },
+      ],
+    },
     notHere: [
       {
         id: "r-billing",
@@ -1495,6 +1521,7 @@ function empty(): World {
     output: {},
     messages: [],
     notes: {},
+    learned: {},
     notHere: [],
     slackBot: { status: { state: "off", error: null }, threads: [] },
   };

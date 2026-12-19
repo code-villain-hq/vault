@@ -29,13 +29,14 @@ pub(crate) fn repo_key(project: &Project) -> String {
     git::origin_url(&project.repo()).map(|url| git::remote_key(&url)).unwrap_or_else(|| project.path.clone())
 }
 
-/// What a Claude Code launch for this task is spared (ECON-2, ECON-3): the
-/// tools its repositories' agents never use, unless the launch is drawn to
-/// get them all. None where it learns nothing: Settings turned it off, or
-/// the task has no repository.
+/// What a Claude Code launch for this task is spared (ECON-2…4): the tools
+/// its repositories' agents never use and the facts learned about them,
+/// unless the launch is drawn to go without. None where it learns nothing:
+/// Settings turned both off, or the task has no repository.
 pub(crate) fn spared_for(state: &AppState, task: &Task, checkout_id: Option<&str>) -> Option<crate::economy::Spared> {
     let config = state.config.read();
-    if !config.ui.spend_less_tools {
+    let wants = crate::economy::Wants { tools: config.ui.spend_less_tools, facts: config.ui.spend_less_facts };
+    if !wants.tools && !wants.facts {
         return None;
     }
     let repos: Vec<String> = config
@@ -51,7 +52,7 @@ pub(crate) fn spared_for(state: &AppState, task: &Task, checkout_id: Option<&str
     if repos.is_empty() {
         return None;
     }
-    Some(crate::economy::plan(state.config.folder(), "claude", repos, crate::economy::HOLDOUT))
+    Some(crate::economy::plan(state.config.folder(), "claude", repos, crate::economy::HOLDOUT, wants))
 }
 
 /// The registered repository whose notes these are, if it still is one.
@@ -121,6 +122,8 @@ fn edit_note_inner(state: &AppState, id: &str, text: &str, paths: &[String]) -> 
 pub struct ProjectNotes {
     pub project_id: String,
     pub notes: Vec<RepoNote>,
+    /// What Layer learned from its sessions' commands (ECON-5).
+    pub learned: Vec<crate::economy::facts::LearnedFact>,
 }
 
 /// Every registered repository's notes, each measured (MEM-6).
@@ -132,7 +135,11 @@ pub async fn list_repo_notes(app: AppHandle) -> Result<Vec<ProjectNotes>> {
             .read()
             .projects
             .iter()
-            .map(|p| ProjectNotes { project_id: p.id.clone(), notes: notes_of(state, p) })
+            .map(|p| ProjectNotes {
+                project_id: p.id.clone(),
+                notes: notes_of(state, p),
+                learned: crate::economy::learned(state.config.folder(), &repo_key(p)),
+            })
             .collect())
     })
     .await
@@ -156,6 +163,23 @@ pub async fn edit_repo_note(app: AppHandle, id: String, text: String, paths: Vec
 #[tauri::command]
 pub async fn check_repo_note(app: AppHandle, id: String) -> Result<()> {
     super::blocking(app, move |state| check_note_inner(state, &id).map(|_| ())).await
+}
+
+/// Forget a learned fact for good (ECON-5): no later session is given it,
+/// and it is never learned again.
+#[tauri::command]
+pub async fn forget_learned_fact(app: AppHandle, project_id: String, id: String) -> Result<()> {
+    super::blocking(app, move |state| {
+        let project = state.config.project(&project_id)?;
+        let forgotten = crate::economy::forget(state.config.folder(), &repo_key(&project), &id)
+            .map_err(|e| Error::Other(format!("Layer could not save that it forgot this: {e}")))?;
+        if forgotten {
+            Ok(())
+        } else {
+            Err(Error::NotFound("that learned fact; look again".into()))
+        }
+    })
+    .await
 }
 
 #[tauri::command]

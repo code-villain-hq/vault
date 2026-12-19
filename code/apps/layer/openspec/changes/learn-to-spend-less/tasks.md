@@ -35,12 +35,14 @@ follows the ablation: measure, then the biggest lever first.
 
 ## 2. Learned facts
 
-- [ ] MEM-1 and MEM-4 changed; `kind: learned` on notes.
-- [ ] `observe.rs` (segments, intent, form, error classes) with the GENERIC
+- [x] MEM-1 changed: learned facts are not notes (kept in `economy.json`,
+      given per launch; design §5). MEM-4 unchanged.
+- [x] `observe.rs` (segments, intent, form, error classes) with the GENERIC
       vocabulary.
 - [ ] The five free fact families, the lifecycle, the firing gate, the
-      lint and the cap.
-- [ ] Learned facts in the task context and the Notes list, with their
+      lint and the cap. Done: form repair, absent tool, boundary, and the
+      rest. Left: empty probe, arg repair, env value.
+- [x] Learned facts given at launch and in the Notes list, with their
       evidence and Forget.
 - [ ] The proposer every 3 sessions (Haiku one-shot), with detectors that
       the host checks.

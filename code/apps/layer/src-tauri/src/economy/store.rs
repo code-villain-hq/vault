@@ -13,6 +13,8 @@ use std::path::Path;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
+use super::facts::Facts;
+use super::observe::Observation;
 use super::tools::{Session, ToolEvidence};
 
 const FILE: &str = "economy.json";
@@ -30,6 +32,9 @@ struct RepoEvidence {
     /// By agent: what one CLI's sessions need says nothing of another's.
     #[serde(default)]
     tools: BTreeMap<String, ToolEvidence>,
+    /// About the repository's environment, whichever agent ran into it.
+    #[serde(default)]
+    facts: Facts,
 }
 
 fn load(folder: &Path) -> Evidence {
@@ -59,19 +64,54 @@ pub(crate) fn left_out(folder: &Path, agent: &str, repos: &[String]) -> Vec<Stri
     each.fold(first, |all, one| all.intersection(&one).cloned().collect::<BTreeSet<_>>()).into_iter().collect()
 }
 
-/// Learn from a session that ended, in each repository it worked in.
-pub(crate) fn learn(folder: &Path, agent: &str, repos: &[String], session: &Session) -> std::io::Result<()> {
+/// The facts to give a launch in these repositories (ECON-4): by
+/// repository, each fact's id and text.
+pub(crate) fn given(folder: &Path, repos: &[String]) -> Vec<(String, String, String)> {
+    let _held = LOCK.lock();
+    let evidence = load(folder);
+    repos
+        .iter()
+        .filter_map(|key| Some((key, evidence.repos.get(key)?)))
+        .flat_map(|(key, r)| r.facts.given().into_iter().map(move |(id, text)| (key.clone(), id, text)))
+        .collect()
+}
+
+/// A repository's facts, as Notes shows them.
+pub(crate) fn facts(folder: &Path, repo: &str) -> Vec<super::facts::LearnedFact> {
+    let _held = LOCK.lock();
+    load(folder).repos.remove(repo).map(|r| r.facts.shown()).unwrap_or_default()
+}
+
+/// Forget one of a repository's facts for good (ECON-5). False when it has
+/// no such fact.
+pub(crate) fn forget(folder: &Path, repo: &str, id: &str) -> std::io::Result<bool> {
     let _held = LOCK.lock();
     let mut evidence = load(folder);
+    let forgotten = evidence.repos.get_mut(repo).is_some_and(|r| r.facts.forget(id));
+    if forgotten {
+        save(folder, &evidence)?;
+    }
+    Ok(forgotten)
+}
+
+/// Learn from a session that ended, in each repository it worked in:
+/// which tools it used, what its commands ran into, and which of the facts
+/// it was given (`given`) it was about.
+pub(crate) fn learn(
+    folder: &Path,
+    agent: &str,
+    repos: &[String],
+    session: &Session,
+    observed: &[Observation],
+    given: &BTreeSet<String>,
+) -> std::io::Result<()> {
+    let _held = LOCK.lock();
+    let mut evidence = load(folder);
+    let at = code_villain_time::Timestamp::now().as_millisecond();
     for key in repos {
-        evidence
-            .repos
-            .entry(key.clone())
-            .or_default()
-            .tools
-            .entry(agent.to_string())
-            .or_default()
-            .after_session(session);
+        let repo = evidence.repos.entry(key.clone()).or_default();
+        repo.tools.entry(agent.to_string()).or_default().after_session(session);
+        repo.facts.after_session(observed, given, at);
     }
     save(folder, &evidence)
 }
@@ -87,7 +127,7 @@ mod tests {
     }
 
     fn quiet() -> Session {
-        Session { prompts: 3, used: ["Bash".to_string()].into_iter().collect() }
+        Session { prompts: 3, used: ["Bash".to_string()].into_iter().collect(), ..Session::default() }
     }
 
     #[test]
@@ -95,12 +135,13 @@ mod tests {
         let folder = temp_dir();
         let (api, web) = ("github.com/acme/api".to_string(), "github.com/acme/web".to_string());
         for _ in 0..5 {
-            learn(&folder, "claude", std::slice::from_ref(&api), &quiet()).unwrap();
+            learn(&folder, "claude", std::slice::from_ref(&api), &quiet(), &[], &BTreeSet::new()).unwrap();
         }
-        let used_skill = Session { prompts: 3, used: ["Skill".to_string()].into_iter().collect() };
-        learn(&folder, "claude", std::slice::from_ref(&web), &used_skill).unwrap();
+        let used_skill =
+            Session { prompts: 3, used: ["Skill".to_string()].into_iter().collect(), ..Session::default() };
+        learn(&folder, "claude", std::slice::from_ref(&web), &used_skill, &[], &BTreeSet::new()).unwrap();
         for _ in 0..5 {
-            learn(&folder, "claude", std::slice::from_ref(&web), &quiet()).unwrap();
+            learn(&folder, "claude", std::slice::from_ref(&web), &quiet(), &[], &BTreeSet::new()).unwrap();
         }
         assert!(left_out(&folder, "claude", std::slice::from_ref(&api)).contains(&"Skill".to_string()));
         let both = left_out(&folder, "claude", &[api.clone(), web.clone()]);
@@ -114,7 +155,7 @@ mod tests {
     fn an_unreadable_file_is_kept_aside_and_learning_starts_again() {
         let folder = temp_dir();
         std::fs::write(folder.join(FILE), "{ not json").unwrap();
-        learn(&folder, "claude", &["r".to_string()], &quiet()).unwrap();
+        learn(&folder, "claude", &["r".to_string()], &quiet(), &[], &BTreeSet::new()).unwrap();
         let kept = std::fs::read_dir(&folder)
             .unwrap()
             .flatten()

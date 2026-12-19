@@ -2562,6 +2562,15 @@ body.dragging * {
 .repo-note.stale .note-text {
   color: var(--status-warn-ink);
 }
+.repo-notes-head {
+  margin: 10px 0 2px;
+  color: var(--faint);
+  font-size: var(--type-ui-small-size);
+}
+/* Still being learned: no session is told it yet. */
+.repo-note.learning .note-text {
+  color: var(--muted);
+}
 .repo-note-edit {
   display: flex;
   flex-direction: column;
