@@ -7,7 +7,6 @@ publish.workspace = true
 
 [dependencies]
 futures.workspace = true
-globset.workspace = true
 regex.workspace = true
 reqwest.workspace = true
 serde.workspace = true

@@ -14,7 +14,6 @@ aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sy
 base64 = "0.23"
 code-villain-time = { path = "../../kit/time", features = ["sqlx", "ts"] }
 futures = "0.3"
-globset = "0.4"
 getrandom = "0.4"
 hex = "0.4"
 hmac = "0.13"

@@ -7,8 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use globset::{Glob, GlobSet, GlobSetBuilder};
-use regex::RegexBuilder;
+use regex::{Regex, RegexBuilder};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::Mutex;
@@ -259,18 +258,76 @@ pub fn matches_any(globs: &[String], path: &str) -> bool {
     }
 }
 
-fn glob_set(globs: &[String]) -> Result<Option<GlobSet>, RepoError> {
+/// The globs as one pattern, read as globset read them: `*` and `?` cross
+/// `/`, `**/` may match no folder, `[!…]` is a negated class and `{a,b}`
+/// either. `None` when there are none.
+fn glob_set(globs: &[String]) -> Result<Option<Regex>, RepoError> {
     if globs.is_empty() {
         return Ok(None);
     }
-    let mut builder = GlobSetBuilder::new();
-    for glob in globs {
-        builder.add(Glob::new(glob).map_err(|e| RepoError(format!("invalid glob {glob:?}: {e}")))?);
-    }
-    builder
-        .build()
+    let any = globs
+        .iter()
+        .map(|glob| glob_pattern(glob))
+        .collect::<Result<Vec<_>, _>>()?
+        .join("|");
+    Regex::new(&format!("^(?:{any})$"))
         .map(Some)
         .map_err(|e| RepoError(e.to_string()))
+}
+
+fn glob_pattern(glob: &str) -> Result<String, RepoError> {
+    let invalid = |why: &str| RepoError(format!("invalid glob {glob:?}: {why}"));
+    let mut out = String::new();
+    let mut chars = glob.chars().peekable();
+    let mut braces = 0;
+    while let Some(c) = chars.next() {
+        match c {
+            '*' if chars.peek() == Some(&'*') => {
+                chars.next();
+                if chars.peek() == Some(&'/') {
+                    chars.next();
+                    out.push_str("(?:.*/)?");
+                } else {
+                    out.push_str(".*");
+                }
+            }
+            '*' => out.push_str(".*"),
+            '?' => out.push('.'),
+            '[' => {
+                out.push('[');
+                if matches!(chars.peek(), Some('!' | '^')) {
+                    chars.next();
+                    out.push('^');
+                }
+                loop {
+                    match chars.next() {
+                        Some(']') => break,
+                        Some(c @ ('\\' | '[' | '&' | '~' | '|')) => {
+                            out.push('\\');
+                            out.push(c);
+                        }
+                        Some(c) => out.push(c),
+                        None => return Err(invalid("unclosed character class")),
+                    }
+                }
+                out.push(']');
+            }
+            '{' => {
+                braces += 1;
+                out.push_str("(?:");
+            }
+            ',' if braces > 0 => out.push('|'),
+            '}' if braces > 0 => {
+                braces -= 1;
+                out.push(')');
+            }
+            c => out.push_str(&regex::escape(&c.to_string())),
+        }
+    }
+    if braces > 0 {
+        return Err(invalid("unclosed alternation"));
+    }
+    Ok(out)
 }
 
 async fn git(root: &Path, args: &[&str]) -> Result<String, RepoError> {
@@ -365,6 +422,25 @@ fn cut(mut text: String, max: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn globs_read_as_globset_read_them() {
+        let set = |g: &str| glob_set(&[g.to_string()]).unwrap().unwrap();
+        assert!(set("src/**/*.rs").is_match("src/main.rs"));
+        assert!(set("src/**/*.rs").is_match("src/a/b/c.rs"));
+        assert!(!set("src/**/*.rs").is_match("lib/a.rs"));
+        assert!(set("*.rs").is_match("a/b.rs"));
+        assert!(set("docs/**").is_match("docs/a/b.md"));
+        assert!(set("a?c.[!x]s").is_match("abc.ts"));
+        assert!(!set("a?c.[!x]s").is_match("abc.xs"));
+        assert!(set("app.{ts,tsx}").is_match("app.tsx"));
+        assert!(!set("app.{ts,tsx}").is_match("app.js"));
+        assert!(set("a+b(1).md").is_match("a+b(1).md"));
+        assert!(glob_set(&["[ab".to_string()]).is_err());
+        assert!(glob_set(&["{a,b".to_string()]).is_err());
+        assert!(matches_any(&["x/*".into(), "y/*".into()], "y/z"));
+        assert!(matches_any(&[], "anything"));
+    }
+
     use std::process::Command as StdCommand;
 
     use super::*;
