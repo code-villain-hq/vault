@@ -6,7 +6,7 @@
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use layer_domain::{
     Actor, MemberInfo, ModelKind, Role, SyncAction, UpdateAccessRequest, UpdateMemberRequest,
     UserInfo,
@@ -27,7 +27,7 @@ type MemberRow = (
     String,
     String,
     String,
-    DateTime<Utc>,
+    Timestamp,
     Vec<Uuid>,
     Option<String>,
 );

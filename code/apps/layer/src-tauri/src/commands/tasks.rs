@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::Utc;
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 
@@ -94,7 +94,7 @@ pub async fn list_tasks(
 
 pub(crate) fn list_tasks_inner(state: &AppState, focus: Option<String>) -> Vec<TaskView> {
     let panes = state.ptys.list(None);
-    let busy = busy_tasks(&panes, Utc::now());
+    let busy = busy_tasks(&panes, Timestamp::now());
     let running: std::collections::HashSet<&str> =
         panes.iter().filter(|p| p.running).map(|p| p.task_id.as_str()).collect();
     let mut pane_counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
@@ -482,7 +482,7 @@ pub(crate) fn new_task(state: &AppState, req: NewTask) -> Result<Task> {
         branch,
         issue_key: req.issue_key.clone(),
         issue_url: req.issue_url.clone(),
-        created_at: Utc::now(),
+        created_at: Timestamp::now(),
         ticket_stage: None,
         chat: None,
         review: None,
@@ -1034,7 +1034,7 @@ fn delete_task_inner(state: &AppState, id: String, force: bool, finished: bool) 
     }
     let _ = std::fs::remove_dir(&task.root);
 
-    let done = crate::runs::task_done(&state.config.read(), &id, finished, chrono::Utc::now());
+    let done = crate::runs::task_done(&state.config.read(), &id, finished, code_villain_time::Timestamp::now());
     state.config.update(|c| {
         c.tasks.retain(|t| t.id != id);
         c.task_details.remove(&id);

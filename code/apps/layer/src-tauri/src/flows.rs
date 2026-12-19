@@ -378,7 +378,7 @@ impl Flows {
     /// never write over each other. Blocking: only from `commands::blocking`.
     fn change<T>(&self, f: impl FnOnce(&mut Book, i64) -> Result<T>) -> Result<T> {
         let mut book = self.book.lock();
-        let out = f(&mut book, chrono::Utc::now().timestamp_millis())?;
+        let out = f(&mut book, code_villain_time::Timestamp::now().as_millisecond())?;
         crate::config::write_whole(&self.path, &book.to_json()?)?;
         Ok(out)
     }

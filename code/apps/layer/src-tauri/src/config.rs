@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 
@@ -55,7 +55,7 @@ pub struct Task {
     pub issue_key: Option<String>,
     #[serde(default)]
     pub issue_url: Option<String>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// The last stage its ticket was moved for, "review" or "merged" (TKT-8),
     /// so each is done once and a ticket moved by hand afterwards stays put.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -183,7 +183,7 @@ pub struct LegacyWorkspace {
     pub issue_key: Option<String>,
     #[serde(default)]
     pub issue_url: Option<String>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 /// A pane that was open when the app last closed, so it can be put back.

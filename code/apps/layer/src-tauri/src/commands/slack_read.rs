@@ -296,17 +296,17 @@ async fn channel_id(api: &BotApi, channel: &str) -> Result<String> {
 
 /// When Slack's `oldest`/`latest` wants: epoch seconds. Takes a date, an
 /// RFC 3339 time, epoch seconds as they are, or how long before `now`.
-fn slack_time(at: &str, now: chrono::DateTime<chrono::Utc>) -> Result<String> {
+fn slack_time(at: &str, now: code_villain_time::Timestamp) -> Result<String> {
     let at = at.trim();
     if at.chars().all(|c| c.is_ascii_digit() || c == '.') && at.chars().any(|c| c.is_ascii_digit()) {
         return Ok(at.to_string());
     }
-    if let Ok(t) = chrono::DateTime::parse_from_rfc3339(at) {
-        return Ok(t.timestamp().to_string());
+    if let Ok(t) = at.parse::<code_villain_time::Timestamp>() {
+        return Ok(t.as_second().to_string());
     }
-    if let Ok(d) = chrono::NaiveDate::parse_from_str(at, "%Y-%m-%d") {
-        if let Some(t) = d.and_hms_opt(0, 0, 0) {
-            return Ok(t.and_utc().timestamp().to_string());
+    if let Ok(d) = at.parse::<code_villain_time::Date>() {
+        if let Ok(t) = d.to_zoned_datetime(code_villain_time::TimeZone::UTC) {
+            return Ok(t.timestamp().as_second().to_string());
         }
     }
     let (n, unit) = at.split_at(at.len().saturating_sub(1));
@@ -318,7 +318,7 @@ fn slack_time(at: &str, now: chrono::DateTime<chrono::Utc>) -> Result<String> {
         _ => 0,
     };
     match n.parse::<i64>() {
-        Ok(n) if secs > 0 && n >= 0 => Ok((now.timestamp() - n * secs).to_string()),
+        Ok(n) if secs > 0 && n >= 0 => Ok((now.as_second() - n * secs).to_string()),
         _ => Err(Error::Other(format!("cannot read the time {at:?}: give 2026-11-01, an RFC 3339 time, or 7d"))),
     }
 }
@@ -328,8 +328,8 @@ fn when(ts: &str) -> String {
     ts.split('.')
         .next()
         .and_then(|s| s.parse::<i64>().ok())
-        .and_then(|s| chrono::DateTime::from_timestamp(s, 0))
-        .map(|t| t.to_rfc3339())
+        .and_then(|s| code_villain_time::Timestamp::from_second(s).ok())
+        .map(|t| t.to_string())
         .unwrap_or_default()
 }
 
@@ -380,7 +380,7 @@ async fn message(api: &BotApi, names: &mut Names, m: &Value) -> Value {
 async fn history(api: &BotApi, names: &mut Names, args: &Value) -> Result<Value> {
     let channel =
         channel_id(api, text_arg(args, "channel").ok_or_else(|| Error::Other("give `channel`".into()))?).await?;
-    let now = chrono::Utc::now();
+    let now = code_villain_time::Timestamp::now();
     let oldest = text_arg(args, "oldest").map(|t| slack_time(t, now)).transpose()?;
     let latest = text_arg(args, "latest").map(|t| slack_time(t, now)).transpose()?;
     let limit = args.get("limit").and_then(Value::as_u64).map_or(200, |n| n.clamp(1, HISTORY_MAX as u64)) as usize;
@@ -536,12 +536,12 @@ mod tests {
 
     #[test]
     fn times_are_read_as_dates_times_epochs_or_how_long_ago() {
-        let now = chrono::DateTime::parse_from_rfc3339("2026-12-11T12:00:00Z").unwrap().to_utc();
+        let now: code_villain_time::Timestamp = "2026-12-11T12:00:00Z".parse().unwrap();
         assert_eq!(slack_time("1758271234.567890", now).unwrap(), "1758271234.567890");
         assert_eq!(slack_time("2026-12-01", now).unwrap(), "1796083200");
-        assert_eq!(slack_time("2026-12-11T11:00:00Z", now).unwrap(), (now.timestamp() - 3600).to_string());
-        assert_eq!(slack_time("7d", now).unwrap(), (now.timestamp() - 7 * 86_400).to_string());
-        assert_eq!(slack_time("30m", now).unwrap(), (now.timestamp() - 1800).to_string());
+        assert_eq!(slack_time("2026-12-11T11:00:00Z", now).unwrap(), (now.as_second() - 3600).to_string());
+        assert_eq!(slack_time("7d", now).unwrap(), (now.as_second() - 7 * 86_400).to_string());
+        assert_eq!(slack_time("30m", now).unwrap(), (now.as_second() - 1800).to_string());
         assert!(slack_time("last tuesday", now).is_err());
         assert!(slack_time("7y", now).is_err());
     }
@@ -556,7 +556,7 @@ mod tests {
 
     #[test]
     fn slacks_ts_reads_as_a_time() {
-        assert_eq!(when("1796083200.000100"), "2026-12-01T00:00:00+00:00");
+        assert_eq!(when("1796083200.000100"), "2026-12-01T00:00:00Z");
         assert_eq!(when(""), "");
     }
 }

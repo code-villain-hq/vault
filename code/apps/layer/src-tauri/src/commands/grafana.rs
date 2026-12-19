@@ -2,7 +2,7 @@
 //! (§23). The tools are defined here rather than in `mcp.rs`, as the
 //! browser's are, and `mcp.rs` hands them their calls.
 
-use chrono::Utc;
+use code_villain_time::Timestamp;
 use serde_json::{json, Value};
 use tauri::{AppHandle, State};
 
@@ -175,7 +175,7 @@ fn only(loki: &[Datasource]) -> Result<String> {
 /// `from` and `to` in nanoseconds, the named ones over the link's (OBS-3),
 /// the last hour over nothing (OBS-7).
 fn range(args: &Value, link_from: Option<String>, link_to: Option<String>) -> Result<(i64, i64)> {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let from = arg(args, "from").map(str::to_string).or(link_from).unwrap_or_else(|| "now-1h".into());
     let to = arg(args, "to").map(str::to_string).or(link_to).unwrap_or_else(|| "now".into());
     let (from, to) = (grafana::parse_time(&from, now)?, grafana::parse_time(&to, now)?);

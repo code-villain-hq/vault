@@ -56,7 +56,7 @@ async fn read_all(app: &AppHandle) {
     let state = app.state::<AppState>();
     let signals = app.state::<Signals>();
     let sources = sources(&state);
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = code_villain_time::Timestamp::now().as_millisecond();
     let (loki, from_posthog): (Vec<_>, Vec<_>) = sources.iter().cloned().partition(|s| s.2.kind == SignalKind::Loki);
     if !loki.is_empty() {
         match connect(&state).await {

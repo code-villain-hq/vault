@@ -8,7 +8,7 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use chrono::Utc;
+use code_villain_time::Timestamp;
 
 use super::{Pane, PtyManager};
 use crate::error::Result;
@@ -43,9 +43,9 @@ impl PtyManager {
         let pane = self.get(id)?;
         let watched = pane.watched.load(Ordering::Acquire);
         let mut meta = pane.meta.lock();
-        let before = meta.activity(watched, Utc::now());
-        meta.seen_at = Utc::now();
-        Ok(meta.activity(watched, Utc::now()) != before)
+        let before = meta.activity(watched, Timestamp::now());
+        meta.seen_at = Timestamp::now();
+        Ok(meta.activity(watched, Timestamp::now()) != before)
     }
 }
 

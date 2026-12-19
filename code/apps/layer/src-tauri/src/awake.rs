@@ -74,7 +74,7 @@ mod tests {
     use crate::commands::CHAT_TASK_ID;
 
     fn pane(kind: PaneKind, task_id: &str, activity: Activity) -> (PaneInfo, bool) {
-        let now = chrono::Utc::now();
+        let now = code_villain_time::Timestamp::now();
         let info = PaneInfo {
             id: "p".into(),
             task_id: task_id.into(),

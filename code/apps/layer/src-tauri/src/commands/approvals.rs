@@ -307,7 +307,7 @@ pub(crate) async fn gate(
         what: kind.what().into(),
         detail: detail_of(tool, args),
         once: scope.is_none(),
-        at: chrono::Utc::now().timestamp_millis(),
+        at: code_villain_time::Timestamp::now().as_millisecond(),
     });
     if new {
         let _ = app.emit("approvals:changed", book.pending());

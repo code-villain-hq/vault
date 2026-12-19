@@ -310,7 +310,7 @@ async fn save_shot(task: &str, data: &str) -> Result<std::path::PathBuf> {
         .decode(data)
         .map_err(|e| Error::Other(format!("the screenshot could not be read: {e}")))?;
     let dir = std::env::temp_dir().join("villain-layer-screenshots").join(task.replace(['/', '\\'], "-"));
-    let path = dir.join(format!("{}.jpg", chrono::Utc::now().format("%Y%m%d-%H%M%S%.3f")));
+    let path = dir.join(format!("{}.jpg", code_villain_time::Timestamp::now().strftime("%Y%m%d-%H%M%S%.3f")));
     let file = path.clone();
     crate::commands::off_runtime(move || {
         std::fs::create_dir_all(&dir)?;

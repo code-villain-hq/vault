@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -21,8 +21,8 @@ pub struct LogSource {
     /// Agents read only under it. Empty, or ending in `/`.
     pub prefix: String,
     pub athena: Option<AthenaTable>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// The Athena table over a log source's files, for querying them.

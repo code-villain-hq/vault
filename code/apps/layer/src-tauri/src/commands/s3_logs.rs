@@ -163,7 +163,7 @@ pub const DEFAULT_DAILY_GB: u64 = 10;
 /// What each source's queries scanned today, by source id. Kept in memory:
 /// counted from when the app started that day.
 struct Scanned {
-    day: Option<chrono::NaiveDate>,
+    day: Option<code_villain_time::Date>,
     by_source: Vec<(String, u64)>,
 }
 
@@ -171,7 +171,7 @@ static SCANNED: Mutex<Scanned> = Mutex::new(Scanned { day: None, by_source: Vec:
 
 /// Today's scans, by source id, a new day starting from nothing.
 pub fn scanned_today() -> HashMap<String, u64> {
-    let today = chrono::Local::now().date_naive();
+    let today = code_villain_time::Date::today_in(&code_villain_time::TimeZone::system());
     let mut s = SCANNED.lock();
     if s.day != Some(today) {
         *s = Scanned { day: Some(today), by_source: Vec::new() };
@@ -483,7 +483,8 @@ mod tests {
         assert!(said.contains("1.2 GB today") && said.contains("daily limit of 1 GB"), "{said}");
         let default = AthenaTable { daily_limit_gb: None, ..one_gb };
         assert!(within_limit(&s, &default).is_ok(), "the default is {DEFAULT_DAILY_GB} GB");
-        SCANNED.lock().day = chrono::Local::now().date_naive().pred_opt();
+        SCANNED.lock().day =
+            code_villain_time::Date::today_in(&code_villain_time::TimeZone::system()).add_days(-1).ok();
         assert_eq!(scanned_today().get(&s.id), None, "a new day starts from nothing");
     }
 

@@ -9,7 +9,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use chrono::{DateTime, Datelike, Days, Local, NaiveDate, NaiveDateTime, TimeZone, Utc, Weekday};
+use code_villain_time::jiff::tz::AmbiguousOffset;
+use code_villain_time::{civil, SignedDuration, Span, TimeZone, Timestamp, ZonedDateTime};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Runtime};
@@ -24,7 +25,7 @@ const STARTED_KEPT: usize = 500;
 const HANDED_KEPT: usize = 30;
 /// A run started this long after its time caught up (ROUT-6): Layer was
 /// closed or the Mac asleep. Under it, the pass was only a few seconds late.
-const LATE_AFTER: chrono::Duration = chrono::Duration::minutes(2);
+const LATE_AFTER: SignedDuration = SignedDuration::from_mins(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -125,7 +126,7 @@ pub struct Routine {
     pub on: bool,
     /// The newest time it was due that has been dealt with: run, skipped,
     /// or passed while it was off or being made (ROUT-5).
-    pub last_due: Option<DateTime<Utc>>,
+    pub last_due: Option<Timestamp>,
     pub starts: Starts,
     /// On a ticket: the tracker's project (a Jira project key, or a
     /// workspace repository as `owner/name`) and the label (ROUT-13).
@@ -142,7 +143,7 @@ pub struct Routine {
     pub waiting: Vec<Waiting>,
     /// The last read found more than it reads at once.
     pub more: bool,
-    pub read_at: Option<DateTime<Utc>>,
+    pub read_at: Option<Timestamp>,
     /// Why the last read failed; empty when it worked.
     pub read_error: String,
     /// The next read is a snapshot for `held`, not tickets to start.
@@ -232,8 +233,8 @@ pub struct Run {
     pub routine_id: String,
     /// The time it was due at; none for Run now.
     #[serde(default)]
-    pub due: Option<DateTime<Utc>>,
-    pub started: DateTime<Utc>,
+    pub due: Option<Timestamp>,
+    pub started: Timestamp,
     #[serde(default)]
     pub caught_up: bool,
     /// Its chat's folder, which its conversation is kept by (CHAT-1).
@@ -251,7 +252,7 @@ pub struct Run {
     #[serde(default)]
     pub said: String,
     #[serde(default)]
-    pub ended: Option<DateTime<Utc>>,
+    pub ended: Option<Timestamp>,
     /// On a ticket: its key and title, and the task it started (ROUT-20).
     #[serde(default)]
     pub ticket: Option<String>,
@@ -294,7 +295,7 @@ pub struct Routines {
 pub struct RoutineView {
     #[serde(flatten)]
     pub routine: Routine,
-    pub next: Option<DateTime<Utc>>,
+    pub next: Option<Timestamp>,
 }
 
 /// What the window is sent: every routine and every run kept.
@@ -306,13 +307,13 @@ pub struct View {
 
 impl Routines {
     pub fn view(&self) -> View {
-        let now = Local::now();
+        let now = ZonedDateTime::now();
         let routines = self
             .routines
             .iter()
             .map(|r| RoutineView {
                 routine: r.clone(),
-                next: r.on.then(|| next_due(r, &now)).flatten().map(|t| t.with_timezone(&Utc)),
+                next: r.on.then(|| next_due(r, &now)).flatten().map(|t| t.timestamp().into()),
             })
             .collect();
         View { routines, runs: self.runs.clone() }
@@ -355,7 +356,7 @@ impl Routines {
     /// task stays as it was: its task's agent is put back with the task,
     /// and the pass finds it again.
     fn stop_left_over(&mut self) {
-        let now = Utc::now();
+        let now = Timestamp::now();
         for run in self.runs.iter_mut().filter(|r| r.state.live()) {
             if run.task_id.is_some() {
                 run.pane_id = None;
@@ -379,15 +380,18 @@ pub fn parse_at(at: &str) -> Option<(u32, u32)> {
 }
 
 /// Its times on one day, earliest first.
-fn times_on(r: &Routine, day: NaiveDate) -> Vec<NaiveDateTime> {
+fn times_on(r: &Routine, day: civil::Date) -> Vec<civil::DateTime> {
     let (hour, minute) = parse_at(&r.at).unwrap_or((8, 0));
-    let at = |h: u32| day.and_hms_opt(h, minute, 0);
-    let workday = !matches!(day.weekday(), Weekday::Sat | Weekday::Sun);
+    let at = |h: u32| {
+        let time = civil::Time::new(i8::try_from(h).ok()?, i8::try_from(minute).ok()?, 0, 0).ok()?;
+        Some(day.to_datetime(time))
+    };
+    let workday = !matches!(day.weekday(), civil::Weekday::Saturday | civil::Weekday::Sunday);
     match r.every {
         Every::Hourly => (0..24).filter_map(at).collect(),
         Every::Daily => at(hour).into_iter().collect(),
         Every::Weekdays if workday => at(hour).into_iter().collect(),
-        Every::Weekly if day.weekday().num_days_from_monday() == u32::from(r.weekday.min(6)) => {
+        Every::Weekly if day.weekday().to_monday_zero_offset() == r.weekday.min(6) as i8 => {
             at(hour).into_iter().collect()
         }
         Every::Weekdays | Every::Weekly => Vec::new(),
@@ -396,37 +400,45 @@ fn times_on(r: &Routine, day: NaiveDate) -> Vec<NaiveDateTime> {
 
 /// The latest time it was due at or before `now`. A time that does not
 /// exist on the day the clocks go forward is passed over.
-pub fn latest_due<Tz: TimeZone>(r: &Routine, now: &DateTime<Tz>) -> Option<DateTime<Tz>> {
-    let tz = now.timezone();
-    let today = now.naive_local().date();
-    (0..=8).filter_map(|back| today.checked_sub_days(Days::new(back))).find_map(|day| {
-        times_on(r, day).into_iter().rev().filter_map(|t| tz.from_local_datetime(&t).earliest()).find(|t| t <= now)
+pub fn latest_due(r: &Routine, now: &ZonedDateTime) -> Option<ZonedDateTime> {
+    let today = now.date();
+    (0..=8).filter_map(|back| today.checked_sub(Span::new().days(back)).ok()).find_map(|day| {
+        times_on(r, day).into_iter().rev().filter_map(|t| on_the_clock(now.time_zone(), t)).find(|t| t <= now)
     })
 }
 
 /// The first time it is due after `now`.
-pub fn next_due<Tz: TimeZone>(r: &Routine, now: &DateTime<Tz>) -> Option<DateTime<Tz>> {
-    let tz = now.timezone();
-    let today = now.naive_local().date();
-    (0..=8).filter_map(|ahead| today.checked_add_days(Days::new(ahead))).find_map(|day| {
-        times_on(r, day).into_iter().filter_map(|t| tz.from_local_datetime(&t).earliest()).find(|t| t > now)
-    })
+pub fn next_due(r: &Routine, now: &ZonedDateTime) -> Option<ZonedDateTime> {
+    let today = now.date();
+    (0..=8)
+        .filter_map(|ahead| today.checked_add(Span::new().days(ahead)).ok())
+        .find_map(|day| times_on(r, day).into_iter().filter_map(|t| on_the_clock(now.time_zone(), t)).find(|t| t > now))
+}
+
+/// A time on the clock in `zone`: none when the clocks skip it, the earlier
+/// when they go back over it.
+fn on_the_clock(zone: &TimeZone, time: civil::DateTime) -> Option<ZonedDateTime> {
+    let ambiguous = zone.to_ambiguous_zoned_datetime(time);
+    if matches!(ambiguous.offset(), AmbiguousOffset::Gap { .. }) {
+        return None;
+    }
+    ambiguous.earlier().ok()
 }
 
 /// A routine made, turned on or given another time waits for its next
 /// time: the ones already past are dealt with (ROUT-5).
-pub fn settle<Tz: TimeZone>(r: &mut Routine, now: &DateTime<Tz>) {
-    r.last_due = latest_due(r, now).map(|t| t.with_timezone(&Utc));
+pub fn settle(r: &mut Routine, now: &ZonedDateTime) {
+    r.last_due = latest_due(r, now).map(|t| t.timestamp().into());
 }
 
 /// Whether it is due now: the time it was due at, and whether that was a
 /// while ago (ROUT-6). However many times passed, it is due once, and that
 /// time is then dealt with.
-pub fn take_due<Tz: TimeZone>(r: &mut Routine, now: &DateTime<Tz>) -> Option<(DateTime<Utc>, bool)> {
+pub fn take_due(r: &mut Routine, now: &ZonedDateTime) -> Option<(Timestamp, bool)> {
     if !r.on {
         return None;
     }
-    let due = latest_due(r, now)?.with_timezone(&Utc);
+    let due: Timestamp = latest_due(r, now)?.timestamp().into();
     let Some(last) = r.last_due else {
         // Never settled (a hand-edited file): from now on, not at once.
         r.last_due = Some(due);
@@ -436,7 +448,7 @@ pub fn take_due<Tz: TimeZone>(r: &mut Routine, now: &DateTime<Tz>) -> Option<(Da
         return None;
     }
     r.last_due = Some(due);
-    Some((due, now.with_timezone(&Utc) - due > LATE_AFTER))
+    Some((due, Timestamp::from(now.timestamp()) - due > LATE_AFTER))
 }
 
 struct Kept {
@@ -514,10 +526,12 @@ pub fn read<R: Runtime, T>(app: &AppHandle<R>, folder: &Path, f: impl FnOnce(&Ro
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::FixedOffset;
+    use code_villain_time::jiff::tz;
 
-    fn at(s: &str) -> DateTime<FixedOffset> {
-        DateTime::parse_from_rfc3339(s).unwrap()
+    /// A time in UTC+1, as the tests' clock reads.
+    fn at(s: &str) -> ZonedDateTime {
+        let t: Timestamp = s.parse().unwrap();
+        t.to_zoned_datetime(TimeZone::fixed(tz::offset(1)))
     }
 
     fn routine(every: Every, time: &str) -> Routine {
@@ -569,7 +583,7 @@ mod tests {
         settle(&mut r, &at("2026-11-20T09:00:00+01:00"));
         assert_eq!(take_due(&mut r, &at("2026-11-20T09:00:05+01:00")), None);
         let (due, late) = take_due(&mut r, &at("2026-11-21T08:00:04+01:00")).unwrap();
-        assert_eq!(due, at("2026-11-21T08:00:00+01:00"));
+        assert_eq!(due, Timestamp::from(at("2026-11-21T08:00:00+01:00").timestamp()));
         assert!(!late, "a pass a few seconds after the time is on time");
         assert_eq!(take_due(&mut r, &at("2026-11-21T08:00:09+01:00")), None, "it runs once for its time");
     }
@@ -580,7 +594,7 @@ mod tests {
         settle(&mut r, &at("2026-11-20T09:30:00+01:00"));
         // Closed from 09:30 until 13:10: four times missed, one run.
         let (due, late) = take_due(&mut r, &at("2026-11-20T13:10:00+01:00")).unwrap();
-        assert_eq!(due, at("2026-11-20T13:00:00+01:00"));
+        assert_eq!(due, Timestamp::from(at("2026-11-20T13:00:00+01:00").timestamp()));
         assert!(late);
         assert_eq!(take_due(&mut r, &at("2026-11-20T13:10:05+01:00")), None);
     }
@@ -599,7 +613,7 @@ mod tests {
             id: id.to_string(),
             routine_id: routine.into(),
             due: None,
-            started: Utc::now(),
+            started: Timestamp::now(),
             caught_up: false,
             room: String::new(),
             pane_id: None,
@@ -629,7 +643,7 @@ mod tests {
                 id: "a".into(),
                 routine_id: "r1".into(),
                 due: None,
-                started: Utc::now(),
+                started: Timestamp::now(),
                 caught_up: false,
                 room: "/x".into(),
                 pane_id: Some("p1".into()),

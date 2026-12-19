@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Local, Utc};
+use code_villain_time::{Timestamp, ZonedDateTime};
 use tauri::AppHandle;
 
 use crate::messages::{self, Kind, Level, New};
@@ -68,7 +68,7 @@ struct Seen {
 /// How a live run stands now, and the news it makes. A run that plans
 /// first waits for Go on once its turn ends (ROUT-21); one told to go on by
 /// hand, in its task, goes on.
-fn advance(run: &mut Run, seen: Option<&Seen>, now: DateTime<Utc>) -> Option<News> {
+fn advance(run: &mut Run, seen: Option<&Seen>, now: Timestamp) -> Option<News> {
     if run.state == RunState::Plan {
         if seen.is_some_and(|s| s.running && s.activity == Activity::Working) {
             run.went_on = true;
@@ -85,7 +85,7 @@ fn advance(run: &mut Run, seen: Option<&Seen>, now: DateTime<Utc>) -> Option<New
     Some(news)
 }
 
-fn step(run: &mut Run, seen: Option<&Seen>, now: DateTime<Utc>) -> Option<News> {
+fn step(run: &mut Run, seen: Option<&Seen>, now: Timestamp) -> Option<News> {
     if run.session.is_none() {
         run.session = seen.and_then(|s| s.session.clone());
     }
@@ -114,7 +114,7 @@ fn step(run: &mut Run, seen: Option<&Seen>, now: DateTime<Utc>) -> Option<News> 
     }
 }
 
-fn finish(run: &mut Run, seen: &Seen, now: DateTime<Utc>) -> Option<News> {
+fn finish(run: &mut Run, seen: &Seen, now: Timestamp) -> Option<News> {
     run.state = RunState::Done;
     run.ended = Some(now);
     run.said = seen.said.clone().unwrap_or_default();
@@ -190,7 +190,7 @@ impl RoutineWatch {
                 (p.id.as_str(), seen)
             })
             .collect();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let settled = self.began.elapsed() >= HOLD;
         let (news, mut hidden) = routines::change(app, &folder, |all| {
             let names: HashMap<String, String> = all.routines.iter().map(|r| (r.id.clone(), r.name.clone())).collect();
@@ -250,7 +250,7 @@ impl RoutineWatch {
     }
 
     fn start_due(&self, app: &AppHandle, state: &AppState, folder: &Path) {
-        let now = Local::now();
+        let now = ZonedDateTime::now();
         let due = routines::change(app, folder, |all| {
             let mut due = Vec::new();
             let mut skipped = Vec::new();
@@ -286,8 +286,8 @@ impl RoutineWatch {
 }
 
 /// A time passed while the run before was still at it (ROUT-7).
-fn skip(r: &Routine, at: DateTime<Utc>) -> Run {
-    let now = Utc::now();
+fn skip(r: &Routine, at: Timestamp) -> Run {
+    let now = Timestamp::now();
     Run {
         id: new_id(),
         routine_id: r.id.clone(),
@@ -382,7 +382,7 @@ mod tests {
             id: "a".into(),
             routine_id: "r1".into(),
             due: None,
-            started: Utc::now(),
+            started: Timestamp::now(),
             caught_up: false,
             room: "/x".into(),
             pane_id: Some("p1".into()),
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn a_run_quiet_before_it_has_worked_is_still_starting() {
         let mut r = run();
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Utc::now()), None);
+        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Timestamp::now()), None);
         assert_eq!(r.state, RunState::Working);
         assert_eq!(r.session.as_deref(), Some("s1"), "its conversation is kept as soon as it has one");
     }
@@ -410,8 +410,8 @@ mod tests {
     #[test]
     fn a_run_that_worked_and_went_quiet_is_done_with_what_it_said() {
         let mut r = run();
-        advance(&mut r, Some(&seen(Activity::Working)), Utc::now());
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Utc::now()), Some(News::Done));
+        advance(&mut r, Some(&seen(Activity::Working)), Timestamp::now());
+        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Timestamp::now()), Some(News::Done));
         assert_eq!(r.state, RunState::Done);
         assert_eq!(r.said, "Nothing needs you.");
         assert!(r.ended.is_some());
@@ -420,15 +420,15 @@ mod tests {
     #[test]
     fn a_run_that_asks_is_news_once() {
         let mut r = run();
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Asking)), Utc::now()), Some(News::Asking));
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Asking)), Utc::now()), None);
+        assert_eq!(advance(&mut r, Some(&seen(Activity::Asking)), Timestamp::now()), Some(News::Asking));
+        assert_eq!(advance(&mut r, Some(&seen(Activity::Asking)), Timestamp::now()), None);
         assert_eq!(r.state, RunState::Asking);
     }
 
     #[test]
     fn a_run_whose_pane_has_gone_is_stopped() {
         let mut r = run();
-        assert_eq!(advance(&mut r, None, Utc::now()), None);
+        assert_eq!(advance(&mut r, None, Timestamp::now()), None);
         assert_eq!(r.state, RunState::Stopped);
         assert!(!r.said.is_empty());
     }
@@ -436,20 +436,20 @@ mod tests {
     #[test]
     fn a_run_that_plans_first_waits_for_go_on_when_its_turn_ends() {
         let mut r = Run { plan: true, task_id: Some("t1".into()), ..run() };
-        advance(&mut r, Some(&seen(Activity::Working)), Utc::now());
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Utc::now()), Some(News::Plan));
+        advance(&mut r, Some(&seen(Activity::Working)), Timestamp::now());
+        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Timestamp::now()), Some(News::Plan));
         assert_eq!(r.state, RunState::Plan);
         assert!(r.state.live(), "it counts as at work");
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Utc::now()), None, "news once");
+        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Timestamp::now()), None, "news once");
         assert_eq!(r.state, RunState::Plan);
     }
 
     #[test]
     fn a_plan_told_to_go_on_by_hand_goes_on_and_then_finishes_as_done() {
         let mut r = Run { plan: true, state: RunState::Plan, worked: true, ..run() };
-        advance(&mut r, Some(&seen(Activity::Working)), Utc::now());
+        advance(&mut r, Some(&seen(Activity::Working)), Timestamp::now());
         assert_eq!((r.state, r.went_on), (RunState::Working, true));
-        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Utc::now()), Some(News::Done));
+        assert_eq!(advance(&mut r, Some(&seen(Activity::Idle)), Timestamp::now()), Some(News::Done));
         assert_eq!(r.state, RunState::Done);
     }
 
@@ -464,7 +464,7 @@ mod tests {
 
     #[test]
     fn the_agents_of_a_quiet_routines_tasks_are_heard_only_when_they_ask() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let pane = |id: &str, task: &str, activity| PaneInfo {
             id: id.into(),
             task_id: task.into(),

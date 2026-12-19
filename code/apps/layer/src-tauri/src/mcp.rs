@@ -848,7 +848,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
                 Ok(commands::notes_of(state, &project))
             })
             .await?;
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = code_villain_time::Timestamp::now().as_millisecond();
             Ok(Value::Array(notes.iter().map(|n| commands::note_for_agent(n, now)).collect()))
         }
 
@@ -889,7 +889,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
             let id = required(&args, "id")?.to_string();
             let note = commands::blocking(app.clone(), move |state| commands::check_note_inner(state, &id)).await?;
             crate::notes::changed(app);
-            Ok(commands::note_for_agent(&note, chrono::Utc::now().timestamp_millis()))
+            Ok(commands::note_for_agent(&note, code_villain_time::Timestamp::now().as_millisecond()))
         }
 
         "forget_note" => {

@@ -447,7 +447,7 @@ fn check_inner(state: &AppState, task: &Task, checkout_id: &str, run: Run) -> Re
     if results.is_empty() {
         return Err(Error::Other("the check gave no answer for any requirement".into()));
     }
-    let check = Check { sha, at: chrono::Utc::now().timestamp_millis(), results };
+    let check = Check { sha, at: code_villain_time::Timestamp::now().as_millisecond(), results };
     keep_check(state, task, &repo.folder, &check)?;
     Ok(CheckView { check, stale: false })
 }
@@ -522,7 +522,7 @@ mod tests {
             branch: "ACME-12".into(),
             issue_key: Some("ACME-12".into()),
             issue_url: None,
-            created_at: chrono::Utc::now(),
+            created_at: code_villain_time::Timestamp::now(),
             ticket_stage: None,
             chat: None,
             review: None,

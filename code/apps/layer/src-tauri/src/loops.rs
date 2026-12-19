@@ -16,7 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use parking_lot::Mutex;
 use serde::Serialize;
 use tokio::sync::{Notify, Semaphore};
@@ -79,7 +79,7 @@ pub struct CheckResult {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CheckRun {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// The rounds used before it: 0 for the first check.
     pub round: u32,
     pub results: Vec<CheckResult>,
@@ -94,7 +94,7 @@ pub struct LoopView {
     /// Rounds used: failures sent back to the agent.
     pub round: u32,
     pub rounds: u32,
-    pub started_at: DateTime<Utc>,
+    pub started_at: Timestamp,
     /// The repositories it checks, by folder.
     pub repos: Vec<String>,
     /// The one being checked now.
@@ -210,7 +210,7 @@ impl Loops {
                     phase: Phase::Waiting,
                     round: from.as_ref().map_or(0, |f| f.round),
                     rounds: rounds.clamp(1, MAX_ROUNDS),
-                    started_at: Utc::now(),
+                    started_at: Timestamp::now(),
                     repos: targets.iter().map(|t| t.repo.clone()).collect(),
                     checking: None,
                     note: None,
@@ -575,7 +575,7 @@ async fn go_round<H: Host>(
 /// Keep a run to show, newest first.
 fn record(me: &Shared, round: u32, results: Vec<CheckResult>) {
     let mut view = me.view.lock();
-    view.runs.insert(0, CheckRun { at: Utc::now(), round, results });
+    view.runs.insert(0, CheckRun { at: Timestamp::now(), round, results });
     view.runs.truncate(RUNS_KEPT);
 }
 

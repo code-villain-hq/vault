@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 
 use crate::git;
 use crate::pty::{Activity, PaneInfo, PaneKind};
@@ -83,7 +83,7 @@ pub(super) fn fresh_statuses(dirs: &[PathBuf]) -> Vec<Fresh> {
 /// ended. Longer than the slowest poll (60 s, off the Work view): at 30 s, the
 /// first poll after a turn usually found the task cold already, and showed
 /// the status from before its last edits for another 90 s.
-const SETTLE: TimeDelta = TimeDelta::seconds(75);
+const SETTLE: SignedDuration = SignedDuration::from_secs(75);
 
 /// The tasks whose worktrees may be changing under the user right now: an
 /// agent working, or one that stopped working a moment ago.
@@ -92,7 +92,7 @@ const SETTLE: TimeDelta = TimeDelta::seconds(75);
 /// hours ago, kept its task re-running `git status` in every worktree on
 /// every poll, and panes pile up over a session: the longer the app ran, the
 /// more git it ran for nothing.
-pub(super) fn busy_tasks(panes: &[PaneInfo], now: DateTime<Utc>) -> HashSet<&str> {
+pub(super) fn busy_tasks(panes: &[PaneInfo], now: Timestamp) -> HashSet<&str> {
     panes
         .iter()
         .filter(|p| p.running && p.kind == PaneKind::Agent)
@@ -119,7 +119,7 @@ mod tests {
     use super::*;
 
     fn pane(task: &str, kind: PaneKind, activity: Activity, quiet_secs: i64) -> PaneInfo {
-        let now = Utc::now();
+        let now = Timestamp::now();
         PaneInfo {
             id: format!("{task}-pane"),
             task_id: task.into(),
@@ -130,11 +130,11 @@ mod tests {
             cwd: "/tmp".into(),
             running: true,
             exit_code: None,
-            started_at: now - TimeDelta::hours(3),
+            started_at: now - SignedDuration::from_hours(3),
             last_output_at: now,
             notice: None,
             activity,
-            activity_since: now - TimeDelta::seconds(quiet_secs),
+            activity_since: now - SignedDuration::from_secs(quiet_secs),
             topic: None,
             acp: false,
             loop_said: None,
@@ -152,7 +152,7 @@ mod tests {
             pane("just-done", PaneKind::Agent, Done, 5),
         ];
 
-        let busy = busy_tasks(&panes, Utc::now());
+        let busy = busy_tasks(&panes, Timestamp::now());
 
         let mut busy: Vec<&str> = busy.into_iter().collect();
         busy.sort();

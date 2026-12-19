@@ -2,7 +2,6 @@
 //! agent is told when a thread is handed to it. Pure: the tests drive it
 //! with events as Slack sends them.
 
-use chrono::{Local, TimeZone};
 use serde_json::Value;
 
 use crate::integrations::slack_bot::{from_slack, ThreadMessage};
@@ -279,8 +278,8 @@ fn when(ts: &str) -> String {
     ts.split('.')
         .next()
         .and_then(|s| s.parse::<i64>().ok())
-        .and_then(|secs| Local.timestamp_opt(secs, 0).single())
-        .map(|t| t.format("%Y-%m-%d %H:%M").to_string())
+        .and_then(|secs| code_villain_time::Timestamp::from_second(secs).ok())
+        .map(|t| t.to_zoned_datetime(code_villain_time::TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string())
         .unwrap_or_else(|| ts.to_string())
 }
 

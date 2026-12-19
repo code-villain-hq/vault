@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -16,8 +16,8 @@ pub struct AgentModel {
     /// workspace.
     pub agent_id: String,
     pub models: Vec<ModelChoice>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

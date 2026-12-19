@@ -72,7 +72,7 @@ impl Limits {
 }
 
 fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    code_villain_time::Timestamp::now().as_millisecond()
 }
 
 fn keep(app: &AppHandle, limits: PlanLimits) {
@@ -156,7 +156,7 @@ fn epoch_ms(v: Option<&Value>) -> Option<i64> {
         Value::Number(n) => n.as_f64()?,
         Value::String(s) => match s.trim().parse::<f64>() {
             Ok(n) => n,
-            Err(_) => return chrono::DateTime::parse_from_rfc3339(s.trim()).ok().map(|d| d.timestamp_millis()),
+            Err(_) => return s.trim().parse::<code_villain_time::Timestamp>().ok().map(|d| d.as_millisecond()),
         },
         _ => return None,
     };

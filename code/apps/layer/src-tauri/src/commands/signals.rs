@@ -102,7 +102,12 @@ fn range_ms(range: &str) -> i64 {
 pub async fn signals_view(app: AppHandle, range: String) -> Result<SignalsView> {
     let signals = app.clone();
     blocking(app, move |state| {
-        Ok(view(state, &signals.state::<Signals>(), range_ms(&range), chrono::Utc::now().timestamp_millis()))
+        Ok(view(
+            state,
+            &signals.state::<Signals>(),
+            range_ms(&range),
+            code_villain_time::Timestamp::now().as_millisecond(),
+        ))
     })
     .await
 }
@@ -230,7 +235,7 @@ pub async fn signal_dismiss(app: AppHandle, id: String, dismissed: bool) -> Resu
             let mut kept = signals.kept.lock();
             let p =
                 kept.problems.get_mut(&id).ok_or_else(|| Error::Other("That problem is no longer there.".into()))?;
-            p.dismissed_at = dismissed.then(|| chrono::Utc::now().timestamp_millis());
+            p.dismissed_at = dismissed.then(|| code_villain_time::Timestamp::now().as_millisecond());
             p.back_from_dismissed = false;
         }
         signals.save();
@@ -308,7 +313,7 @@ pub async fn set_signal_sources(app: AppHandle, project_id: String, sources: Vec
     if !loki.is_empty() {
         let (client, cfg) = grafana_client(&state)?;
         let uid = signals::run::datasource(&client, cfg.datasource).await?;
-        let to = chrono::Utc::now().timestamp_millis() * 1_000_000;
+        let to = code_villain_time::Timestamp::now().as_millisecond() * 1_000_000;
         for s in loki {
             let selector = stream_selector(&s.selector);
             let labels = client.labels(&uid, None, Some(selector), to - 7 * DAY_MS * 1_000_000, to).await?;
@@ -451,7 +456,8 @@ pub async fn signals_call(app: &AppHandle, name: &str, args: Value) -> Result<Va
     let name = name.to_string();
     let signals = app.clone();
     blocking(app.clone(), move |state| {
-        let mut v = view(state, &signals.state::<Signals>(), range, chrono::Utc::now().timestamp_millis());
+        let mut v =
+            view(state, &signals.state::<Signals>(), range, code_villain_time::Timestamp::now().as_millisecond());
         match name.as_str() {
             "signals_list" => {
                 for p in &mut v.problems {

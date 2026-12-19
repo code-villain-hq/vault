@@ -51,7 +51,7 @@ impl Browser {
             task: task.to_string(),
             site: site.to_string(),
             reason: reason.chars().take(500).collect(),
-            at: chrono::Utc::now().timestamp_millis(),
+            at: code_villain_time::Timestamp::now().as_millisecond(),
         };
         let (answer, waiting) = tokio::sync::watch::channel(None);
         inner.requests.push(Asked { request: request.clone(), answer });

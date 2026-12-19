@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -104,8 +104,8 @@ struct NoteRecord {
     source: String,
     #[serde(default)]
     written_commit: Option<String>,
-    written_at: DateTime<Utc>,
-    checked_at: DateTime<Utc>,
+    written_at: Timestamp,
+    checked_at: Timestamp,
     #[serde(default)]
     checked_commit: Option<String>,
 }
@@ -119,7 +119,7 @@ struct LessonRecord {
     evidence: String,
     #[serde(default)]
     source: String,
-    written_at: DateTime<Utc>,
+    written_at: Timestamp,
     #[serde(default)]
     taken_by: Option<String>,
     #[serde(default)]
@@ -278,10 +278,10 @@ fn note(n: NoteRecord) -> Note {
         repo: n.repo,
         text: n.text,
         paths: n.paths,
-        written_at: n.written_at.timestamp_millis(),
+        written_at: n.written_at.as_millisecond(),
         source: n.source,
         written_commit: n.written_commit,
-        checked_at: n.checked_at.timestamp_millis(),
+        checked_at: n.checked_at.as_millisecond(),
         checked_commit: n.checked_commit,
     }
 }
@@ -293,7 +293,7 @@ fn lesson(l: LessonRecord) -> Lesson {
         text: l.text,
         evidence: l.evidence,
         source: l.source,
-        written_at: l.written_at.timestamp_millis(),
+        written_at: l.written_at.as_millisecond(),
         taken_by: l.taken_by,
         taken_name: l.taken_name,
     }

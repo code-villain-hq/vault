@@ -2,7 +2,6 @@
 //! and the tool agents read one of its issues with (SIG-2, SIG-13). The
 //! tool is defined here, as Grafana's are, and `mcp.rs` hands it its calls.
 
-use chrono::{TimeZone, Utc};
 use serde_json::{json, Value};
 use tauri::{AppHandle, State};
 
@@ -128,7 +127,7 @@ fn default_project(state: &AppState) -> Result<String> {
 }
 
 fn rfc3339(secs: i64) -> Value {
-    Utc.timestamp_opt(secs, 0).single().map_or(Value::Null, |t| json!(t.to_rfc3339()))
+    code_villain_time::Timestamp::from_second(secs).map_or(Value::Null, |t| json!(t.to_string()))
 }
 
 pub async fn posthog_call(state: &AppState, name: &str, args: Value) -> Result<Value> {

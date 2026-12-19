@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -29,12 +29,12 @@ pub struct Note {
     pub source: String,
     /// The default branch's commit when it was written.
     pub written_commit: Option<String>,
-    pub written_at: DateTime<Utc>,
+    pub written_at: Timestamp,
     /// When someone last said it still holds. Writing and editing count.
-    pub checked_at: DateTime<Utc>,
+    pub checked_at: Timestamp,
     pub checked_commit: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -47,8 +47,8 @@ pub struct NoteCreate {
     pub source: Option<String>,
     pub written_commit: Option<String>,
     /// Now when left out; the desktop app sends it for notes it moves in.
-    pub written_at: Option<DateTime<Utc>>,
-    pub checked_at: Option<DateTime<Utc>>,
+    pub written_at: Option<Timestamp>,
+    pub checked_at: Option<Timestamp>,
     pub checked_commit: Option<String>,
 }
 
@@ -58,7 +58,7 @@ pub struct NoteCreate {
 pub struct NotePatch {
     pub text: Option<String>,
     pub paths: Option<Vec<String>>,
-    pub checked_at: Option<DateTime<Utc>>,
+    pub checked_at: Option<Timestamp>,
     pub checked_commit: Option<String>,
 }
 

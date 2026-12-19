@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -27,13 +27,13 @@ pub struct Lesson {
     pub evidence: String,
     /// Where it came from: "Claude Code in DT-21532 …", "reviews" or "you".
     pub source: String,
-    pub written_at: DateTime<Utc>,
+    pub written_at: Timestamp,
     /// The Lessons task working on it (LESN-7), by its id on that Mac.
     pub taken_by: Option<String>,
     /// That task's name, for everyone else's Mac.
     pub taken_name: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -45,7 +45,7 @@ pub struct LessonCreate {
     pub evidence: Option<String>,
     pub source: Option<String>,
     /// Now when left out; the desktop app sends it for lessons it moves in.
-    pub written_at: Option<DateTime<Utc>>,
+    pub written_at: Option<Timestamp>,
     pub taken_by: Option<String>,
     pub taken_name: Option<String>,
 }

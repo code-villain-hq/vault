@@ -329,14 +329,14 @@ mod tests {
     fn task(id: &str, epic: bool, of: Option<&str>) -> crate::config::Task {
         let sub_task = of.map(|e| serde_json::json!({ "epic": e, "title": id }));
         serde_json::from_value(serde_json::json!({
-            "id": id, "name": id, "root": "/tmp", "branch": id, "created_at": chrono::Utc::now(),
+            "id": id, "name": id, "root": "/tmp", "branch": id, "created_at": code_villain_time::Timestamp::now(),
             "epic": epic, "sub_task": sub_task,
         }))
         .unwrap()
     }
 
     fn agent(task_id: &str, running: bool) -> PaneInfo {
-        let now = chrono::Utc::now();
+        let now = code_villain_time::Timestamp::now();
         PaneInfo {
             id: format!("pane-{task_id}"),
             task_id: task_id.into(),

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
-use chrono::{DateTime, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use parking_lot::Mutex;
 use portable_pty::{ChildKiller, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
@@ -83,8 +83,8 @@ pub struct PaneInfo {
     pub cwd: String,
     pub running: bool,
     pub exit_code: Option<i32>,
-    pub started_at: DateTime<Utc>,
-    pub last_output_at: DateTime<Utc>,
+    pub started_at: Timestamp,
+    pub last_output_at: Timestamp,
     /// Something is waiting on the user: "usage_limit" or "trust_prompt".
     /// Read from the agent's own output, so best-effort.
     pub notice: Option<String>,
@@ -94,7 +94,7 @@ pub struct PaneInfo {
     /// Since when, as far as is known: its own report, or its last output
     /// that was not a repaint. `last_output_at` is neither — an idle Claude
     /// Code prints every few seconds.
-    pub activity_since: DateTime<Utc>,
+    pub activity_since: Timestamp,
     /// What the conversation is about, in the CLI's own words: the name the
     /// UI gives the pane in place of the agent's (PANE-12). None until it
     /// says, and for a CLI that never does.
@@ -142,7 +142,7 @@ pub enum Activity {
 
 /// Silence past this, from an agent that does not report itself, reads as
 /// finished. Matches the label's wording in `store.ts`.
-const IDLE_AFTER: chrono::TimeDelta = chrono::TimeDelta::seconds(45);
+const IDLE_AFTER: SignedDuration = SignedDuration::from_secs(45);
 
 /// Output this soon after the app sent the pane something is taken as the
 /// answer to it — the echo of a key, the repaint after a resize or a focus
@@ -153,14 +153,14 @@ struct PaneMeta {
     info: PaneInfo,
     /// When its process started. `info.started_at` is its place in the
     /// list, which a restarted pane takes over (PANE-14).
-    born: DateTime<Utc>,
+    born: Timestamp,
     /// Asked to stop — Stop, a handoff, quitting — so its exit is not news.
     stopping: bool,
     /// The agent's own last word on what it is doing, and when it said it.
     /// Once there is one, output no longer decides anything.
-    reported: Option<(Activity, DateTime<Utc>)>,
+    reported: Option<(Activity, Timestamp)>,
     /// The last output that was not an answer to something sent.
-    last_work: DateTime<Utc>,
+    last_work: Timestamp,
     /// When the app last sent the pane anything: keys, a resize.
     last_input: Instant,
     /// Given something to do since it started — a prompt at launch, or a line
@@ -168,7 +168,7 @@ struct PaneMeta {
     /// not finished anything.
     prompted: bool,
     /// When the pane was last on screen.
-    seen_at: DateTime<Utc>,
+    seen_at: Timestamp,
     /// The window title last read, for a CLI that reports or names its
     /// conversation through it.
     title: String,
@@ -176,7 +176,7 @@ struct PaneMeta {
     /// still on screen. Not raised again until they have scrolled away.
     cleared_notice: Option<String>,
     /// When the notice now showing was raised.
-    notice_at: DateTime<Utc>,
+    notice_at: Timestamp,
     /// The conversation the agent last said it is in, from its hooks: what
     /// a restart resumes (PANE-14).
     session: Option<String>,
@@ -195,11 +195,11 @@ struct PaneMeta {
 }
 
 impl PaneMeta {
-    fn activity(&self, watched: bool, now: DateTime<Utc>) -> Activity {
+    fn activity(&self, watched: bool, now: Timestamp) -> Activity {
         self.state(watched, now).0
     }
 
-    fn state(&self, watched: bool, now: DateTime<Utc>) -> (Activity, DateTime<Utc>) {
+    fn state(&self, watched: bool, now: Timestamp) -> (Activity, Timestamp) {
         // Times that hold still. A shell's last output, or the last output
         // under a notice, moved with every read: the pane list never matched
         // the one before while a dev server printed, and every poll redrew
@@ -232,7 +232,7 @@ impl PaneMeta {
 
     fn snapshot(&self, watched: bool) -> PaneInfo {
         let mut info = self.info.clone();
-        (info.activity, info.activity_since) = self.state(watched, Utc::now());
+        (info.activity, info.activity_since) = self.state(watched, Timestamp::now());
         info
     }
 
@@ -250,7 +250,7 @@ impl PaneMeta {
         // or a title repainted, says done again about the same one.
         let ended = activity == Activity::Done && !matches!(self.reported, Some((Activity::Done, _)));
         let moved = self.reported.map(|r| r.0) != Some(activity);
-        self.reported = Some((activity, Utc::now()));
+        self.reported = Some((activity, Timestamp::now()));
         if activity == Activity::Working {
             self.info.loop_said = None;
         }
@@ -274,7 +274,7 @@ impl PaneMeta {
     fn settle(&mut self) {
         let asking = self.info.notice.is_some() || matches!(self.reported, Some((Activity::Asking, _)));
         let limited = self.info.notice.as_deref() == Some("usage_limit");
-        self.tally.settle(asking, limited, self.reported.map(|r| r.0 == Activity::Working), Utc::now());
+        self.tally.settle(asking, limited, self.reported.map(|r| r.0 == Activity::Working), Timestamp::now());
     }
 
     /// The process ended: a loop waiting on a turn has none coming.
@@ -295,14 +295,14 @@ impl PaneMeta {
             // permission question refuses it and ends the turn the same way,
             // and read as asking for good.
             Some((Activity::Working | Activity::Asking, _)) if interrupt => {
-                self.reported = Some((Activity::Idle, Utc::now()));
+                self.reported = Some((Activity::Idle, Timestamp::now()));
             }
             // Answered. Nothing reports the moment a permission is given — the
             // next hook is the tool finishing — so a long command, once
             // allowed, read as still asking until it was done. Escape
             // sequences are the terminal talking (focus, a mouse), not a reply.
             Some((Activity::Asking, _)) if !interrupt && !data.starts_with('\u{1b}') => {
-                self.reported = Some((Activity::Working, Utc::now()));
+                self.reported = Some((Activity::Working, Timestamp::now()));
             }
             _ => {}
         }
@@ -580,7 +580,7 @@ impl PtyManager {
 
     /// A new pane's record, not yet in the map.
     fn new_pane(opts: &SpawnOptions, id: &str, pid: Option<u32>, io: Io) -> (PaneInfo, Arc<Pane>) {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let info = PaneInfo {
             id: id.to_string(),
             task_id: opts.task_id.clone(),
@@ -765,7 +765,7 @@ impl PtyManager {
                             pane.printed.send_modify(|_| {});
                             {
                                 let mut meta = pane.meta.lock();
-                                let now = Utc::now();
+                                let now = Timestamp::now();
                                 meta.info.last_output_at = now;
                                 if meta.last_input.elapsed() > ANSWER_WINDOW {
                                     meta.last_work = now;
@@ -873,9 +873,9 @@ impl PtyManager {
         let changed = {
             let watched = pane.watched.load(Ordering::Acquire);
             let mut meta = pane.meta.lock();
-            let before = meta.activity(watched, Utc::now());
+            let before = meta.activity(watched, Timestamp::now());
             meta.typed(data);
-            meta.activity(watched, Utc::now()) != before
+            meta.activity(watched, Timestamp::now()) != before
         };
         input.send(data.as_bytes().to_vec()).map_err(|_| Error::Pty("the terminal has closed".into()))?;
         Ok(changed)
@@ -951,9 +951,9 @@ impl PtyManager {
         let was_watched = pane.watched.swap(true, Ordering::AcqRel);
         let seen = {
             let mut meta = pane.meta.lock();
-            let before = meta.activity(was_watched, Utc::now());
-            meta.seen_at = Utc::now();
-            meta.activity(true, Utc::now()) != before
+            let before = meta.activity(was_watched, Timestamp::now());
+            meta.seen_at = Timestamp::now();
+            meta.activity(true, Timestamp::now()) != before
         };
         let (bytes, reset) = out.since(since);
         // Copied under the lock, encoded after it: up to the whole
@@ -971,7 +971,7 @@ impl PtyManager {
             pane.watched.store(false, Ordering::Release);
             // Dropping the channel tells the terminal's side it is done.
             pane.feed.lock().take();
-            pane.meta.lock().seen_at = Utc::now();
+            pane.meta.lock().seen_at = Timestamp::now();
         }
     }
 
@@ -1012,9 +1012,9 @@ impl PtyManager {
         let Some(activity) = decide(meta.reported.map(|(a, _)| a)) else {
             return Ok(false);
         };
-        let before = (meta.activity(watched, Utc::now()), meta.info.notice.clone());
+        let before = (meta.activity(watched, Timestamp::now()), meta.info.notice.clone());
         meta.take_report(activity);
-        Ok((meta.activity(watched, Utc::now()), meta.info.notice.clone()) != before)
+        Ok((meta.activity(watched, Timestamp::now()), meta.info.notice.clone()) != before)
     }
 
     /// Rung each time the agent ends a turn, with how many it has, and at
@@ -1030,7 +1030,7 @@ impl PtyManager {
         let meta = pane.meta.lock();
         let mid = match meta.reported {
             Some((activity, _)) => matches!(activity, Activity::Working | Activity::Asking),
-            None => Utc::now() - meta.last_work < IDLE_AFTER,
+            None => Timestamp::now() - meta.last_work < IDLE_AFTER,
         };
         Ok(Turn { mid, said: meta.reported.is_some(), notice: meta.info.notice.clone(), running: meta.info.running })
     }
@@ -1043,7 +1043,7 @@ impl PtyManager {
         let mut meta = pane.meta.lock();
         meta.looping = looping;
         if said.is_some() && matches!(meta.reported, Some((Activity::Done, _))) {
-            meta.reported = Some((Activity::Done, Utc::now()));
+            meta.reported = Some((Activity::Done, Timestamp::now()));
         }
         meta.info.loop_said = said;
         Ok(())
@@ -1067,7 +1067,7 @@ impl PtyManager {
 
     /// Put a pane where one started at `at` stood: the list is in the order
     /// panes started, and a restarted one keeps its place (PANE-14).
-    pub fn keep_place(&self, id: &str, at: DateTime<Utc>) -> Result<()> {
+    pub fn keep_place(&self, id: &str, at: Timestamp) -> Result<()> {
         self.get(id)?.meta.lock().info.started_at = at;
         Ok(())
     }
@@ -1289,10 +1289,9 @@ fn log_run<R: Runtime>(app: &AppHandle<R>, pane: &Pane, code: Option<i32>) {
             conn.tokens()
         }
         // A terminal says nothing of them; Claude Code's transcript does.
-        Io::Pty { .. } => info
-            .agent_id
-            .as_deref()
-            .and_then(|agent| crate::agents::transcript_tokens(agent, &info.cwd, &conversations, born, Utc::now())),
+        Io::Pty { .. } => info.agent_id.as_deref().and_then(|agent| {
+            crate::agents::transcript_tokens(agent, &info.cwd, &conversations, born, Timestamp::now())
+        }),
     };
     crate::runs::record(app, crate::runs::Ended { info, born, stopping, code, tokens, turns, tally });
 }
@@ -1301,7 +1300,7 @@ fn log_run<R: Runtime>(app: &AppHandle<R>, pane: &Pane, code: Option<i32>) {
 mod tests {
 
     fn meta(prompted: bool, quiet_secs: i64) -> PaneMeta {
-        let now = Utc::now();
+        let now = Timestamp::now();
         PaneMeta {
             info: PaneInfo {
                 id: "p".into(),
@@ -1313,7 +1312,7 @@ mod tests {
                 cwd: "/tmp".into(),
                 running: true,
                 exit_code: None,
-                started_at: now - chrono::TimeDelta::seconds(3600),
+                started_at: now - SignedDuration::from_secs(3600),
                 last_output_at: now,
                 notice: None,
                 activity: Activity::Idle,
@@ -1322,13 +1321,13 @@ mod tests {
                 acp: false,
                 loop_said: None,
             },
-            born: now - chrono::TimeDelta::seconds(3600),
+            born: now - SignedDuration::from_secs(3600),
             stopping: false,
             reported: None,
-            last_work: now - chrono::TimeDelta::seconds(quiet_secs),
+            last_work: now - SignedDuration::from_secs(quiet_secs),
             last_input: Instant::now(),
             prompted,
-            seen_at: now - chrono::TimeDelta::seconds(3600),
+            seen_at: now - SignedDuration::from_secs(3600),
             title: String::new(),
             cleared_notice: None,
             notice_at: now,
@@ -1360,7 +1359,7 @@ mod tests {
 
     #[test]
     fn a_turn_ended_on_a_loop_reads_as_working_until_the_loop_hands_it_back() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut m = meta(true, 0);
         m.take_report(Activity::Done);
         m.looping = true;
@@ -1385,13 +1384,13 @@ mod tests {
 
     #[test]
     fn an_agent_that_reports_itself_is_what_it_says_whatever_it_prints() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         // Printing just now, as Claude Code does while it sits at its prompt.
         let mut m = meta(true, 0);
-        m.reported = Some((Activity::Done, now - chrono::TimeDelta::seconds(60)));
+        m.reported = Some((Activity::Done, now - SignedDuration::from_secs(60)));
         assert_eq!(m.activity(false, now), Activity::Done);
         // Looked at since it finished: nothing new.
-        m.seen_at = now - chrono::TimeDelta::seconds(10);
+        m.seen_at = now - SignedDuration::from_secs(10);
         assert_eq!(m.activity(false, now), Activity::Idle);
         // Quiet for a day but saying it is working: working.
         let mut m = meta(true, 86_400);
@@ -1403,7 +1402,7 @@ mod tests {
 
     #[test]
     fn without_reports_quiet_is_done_until_seen() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         assert_eq!(meta(true, 10).activity(false, now), Activity::Working);
         assert_eq!(meta(true, 60).activity(false, now), Activity::Done);
         // On screen when it went quiet, or looked at since.
@@ -1417,7 +1416,7 @@ mod tests {
 
     #[test]
     fn a_notice_or_an_exit_outranks_the_rest() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut m = meta(true, 0);
         m.info.notice = Some("trust_prompt".into());
         assert_eq!(m.activity(false, now), Activity::Asking);
@@ -1438,7 +1437,7 @@ mod tests {
 
     #[test]
     fn answering_is_working_and_an_interrupt_is_not() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut m = meta(true, 0);
         m.reported = Some((Activity::Asking, now));
         // The terminal reporting focus is not an answer.
@@ -1456,7 +1455,7 @@ mod tests {
     #[test]
     fn escape_at_a_question_refuses_it() {
         let mut m = meta(true, 0);
-        m.reported = Some((Activity::Asking, Utc::now()));
+        m.reported = Some((Activity::Asking, Timestamp::now()));
         m.typed("\u{1b}");
         assert_eq!(m.reported.map(|r| r.0), Some(Activity::Idle));
     }

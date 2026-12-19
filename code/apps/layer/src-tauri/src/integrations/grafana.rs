@@ -1,7 +1,7 @@
 //! Grafana: its Loki datasources, read through the site's datasource proxy
 //! (LOG-*). Only reads; nothing here changes anything in Grafana.
 
-use chrono::{DateTime, Duration, SecondsFormat, TimeZone, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -281,7 +281,9 @@ fn trim(body: &str) -> String {
 }
 
 pub fn rfc3339(ns: i64) -> String {
-    Utc.timestamp_nanos(ns).to_rfc3339_opts(SecondsFormat::AutoSi, true)
+    code_villain_time::jiff::Timestamp::from_nanosecond(i128::from(ns))
+        .map(|t| Timestamp::from(t).to_string())
+        .unwrap_or_default()
 }
 
 /// A datasource uid as one segment of the proxy's path (OBS-6). It reaches
@@ -309,7 +311,7 @@ fn label_segment(raw: &str) -> Result<&str> {
 
 /// A time as Grafana writes one (OBS-7): epoch milliseconds, RFC 3339,
 /// `now`, or `now-15m`. Returned in nanoseconds, which is what Loki takes.
-pub fn parse_time(raw: &str, now: DateTime<Utc>) -> Result<i64> {
+pub fn parse_time(raw: &str, now: Timestamp) -> Result<i64> {
     let raw = raw.trim();
     let bad = || {
         Error::Other(format!(
@@ -326,22 +328,23 @@ pub fn parse_time(raw: &str, now: DateTime<Utc>) -> Result<i64> {
         let (n, unit) = ago.split_at(at);
         let n: i64 = n.parse().map_err(|_| bad())?;
         let span = match unit {
-            "s" => Duration::try_seconds(n),
-            "m" => Duration::try_minutes(n),
-            "h" => Duration::try_hours(n),
-            "d" => Duration::try_days(n),
-            "w" => Duration::try_weeks(n),
+            "s" => Some(1),
+            "m" => Some(60),
+            "h" => Some(3600),
+            "d" => Some(86_400),
+            "w" => Some(604_800),
             _ => None,
         }
+        .and_then(|unit: i64| n.checked_mul(unit))
         .ok_or_else(bad)?;
-        now.checked_sub_signed(span).ok_or_else(bad)?
+        Timestamp::from(now.checked_sub(SignedDuration::from_secs(span)).map_err(|_| bad())?)
     } else if !raw.is_empty() && raw.chars().all(|c| c.is_ascii_digit()) {
         let ms: i64 = raw.parse().map_err(|_| bad())?;
-        Utc.timestamp_millis_opt(ms).single().ok_or_else(bad)?
+        Timestamp::from_millisecond(ms).map_err(|_| bad())?
     } else {
-        DateTime::parse_from_rfc3339(raw).map_err(|_| bad())?.with_timezone(&Utc)
+        raw.parse::<Timestamp>().map_err(|_| bad())?
     };
-    at.timestamp_nanos_opt().ok_or_else(bad)
+    i64::try_from(at.as_nanosecond()).map_err(|_| bad())
 }
 
 /// What a Grafana Explore link asks for (OBS-3). Only links to `site`: the
@@ -395,8 +398,8 @@ mod tests {
 
     const SITE: &str = "https://acme.grafana.net";
 
-    fn now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 10, 12, 12, 0, 0).single().unwrap_or_default()
+    fn now() -> Timestamp {
+        "2026-10-12T12:00:00Z".parse().unwrap_or_default()
     }
 
     #[test]
@@ -425,7 +428,7 @@ mod tests {
 
     #[test]
     fn times_are_read_as_grafana_writes_them() {
-        let noon = now().timestamp_nanos_opt().unwrap_or_default();
+        let noon = i64::try_from(now().as_nanosecond()).unwrap_or_default();
         assert_eq!(parse_time("now", now()).ok(), Some(noon));
         assert_eq!(parse_time("now-15m", now()).ok(), Some(noon - 15 * 60 * 1_000_000_000));
         assert_eq!(parse_time("now-2d", now()).ok(), Some(noon - 2 * 86_400 * 1_000_000_000));

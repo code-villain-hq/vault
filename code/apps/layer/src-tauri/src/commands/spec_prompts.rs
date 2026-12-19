@@ -324,7 +324,7 @@ mod tests {
             branch: "ACME-12".into(),
             issue_key: Some("ACME-12".into()),
             issue_url: None,
-            created_at: chrono::Utc::now(),
+            created_at: code_villain_time::Timestamp::now(),
             ticket_stage: None,
             chat: None,
             review: None,

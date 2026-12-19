@@ -98,7 +98,7 @@ pub async fn flow_call(app: &AppHandle, name: &str, args: Value) -> Result<Value
     match name {
         "flows" => {
             let all = super::blocking(app.clone(), |state| Ok(super::flows::measured_all(state))).await?;
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = code_villain_time::Timestamp::now().as_millisecond();
             Ok(Value::Array(all.iter().map(|f| summary(f, now)).collect()))
         }
         "flow" => {

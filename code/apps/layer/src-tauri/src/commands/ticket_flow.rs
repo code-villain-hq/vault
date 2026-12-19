@@ -343,7 +343,7 @@ mod tests {
             branch: "ACME-1".into(),
             issue_key: Some("ACME-1".into()),
             issue_url: None,
-            created_at: chrono::Utc::now(),
+            created_at: code_villain_time::Timestamp::now(),
             ticket_stage: moved.map(String::from),
             chat: None,
             review: None,

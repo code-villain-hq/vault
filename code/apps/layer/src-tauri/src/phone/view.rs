@@ -1,7 +1,7 @@
 //! What the phone's overview shows (PHONE-5): every task, its panes and
 //! their states, the ones that need you first.
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::Serialize;
 
 use crate::attention;
@@ -38,7 +38,7 @@ pub struct PhonePane {
     pub kind: PaneKind,
     pub agent: Option<String>,
     pub activity: Activity,
-    pub since: DateTime<Utc>,
+    pub since: Timestamp,
     pub notice: Option<String>,
     pub running: bool,
     /// Why it needs you, by the dock count's own rule (STATE-4).
@@ -125,7 +125,7 @@ mod tests {
             branch: id.into(),
             issue_key: Some(format!("ACME-{id}")),
             issue_url: None,
-            created_at: Utc::now() - chrono::TimeDelta::minutes(age_mins),
+            created_at: Timestamp::now() - code_villain_time::SignedDuration::from_mins(age_mins),
             ticket_stage: None,
             chat: None,
             review: None,
@@ -137,7 +137,7 @@ mod tests {
     }
 
     fn info(id: &str, task: &str, activity: Activity, topic: Option<&str>) -> PaneInfo {
-        let now = Utc::now();
+        let now = Timestamp::now();
         PaneInfo {
             id: id.into(),
             task_id: task.into(),

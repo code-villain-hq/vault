@@ -62,7 +62,7 @@ keyring = "4"
 
 thiserror = "2"
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
-chrono = { version = "0.4", features = ["serde"] }
+code-villain-time.workspace = true
 base64 = "0.23"
 parking_lot = "0.13"
 libc = "0.2"

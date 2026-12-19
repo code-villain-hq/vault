@@ -11,7 +11,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::commands::AppState;
@@ -34,11 +34,11 @@ const LOOK_AGAIN: Duration = Duration::from_secs(5 * 60);
 
 /// How long until the chat may be stopped: zero when it may be now. One at
 /// work, asking, or on screen in the app is not idle, whatever the time.
-pub fn stop_in(q: &Quiet, now: DateTime<Utc>) -> Duration {
+pub fn stop_in(q: &Quiet, now: Timestamp) -> Duration {
     if q.watched || !matches!(q.activity, Activity::Idle | Activity::Done) {
         return LOOK_AGAIN;
     }
-    IDLE_STOP.saturating_sub((now - q.since).to_std().unwrap_or_default())
+    IDLE_STOP.saturating_sub(std::time::Duration::try_from(now - q.since).unwrap_or_default())
 }
 
 /// Stop the chat in `pane` if it is still idle. Under the bot's one event at
@@ -50,7 +50,8 @@ pub async fn stop_if_idle(app: &AppHandle, pane: &str) -> bool {
     let _one_at_a_time = state.slack_bot.serial.lock().await;
     let id = pane.to_string();
     let stopped =
-        crate::commands::blocking(app.clone(), move |state| stop(&state.ptys, &state.config, &id, Utc::now())).await;
+        crate::commands::blocking(app.clone(), move |state| stop(&state.ptys, &state.config, &id, Timestamp::now()))
+            .await;
     if !matches!(stopped, Ok(true)) {
         return false;
     }
@@ -62,7 +63,7 @@ pub async fn stop_if_idle(app: &AppHandle, pane: &str) -> bool {
 
 /// Asked again here, in the same breath as the stop: the relay's timer is
 /// minutes old by now.
-fn stop(ptys: &PtyManager, config: &ConfigStore, pane: &str, now: DateTime<Utc>) -> Result<bool> {
+fn stop(ptys: &PtyManager, config: &ConfigStore, pane: &str, now: Timestamp) -> Result<bool> {
     if !stop_in(&ptys.acp_quiet(pane)?, now).is_zero() {
         return Ok(false);
     }
@@ -85,15 +86,15 @@ fn stop(ptys: &PtyManager, config: &ConfigStore, pane: &str, now: DateTime<Utc>)
 mod tests {
     use std::time::Instant;
 
-    use chrono::TimeDelta;
+    use code_villain_time::SignedDuration;
 
     use super::*;
     use crate::config::{AppConfig, SavedPane};
     use crate::pty::{PaneKind, SpawnOptions};
 
-    fn quiet(activity: Activity, watched: bool, ago: i64) -> (Quiet, DateTime<Utc>) {
-        let now = Utc::now();
-        (Quiet { activity, watched, since: now - TimeDelta::minutes(ago) }, now)
+    fn quiet(activity: Activity, watched: bool, ago: i64) -> (Quiet, Timestamp) {
+        let now = Timestamp::now();
+        (Quiet { activity, watched, since: now - SignedDuration::from_mins(ago) }, now)
     }
 
     #[test]
@@ -179,9 +180,9 @@ mod tests {
         while ptys.info(&pane.id).unwrap().activity != Activity::Done && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
-        let later = Utc::now() + TimeDelta::minutes(31);
+        let later = Timestamp::now() + SignedDuration::from_mins(31);
 
-        assert!(!stop(&ptys, &config, &pane.id, Utc::now()).unwrap(), "it has only just answered");
+        assert!(!stop(&ptys, &config, &pane.id, Timestamp::now()).unwrap(), "it has only just answered");
         ptys.acp_view(&pane.id, None).unwrap();
         assert!(!stop(&ptys, &config, &pane.id, later).unwrap(), "it is on screen");
         ptys.detach(&pane.id);

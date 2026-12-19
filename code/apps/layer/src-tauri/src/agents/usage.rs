@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::Deserialize;
 
 use super::{find, sessions::session_dir, Integration};
@@ -27,8 +27,8 @@ pub(crate) fn transcript_tokens(
     agent_id: &str,
     cwd: &str,
     conversations: &[String],
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
+    from: Timestamp,
+    to: Timestamp,
 ) -> Option<Tokens> {
     if find(agent_id)?.integration != Integration::Claude || conversations.is_empty() {
         return None;
@@ -37,7 +37,7 @@ pub(crate) fn transcript_tokens(
 }
 
 /// The same, in a folder of Claude Code's transcripts.
-fn tokens_in(dir: &Path, conversations: &[String], from: DateTime<Utc>, to: DateTime<Utc>) -> Option<Tokens> {
+fn tokens_in(dir: &Path, conversations: &[String], from: Timestamp, to: Timestamp) -> Option<Tokens> {
     let mut replies = Replies::default();
     for id in conversations {
         replies.read(&dir.join(format!("{id}.jsonl")), from, to);
@@ -85,7 +85,7 @@ struct Usage {
 struct Replies(HashMap<String, Tokens>);
 
 impl Replies {
-    fn read(&mut self, path: &Path, from: DateTime<Utc>, to: DateTime<Utc>) {
+    fn read(&mut self, path: &Path, from: Timestamp, to: Timestamp) {
         let Ok(file) = std::fs::File::open(path) else { return };
         for (i, line) in BufReader::new(file).lines().enumerate() {
             let Ok(line) = line else { break };
@@ -97,11 +97,7 @@ impl Replies {
             if entry.kind.as_deref() != Some("assistant") {
                 continue;
             }
-            let at = entry
-                .timestamp
-                .as_deref()
-                .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
-                .map(|t| t.with_timezone(&Utc));
+            let at = entry.timestamp.as_deref().and_then(|t| t.parse::<Timestamp>().ok());
             if !at.is_some_and(|at| from <= at && at <= to) {
                 continue;
             }
@@ -144,10 +140,10 @@ mod tests {
         dir
     }
 
-    fn reply(id: &str, at: DateTime<Utc>, output: u64) -> String {
+    fn reply(id: &str, at: Timestamp, output: u64) -> String {
         json!({
             "type": "assistant",
-            "timestamp": at.to_rfc3339(),
+            "timestamp": at.to_string(),
             "message": { "id": id, "role": "assistant", "usage": {
                 "input_tokens": 10, "output_tokens": output,
                 "cache_read_input_tokens": 300, "cache_creation_input_tokens": 4,
@@ -156,7 +152,7 @@ mod tests {
         .to_string()
     }
 
-    fn read(path: &Path, from: DateTime<Utc>, to: DateTime<Utc>) -> Option<Tokens> {
+    fn read(path: &Path, from: Timestamp, to: Timestamp) -> Option<Tokens> {
         let mut replies = Replies::default();
         replies.read(path, from, to);
         replies.sum()
@@ -165,17 +161,17 @@ mod tests {
     #[test]
     fn a_reply_written_as_several_lines_is_counted_once_with_its_last_usage() {
         let dir = temp_dir();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let path = dir.join("s.jsonl");
         let lines = [
-            json!({ "type": "user", "timestamp": now.to_rfc3339(), "message": { "content": "the \"usage\" of a word" } }).to_string(),
+            json!({ "type": "user", "timestamp": now.to_string(), "message": { "content": "the \"usage\" of a word" } }).to_string(),
             reply("msg_1", now, 5),
             reply("msg_1", now, 20),
             reply("msg_2", now, 7),
             "{ not json, \"usage\"".to_string(),
         ];
         std::fs::write(&path, lines.join("\n")).unwrap();
-        let hour = chrono::TimeDelta::hours(1);
+        let hour = code_villain_time::SignedDuration::from_hours(1);
         assert_eq!(
             read(&path, now - hour, now + hour),
             Some(Tokens { input: 20, output: 27, cached_read: 600, cached_write: 8 })
@@ -188,13 +184,20 @@ mod tests {
     #[test]
     fn only_the_replies_written_during_the_run_count() {
         let dir = temp_dir();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let path = dir.join("s.jsonl");
-        let before = reply("old", now - chrono::TimeDelta::hours(2), 99);
+        let before = reply("old", now - code_villain_time::SignedDuration::from_hours(2), 99);
         std::fs::write(&path, [before, reply("new", now, 1)].join("\n")).unwrap();
-        let from = now - chrono::TimeDelta::minutes(5);
+        let from = now - code_villain_time::SignedDuration::from_mins(5);
         assert_eq!(read(&path, from, now).map(|t| t.output), Some(1));
-        assert_eq!(read(&path, now + chrono::TimeDelta::minutes(1), now + chrono::TimeDelta::minutes(2)), None);
+        assert_eq!(
+            read(
+                &path,
+                now + code_villain_time::SignedDuration::from_mins(1),
+                now + code_villain_time::SignedDuration::from_mins(2)
+            ),
+            None
+        );
         assert_eq!(read(&dir.join("missing.jsonl"), from, now), None);
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -204,14 +207,14 @@ mod tests {
     #[test]
     fn every_conversation_of_the_run_counts_with_its_subagents() {
         let dir = temp_dir();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let (first, second) = (uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string());
         std::fs::write(dir.join(format!("{first}.jsonl")), reply("a", now, 1)).unwrap();
         std::fs::write(dir.join(format!("{second}.jsonl")), reply("b", now, 2)).unwrap();
         std::fs::create_dir_all(dir.join(&second).join("subagents")).unwrap();
         std::fs::write(dir.join(&second).join("subagents/agent-1.jsonl"), reply("c", now, 4)).unwrap();
         std::fs::write(dir.join(&second).join("subagents/notes.txt"), reply("d", now, 8)).unwrap();
-        let hour = chrono::TimeDelta::hours(1);
+        let hour = code_villain_time::SignedDuration::from_hours(1);
         let used = tokens_in(&dir, &[first, second], now - hour, now + hour);
         assert_eq!(used.map(|t| t.output), Some(7));
         std::fs::remove_dir_all(&dir).ok();
@@ -235,14 +238,15 @@ mod tests {
             newest.path().parent().unwrap().to_path_buf(),
             newest.path().file_stem().unwrap().to_string_lossy().to_string(),
         );
-        let used = tokens_in(&dir, &[id], DateTime::<Utc>::MIN_UTC, Utc::now()).expect("replies with usage");
+        let used = tokens_in(&dir, &[id], Timestamp::from(code_villain_time::jiff::Timestamp::MIN), Timestamp::now())
+            .expect("replies with usage");
         eprintln!("{}: {used:?}", newest.path().display());
         assert!(used.output > 0 && used.input + used.cached_read + used.cached_write > 0);
     }
 
     #[test]
     fn only_claude_codes_transcripts_are_read() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let ids = vec![uuid::Uuid::new_v4().to_string()];
         assert_eq!(transcript_tokens("copilot", "/tmp", &ids, now, now), None);
         assert_eq!(transcript_tokens("nobody", "/tmp", &ids, now, now), None);

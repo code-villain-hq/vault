@@ -10,7 +10,7 @@ use std::borrow::Cow;
 use std::collections::{HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -43,7 +43,7 @@ const SAYS: usize = 240;
 #[serde(rename_all = "camelCase")]
 pub struct Need {
     pub id: String,
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// The Henchman's pane, which a banner's click opens.
     pub pane_id: String,
     /// The task it is about, which the lair's Open opens.
@@ -170,7 +170,7 @@ pub(crate) fn need_you(
     };
     let need = Need {
         id: uuid::Uuid::new_v4().to_string(),
-        at: Utc::now(),
+        at: Timestamp::now(),
         pane_id: caller.to_string(),
         task_id,
         key: Some(key).filter(|k| !k.is_empty()),
@@ -238,7 +238,7 @@ mod tests {
     use super::*;
 
     fn pane(activity: Activity) -> PaneInfo {
-        let now = Utc::now();
+        let now = Timestamp::now();
         PaneInfo {
             id: "p1".into(),
             task_id: "t1".into(),
@@ -263,7 +263,7 @@ mod tests {
     fn need(text: &str) -> Need {
         Need {
             id: text.into(),
-            at: Utc::now(),
+            at: Timestamp::now(),
             pane_id: "h".into(),
             task_id: None,
             key: Some("ACME-12".into()),
@@ -293,11 +293,11 @@ mod tests {
         assert_eq!(std::mem::take(&mut needs.new)[0].banner().1, "ACME-12: needs the staging password");
         let mut kept = vec![raised.clone()];
         let mut working = pane(Activity::Working);
-        working.activity_since = raised.at - chrono::Duration::seconds(5);
+        working.activity_since = raised.at - code_villain_time::SignedDuration::from_secs(5);
         assert!(!see(&mut kept, Some(&working)));
         assert_eq!(unseen(&kept, Some(&working)), 1);
         let mut unlooked = pane(Activity::Done);
-        unlooked.activity_since = raised.at + chrono::Duration::seconds(5);
+        unlooked.activity_since = raised.at + code_villain_time::SignedDuration::from_secs(5);
         assert!(!see(&mut kept, Some(&unlooked)), "finished and not looked at");
         let mut looked = unlooked.clone();
         looked.activity = Activity::Idle;
@@ -311,7 +311,7 @@ mod tests {
         let raised = need("pick one");
         let mut kept = vec![raised.clone()];
         let mut earlier = pane(Activity::Idle);
-        earlier.activity_since = raised.at - chrono::Duration::seconds(30);
+        earlier.activity_since = raised.at - code_villain_time::SignedDuration::from_secs(30);
         assert!(!see(&mut kept, Some(&earlier)));
         assert_eq!(unseen(&kept, Some(&earlier)), 1);
         assert_eq!(unseen(&kept, None), 0, "with no Henchman, nobody holds the dock");

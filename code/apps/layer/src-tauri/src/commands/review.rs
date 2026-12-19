@@ -25,7 +25,7 @@ pub use super::review_progress::*;
 pub use super::review_record::*;
 
 pub(crate) fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    code_villain_time::Timestamp::now().as_millisecond()
 }
 
 /// The review's folder: the task folder's `.reviews/`, or for a task with

@@ -20,7 +20,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use chrono::{DateTime, Duration, Utc};
+use code_villain_time::{SignedDuration, Timestamp};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
@@ -34,7 +34,7 @@ pub const DEFAULT: &str = "default";
 /// How long before the last profile to quit another may have quit and
 /// still count as open with it, at the next launch (PROF-7). Logging out
 /// quits every copy within a second or two of each other.
-const TOGETHER: Duration = Duration::seconds(30);
+const TOGETHER: SignedDuration = SignedDuration::from_secs(30);
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Registry {
@@ -47,9 +47,9 @@ pub struct Entry {
     pub id: String,
     pub name: String,
     #[serde(default)]
-    pub opened_at: Option<DateTime<Utc>>,
+    pub opened_at: Option<Timestamp>,
     #[serde(default)]
-    pub quit_at: Option<DateTime<Utc>>,
+    pub quit_at: Option<Timestamp>,
     /// The colour chosen for it (PROF-10), an index into `COLOURS`.
     #[serde(default)]
     pub colour: Option<usize>,
@@ -345,7 +345,7 @@ pub fn start(identifier: &str, args: &[String]) -> Option<Vec<String>> {
             Ok(Some(lock)) => {
                 let _ = change(&base, |r| {
                     if let Some(p) = r.get_mut(id) {
-                        p.opened_at = Some(Utc::now());
+                        p.opened_at = Some(Timestamp::now());
                     }
                     Ok(())
                 });
@@ -373,7 +373,7 @@ pub fn quitting() {
     let profile = current();
     let _ = change(&profile.base, |r| {
         if let Some(p) = r.get_mut(&profile.id) {
-            p.quit_at = Some(Utc::now());
+            p.quit_at = Some(Timestamp::now());
         }
         Ok(())
     });
@@ -486,7 +486,7 @@ mod tests {
     }
 
     fn entry(id: &str, opened: Option<i64>, quit: Option<i64>) -> Entry {
-        let at = |s: i64| DateTime::<Utc>::from_timestamp(1_800_000_000 + s, 0).unwrap();
+        let at = |s: i64| Timestamp::from_second(1_800_000_000 + s).unwrap();
         Entry { opened_at: opened.map(at), quit_at: quit.map(at), ..Entry::new(id.into(), id.into()) }
     }
 

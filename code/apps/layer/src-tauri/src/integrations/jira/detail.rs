@@ -324,8 +324,8 @@ fn inline(node: &Value) -> String {
         "status" => attr(node, "text").and_then(|t| t.as_str()).map(|t| format!("`{t}`")).unwrap_or_default(),
         "date" => attr(node, "timestamp")
             .and_then(|t| t.as_str().and_then(|s| s.parse::<i64>().ok()).or_else(|| t.as_i64()))
-            .and_then(chrono::DateTime::from_timestamp_millis)
-            .map(|d| d.format("%Y-%m-%d").to_string())
+            .and_then(|ms| code_villain_time::Timestamp::from_millisecond(ms).ok())
+            .map(|d| d.strftime("%Y-%m-%d").to_string())
             .unwrap_or_default(),
         "inlineCard" | "blockCard" | "embedCard" => {
             attr(node, "url").and_then(|u| u.as_str()).map(|u| format!("<{u}>")).unwrap_or_default()
@@ -459,6 +459,6 @@ mod tests {
         }));
         assert_eq!(c.author, "Ada");
         assert_eq!(c.body, "Seen it");
-        assert_eq!(c.created.as_deref(), Some("2026-09-12T08:22:31+00:00"));
+        assert_eq!(c.created.as_deref(), Some("2026-09-12T08:22:31Z"));
     }
 }

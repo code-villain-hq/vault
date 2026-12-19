@@ -272,7 +272,7 @@ impl Notes {
     fn change<T>(&self, f: impl FnOnce(&mut Book, i64) -> Result<T>) -> Result<T> {
         let mut book = self.book.lock();
         let before = book.records();
-        let out = f(&mut book, chrono::Utc::now().timestamp_millis())?;
+        let out = f(&mut book, code_villain_time::Timestamp::now().as_millisecond())?;
         let (ops, refused) = diff(&before, &book.records());
         let sent = Sent { queued: ops.len(), refused };
         book.outbox.extend(ops);
@@ -350,7 +350,7 @@ fn syncs(note: &Note) -> bool {
 
 /// Unix milliseconds as the workspace writes times.
 fn time(ms: i64) -> Option<String> {
-    chrono::DateTime::from_timestamp_millis(ms).map(|t| t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+    code_villain_time::Timestamp::from_millisecond(ms).ok().map(|t| t.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
 }
 
 /// Say the notes changed, so an open Repos view reads them again. For a

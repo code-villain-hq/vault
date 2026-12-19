@@ -211,7 +211,7 @@ pub async fn browser_screenshot(app: AppHandle, task_id: String, save: bool) -> 
         .ok()
         .and_then(|u| u.host_str().map(|h| u.port().map_or(h.to_string(), |p| format!("{h}-{p}"))))
         .unwrap_or_else(|| "Browser".into());
-    let stem = format!("{site} {}", chrono::Local::now().format("%Y-%m-%d at %H.%M.%S"));
+    let stem = format!("{site} {}", code_villain_time::ZonedDateTime::now().strftime("%Y-%m-%d at %H.%M.%S"));
     let name = super::off_runtime(move || save_new(&dir, &stem, &png))
         .await?
         .map_err(|e| Error::Other(format!("the screenshot could not be saved: {e}")))?;

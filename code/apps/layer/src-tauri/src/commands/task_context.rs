@@ -77,7 +77,7 @@ pub(crate) fn write_task_context(state: &AppState, task: &Task) -> Result<()> {
     let first = spec_first_for(state, task);
     let mut md = task_context(task, &repos, ticket.as_deref(), spec.as_deref(), first.as_deref());
     md.push_str(&checks_section(&task_checks(state, task)));
-    md.push_str(&notes_section(&task_notes(state, task), chrono::Utc::now().timestamp_millis()));
+    md.push_str(&notes_section(&task_notes(state, task), code_villain_time::Timestamp::now().as_millisecond()));
 
     std::fs::write(dir.join("CLAUDE.md"), &md)?;
     // Agents that look for AGENTS.md instead should see the same thing.
@@ -610,7 +610,7 @@ mod tests {
             branch: "acme-12-refunds".into(),
             issue_key: Some("ACME-12".into()),
             issue_url: Some("https://acme.atlassian.net/browse/ACME-12".into()),
-            created_at: chrono::Utc::now(),
+            created_at: code_villain_time::Timestamp::now(),
             ticket_stage: None,
             chat: None,
             review: None,

@@ -205,7 +205,7 @@ impl Messages {
     /// Record one, in memory, and wake the writer. The caller announces it:
     /// `record_all` does both.
     pub fn record(&self, new: New) -> u64 {
-        let id = self.log.lock().record(new, chrono::Utc::now().timestamp_millis());
+        let id = self.log.lock().record(new, code_villain_time::Timestamp::now().as_millisecond());
         let _ = self.dirty.send(());
         id
     }

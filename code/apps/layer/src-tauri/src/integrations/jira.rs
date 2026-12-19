@@ -626,10 +626,11 @@ pub fn text_to_adf(text: &str) -> Value {
 /// `Date.parse` is WebKit's, which reads an offset without its colon as no
 /// date at all.
 fn jira_time(s: &str) -> Option<String> {
-    chrono::DateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f%z")
-        .or_else(|_| chrono::DateTime::parse_from_rfc3339(s))
+    code_villain_time::jiff::Timestamp::strptime("%Y-%m-%dT%H:%M:%S%.f%z", s)
+        .map(code_villain_time::Timestamp::from)
+        .or_else(|_| s.parse::<code_villain_time::Timestamp>())
         .ok()
-        .map(|t| t.with_timezone(&chrono::Utc).to_rfc3339())
+        .map(|t| t.to_string())
 }
 
 /// Jira's sign that it saw the credentials and rejected them. Without it, a
@@ -909,8 +910,8 @@ mod browse_tests {
 
     #[test]
     fn a_ticket_s_date_reaches_the_webview_in_a_form_it_can_read() {
-        assert_eq!(jira_time("2026-09-12T10:22:31.000+0200").as_deref(), Some("2026-09-12T08:22:31+00:00"));
-        assert_eq!(jira_time("2026-09-12T08:22:31Z").as_deref(), Some("2026-09-12T08:22:31+00:00"));
+        assert_eq!(jira_time("2026-09-12T10:22:31.000+0200").as_deref(), Some("2026-09-12T08:22:31Z"));
+        assert_eq!(jira_time("2026-09-12T08:22:31Z").as_deref(), Some("2026-09-12T08:22:31Z"));
         assert_eq!(jira_time("last Tuesday"), None);
     }
 

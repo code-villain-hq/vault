@@ -93,7 +93,7 @@ fn report_panics() {
         }
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
             use std::io::Write;
-            let _ = writeln!(f, "{} {text}", chrono::Utc::now().to_rfc3339());
+            let _ = writeln!(f, "{} {text}", code_villain_time::Timestamp::now());
         }
         std::process::abort();
     }));

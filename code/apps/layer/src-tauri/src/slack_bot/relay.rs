@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use chrono::Utc;
+use code_villain_time::Timestamp;
 use tauri::{AppHandle, Manager};
 
 use super::card::Asked;
@@ -261,7 +261,7 @@ pub async fn follow(app: AppHandle, pane: String, thread: SlackThread) {
             }
             // Anything the chat does wakes the loop and starts the wait
             // again; only one left alone sleeps it out (BOT-14).
-            let idle = state.ptys.acp_quiet(&pane).map(|q| super::idle::stop_in(&q, Utc::now()));
+            let idle = state.ptys.acp_quiet(&pane).map(|q| super::idle::stop_in(&q, Timestamp::now()));
             tokio::select! {
                 r = turns.changed() => if r.is_err() { break },
                 _ = feed.printed() => tokio::time::sleep(GATHER).await,

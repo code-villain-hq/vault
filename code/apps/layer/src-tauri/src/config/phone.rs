@@ -1,7 +1,7 @@
 //! Phone access (PHONE-*): whether the way in is open, and which phones are
 //! paired. Each phone's token is in the keychain (`secrets`), never here.
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// Closed at the start: open, the Mac answers on the network, and a
@@ -22,5 +22,5 @@ pub struct PhoneDevice {
     pub id: String,
     /// What the phone called itself when it paired.
     pub name: String,
-    pub paired_at: DateTime<Utc>,
+    pub paired_at: Timestamp,
 }

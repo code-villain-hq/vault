@@ -178,7 +178,7 @@ mod tests {
     use super::*;
 
     fn agent(id: &str, running: bool, activity: Activity, age: i64) -> PaneInfo {
-        let at = chrono::Utc::now() - chrono::Duration::minutes(age);
+        let at = code_villain_time::Timestamp::now() - code_villain_time::SignedDuration::from_mins(age);
         PaneInfo {
             id: id.into(),
             task_id: "t1".into(),

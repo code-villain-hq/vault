@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use tauri::{AppHandle, Emitter, Runtime};
 
 use super::{Activity, ExitEvent, Io, NoticeEvent, Pane, PaneInfo, PtyManager, SpawnOptions};
@@ -27,7 +27,7 @@ pub struct Quiet {
     pub watched: bool,
     /// The last time anything happened in it: the agent's last word on what
     /// it is doing, its last output, or the last time it was looked at.
-    pub since: DateTime<Utc>,
+    pub since: Timestamp,
 }
 
 /// What a connection reports, applied to its pane. Holds the pane weakly:
@@ -52,14 +52,14 @@ impl<R: Runtime> acp::Pane for Sink<R> {
         let watched = pane.watched.load(Ordering::Acquire);
         let changed = {
             let mut meta = pane.meta.lock();
-            let before = (meta.activity(watched, Utc::now()), meta.info.notice.clone());
+            let before = (meta.activity(watched, Timestamp::now()), meta.info.notice.clone());
             // Working means it was given something to do, which is what lets
             // the end of it be done rather than idle.
             if activity == Activity::Working {
                 meta.prompted = true;
             }
             meta.take_report(activity);
-            (meta.activity(watched, Utc::now()), meta.info.notice.clone()) != before
+            (meta.activity(watched, Timestamp::now()), meta.info.notice.clone()) != before
         };
         if changed {
             let _ = self.app.emit("pty:activity", &self.id);
@@ -71,7 +71,7 @@ impl<R: Runtime> acp::Pane for Sink<R> {
         pane.output.lock().push(text.as_bytes());
         {
             let mut meta = pane.meta.lock();
-            let now = Utc::now();
+            let now = Timestamp::now();
             meta.info.last_output_at = now;
             meta.last_work = now;
         }
@@ -121,7 +121,7 @@ impl<R: Runtime> acp::Pane for Sink<R> {
         {
             let mut meta = pane.meta.lock();
             meta.info.notice = Some("usage_limit".into());
-            meta.notice_at = Utc::now();
+            meta.notice_at = Timestamp::now();
             meta.settle();
         }
         let _ = self.app.emit("pty:notice", NoticeEvent { pane_id: &self.id, notice: Some("usage_limit") });
@@ -196,9 +196,9 @@ impl PtyManager {
         let was_watched = pane.watched.swap(true, Ordering::AcqRel);
         let seen = {
             let mut meta = pane.meta.lock();
-            let before = meta.activity(was_watched, Utc::now());
-            meta.seen_at = Utc::now();
-            meta.activity(true, Utc::now()) != before
+            let before = meta.activity(was_watched, Timestamp::now());
+            meta.seen_at = Timestamp::now();
+            meta.activity(true, Timestamp::now()) != before
         };
         Ok((conn.view(since), seen))
     }
@@ -231,7 +231,7 @@ impl PtyManager {
         let pane = self.conn(id).and_then(|_| self.get(id))?;
         let watched = pane.watched.load(Ordering::Acquire);
         let meta = pane.meta.lock();
-        let (activity, since) = meta.state(watched, Utc::now());
+        let (activity, since) = meta.state(watched, Timestamp::now());
         Ok(Quiet { activity, watched, since: since.max(meta.last_work).max(meta.seen_at) })
     }
 

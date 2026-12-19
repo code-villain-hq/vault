@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -34,7 +34,7 @@ const QUOTES: usize = 80;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Did {
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// The task it was for, which a click opens.
     #[serde(default)]
     pub task_id: Option<String>,
@@ -195,7 +195,7 @@ pub fn henchman_logs(name: &str, args: &Value) -> bool {
 /// or not the Henchman runs: the routine did it, not the Henchman.
 pub(crate) fn routine_did(app: &AppHandle, state: &AppState, task_id: Option<String>, key: String, what: String) {
     change(app, state, |lair| {
-        lair.log(Did { at: Utc::now(), task_id, key: Some(key), what });
+        lair.log(Did { at: Timestamp::now(), task_id, key: Some(key), what });
         ((), true)
     });
 }
@@ -222,7 +222,7 @@ pub fn henchman_did(app: &AppHandle, caller: Option<&str>, name: &str, args: &Va
         },
     };
     let Some(what) = what(name, args, result, chat.as_deref()) else { return };
-    let did = Did { at: Utc::now(), task_id, key: Some(key).filter(|k| !k.is_empty()), what };
+    let did = Did { at: Timestamp::now(), task_id, key: Some(key).filter(|k| !k.is_empty()), what };
     change(app, &state, |lair| {
         lair.log(did);
         ((), true)
@@ -276,7 +276,7 @@ mod tests {
     fn need(id: &str, task: Option<&str>) -> Need {
         Need {
             id: id.into(),
-            at: Utc::now(),
+            at: Timestamp::now(),
             pane_id: "h".into(),
             task_id: task.map(str::to_string),
             key: Some("ACME-12".into()),
@@ -289,7 +289,12 @@ mod tests {
     fn the_lair_reads_back_what_it_wrote_and_an_old_file_without_lines_still_reads() {
         let mut lair = Lair::default();
         lair.add_need(need("n1", Some("t1")));
-        lair.log(Did { at: Utc::now(), task_id: Some("t1".into()), key: Some("ACME-12".into()), what: "x".into() });
+        lair.log(Did {
+            at: Timestamp::now(),
+            task_id: Some("t1".into()),
+            key: Some("ACME-12".into()),
+            what: "x".into(),
+        });
         let raw = serde_json::to_string(&lair).expect("written");
         assert_eq!(serde_json::from_str::<Lair>(&raw).ok(), Some(lair));
         assert_eq!(serde_json::from_str::<Lair>(r#"{"needs":[]}"#).ok(), Some(Lair::default()));
@@ -308,7 +313,7 @@ mod tests {
     fn the_newest_line_comes_first_and_old_ones_and_old_needs_fall_off() {
         let mut lair = Lair::default();
         for n in 0..DID_CAP + 5 {
-            lair.log(Did { at: Utc::now(), task_id: None, key: None, what: format!("did {n}") });
+            lair.log(Did { at: Timestamp::now(), task_id: None, key: None, what: format!("did {n}") });
         }
         assert_eq!(lair.did.len(), DID_CAP);
         assert_eq!(lair.did[0].what, format!("did {}", DID_CAP + 4));

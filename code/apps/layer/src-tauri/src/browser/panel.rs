@@ -261,7 +261,7 @@ impl Browser {
                 text: text.to_string(),
                 x: at.map(|a| a.0),
                 y: at.map(|a| a.1),
-                at: chrono::Utc::now().timestamp_millis(),
+                at: code_villain_time::Timestamp::now().as_millisecond(),
             });
         }
         changed(app, task);

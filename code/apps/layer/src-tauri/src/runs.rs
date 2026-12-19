@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
@@ -116,8 +116,8 @@ pub struct Run {
     pub repos: Vec<RunRepo>,
     #[serde(default)]
     pub acp: bool,
-    pub started_at: DateTime<Utc>,
-    pub ended_at: DateTime<Utc>,
+    pub started_at: Timestamp,
+    pub ended_at: Timestamp,
     #[serde(default)]
     pub end: End,
     #[serde(default)]
@@ -175,26 +175,26 @@ impl ToolCalls {
 pub struct Tally {
     asks: u32,
     /// Since when it has been asking, while it is.
-    asking_since: Option<DateTime<Utc>>,
+    asking_since: Option<Timestamp>,
     waited_ms: i64,
     limited: bool,
     tools: Option<ToolCalls>,
     /// It has said, at least once, whether it is working.
     reported: bool,
     /// Since when it has been working, while it is and is not asking.
-    working_since: Option<DateTime<Utc>>,
+    working_since: Option<Timestamp>,
     worked_ms: i64,
 }
 
 impl Tally {
     /// Where it stands now: asking or not, on a usage limit or not, and
     /// working or not by its own last report (`None`: it has not said).
-    pub fn settle(&mut self, asking: bool, limited: bool, working: Option<bool>, now: DateTime<Utc>) {
+    pub fn settle(&mut self, asking: bool, limited: bool, working: Option<bool>, now: Timestamp) {
         self.reported |= working.is_some();
         match (working == Some(true) && !asking, self.working_since) {
             (true, None) => self.working_since = Some(now),
             (false, Some(since)) => {
-                self.worked_ms += (now - since).num_milliseconds().max(0);
+                self.worked_ms += i64::try_from((now - since).as_millis()).unwrap_or(0).max(0);
                 self.working_since = None;
             }
             _ => {}
@@ -205,7 +205,7 @@ impl Tally {
                 self.asking_since = Some(now);
             }
             (false, Some(since)) => {
-                self.waited_ms += (now - since).num_milliseconds().max(0);
+                self.waited_ms += i64::try_from((now - since).as_millis()).unwrap_or(0).max(0);
                 self.asking_since = None;
             }
             _ => {}
@@ -229,7 +229,7 @@ pub struct Ended {
     pub info: PaneInfo,
     /// When the process started. `info.started_at` is the pane's place in
     /// the list, which a restarted pane takes from the one it replaced.
-    pub born: DateTime<Utc>,
+    pub born: Timestamp,
     /// Asked to stop: Stop, a restart, its task closed, quitting.
     pub stopping: bool,
     pub code: Option<i32>,
@@ -250,7 +250,7 @@ pub fn end_of(stopping: bool, code: Option<i32>) -> End {
 }
 
 /// The row for a run that just ended.
-fn describe(config: &AppConfig, ended: Ended, on_loop: Option<LoopView>, now: DateTime<Utc>) -> Run {
+fn describe(config: &AppConfig, ended: Ended, on_loop: Option<LoopView>, now: Timestamp) -> Run {
     let Ended { info, born, stopping, code, tokens, turns, mut tally } = ended;
     // A question still open is one that waited until the end; a turn still
     // going, one that worked until it.
@@ -318,15 +318,15 @@ pub struct TaskDone {
     pub issue_key: Option<String>,
     #[serde(default)]
     pub repos: Vec<RunRepo>,
-    pub created_at: DateTime<Utc>,
-    pub ended_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub ended_at: Timestamp,
     /// Finished (Finish task), rather than deleted.
     #[serde(default)]
     pub finished: bool,
 }
 
 /// The row for a task about to go, read while its record is still there.
-pub fn task_done(config: &AppConfig, task_id: &str, finished: bool, now: DateTime<Utc>) -> Option<TaskDone> {
+pub fn task_done(config: &AppConfig, task_id: &str, finished: bool, now: Timestamp) -> Option<TaskDone> {
     let task = config.tasks.iter().find(|t| t.id == task_id)?;
     let repos = config
         .checkouts
@@ -363,7 +363,7 @@ pub struct RunLog {
 pub fn record<R: Runtime>(app: &AppHandle<R>, ended: Ended) {
     let Some(state) = app.try_state::<AppState>() else { return };
     let on_loop = state.loops.view(&ended.info.id);
-    let run = describe(&state.config.read(), ended, on_loop, Utc::now());
+    let run = describe(&state.config.read(), ended, on_loop, Timestamp::now());
     state.runs.record(run);
     changed(app);
 }
@@ -526,8 +526,8 @@ mod tests {
             task: "Fix the login".into(),
             repos: Vec::new(),
             acp: false,
-            started_at: Utc::now(),
-            ended_at: Utc::now(),
+            started_at: Timestamp::now(),
+            ended_at: Timestamp::now(),
             end: End::Exited,
             code: Some(0),
             on_loop: None,
@@ -553,11 +553,11 @@ mod tests {
             cwd: "/Users/you/code".into(),
             running: false,
             exit_code: Some(1),
-            started_at: Utc::now(),
-            last_output_at: Utc::now(),
+            started_at: Timestamp::now(),
+            last_output_at: Timestamp::now(),
             notice: None,
             activity: crate::pty::Activity::Idle,
-            activity_since: Utc::now(),
+            activity_since: Timestamp::now(),
             topic: None,
             acp: false,
             loop_said: None,
@@ -570,7 +570,7 @@ mod tests {
         let mut value = serde_json::json!({
             "projects": [],
             "checkouts": [],
-            "tasks": [{ "id": "t1", "name": "Fix the login", "root": root, "branch": "fix-login", "created_at": Utc::now() }],
+            "tasks": [{ "id": "t1", "name": "Fix the login", "root": root, "branch": "fix-login", "created_at": Timestamp::now() }],
         });
         for (id, name) in [("api", "ACME API"), ("web", "ACME Web")] {
             value["projects"].as_array_mut().unwrap().push(serde_json::json!({
@@ -686,7 +686,7 @@ mod tests {
         let cfg = config(&root);
         let ended = || Ended {
             info: info(),
-            born: Utc::now(),
+            born: Timestamp::now(),
             stopping: true,
             code: Some(1),
             tokens: None,
@@ -699,17 +699,17 @@ mod tests {
             phase,
             round: 2,
             rounds: 5,
-            started_at: Utc::now(),
+            started_at: Timestamp::now(),
             repos: vec!["api".into()],
             checking: None,
             note: None,
             runs: Vec::new(),
         };
-        let looped = |phase| describe(&cfg, ended(), Some(view(phase)), Utc::now()).on_loop;
+        let looped = |phase| describe(&cfg, ended(), Some(view(phase)), Timestamp::now()).on_loop;
         assert_eq!(looped(Phase::Passed), Some(LoopRun { used: 2, rounds: 5, end: LoopEnd::Passed }));
         assert_eq!(looped(Phase::GaveUp).map(|l| l.end), Some(LoopEnd::GaveUp));
         assert_eq!(looped(Phase::Waiting).map(|l| l.end), Some(LoopEnd::Stopped));
-        assert_eq!(describe(&cfg, ended(), None, Utc::now()).on_loop, None);
+        assert_eq!(describe(&cfg, ended(), None, Timestamp::now()).on_loop, None);
         std::fs::remove_dir_all(&root).ok();
     }
 
@@ -717,7 +717,7 @@ mod tests {
     /// settles the tally: the same question settled twice is one question.
     #[test]
     fn a_question_is_counted_once_and_its_wait_until_answered_or_the_end() {
-        let at = |s: i64| DateTime::<Utc>::UNIX_EPOCH + chrono::TimeDelta::seconds(s);
+        let at = |s: i64| Timestamp::UNIX_EPOCH + code_villain_time::SignedDuration::from_secs(s);
         let mut tally = Tally::default();
         tally.settle(true, false, None, at(0));
         tally.settle(true, false, None, at(5));
@@ -740,7 +740,7 @@ mod tests {
     /// the end of a turn still going when it ended.
     #[test]
     fn a_run_counts_the_time_it_said_it_was_working_but_not_while_it_asked() {
-        let at = |s: i64| DateTime::<Utc>::UNIX_EPOCH + chrono::TimeDelta::seconds(s);
+        let at = |s: i64| Timestamp::UNIX_EPOCH + code_villain_time::SignedDuration::from_secs(s);
         let mut tally = Tally::default();
         tally.settle(false, false, Some(true), at(0));
         tally.settle(true, false, Some(true), at(10));
@@ -776,7 +776,7 @@ mod tests {
         assert_eq!(Runs::load(&dir).0.list().runs, vec![kept.clone()]);
 
         let raw = serde_json::json!({ "version": 2, "runs": [
-            { "id": "new", "started_at": Utc::now(), "ended_at": Utc::now(), "end": "timed_out", "mood": "fine" },
+            { "id": "new", "started_at": Timestamp::now(), "ended_at": Timestamp::now(), "end": "timed_out", "mood": "fine" },
             { "id": "broken" },
             serde_json::to_value(&kept).unwrap(),
         ]});
@@ -814,11 +814,11 @@ mod tests {
     fn a_task_that_ends_is_kept_with_when_it_started_and_clearing_forgets_it() {
         let dir = temp_dir();
         let cfg = config(&dir);
-        let done = task_done(&cfg, "t1", true, Utc::now()).unwrap();
+        let done = task_done(&cfg, "t1", true, Timestamp::now()).unwrap();
         assert_eq!(done.name, "Fix the login");
         assert_eq!(done.created_at, cfg.tasks[0].created_at);
         assert_eq!(done.repos.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["ACME API", "ACME Web"]);
-        assert!(task_done(&cfg, "gone", true, Utc::now()).is_none());
+        assert!(task_done(&cfg, "gone", true, Timestamp::now()).is_none());
 
         let runs = Runs::for_tests(dir.join("runs.json"));
         runs.record_task(done.clone());

@@ -70,7 +70,7 @@ mod tests {
     use crate::pty::Activity;
 
     fn pane(kind: PaneKind, running: bool) -> PaneInfo {
-        let now = chrono::Utc::now();
+        let now = code_villain_time::Timestamp::now();
         PaneInfo {
             id: "p".into(),
             task_id: "t".into(),

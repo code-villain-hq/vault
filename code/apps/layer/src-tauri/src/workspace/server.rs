@@ -254,7 +254,7 @@ fn take_relayed(relay: &Path) -> Option<Back> {
 }
 
 fn now() -> i64 {
-    chrono::Utc::now().timestamp()
+    code_villain_time::Timestamp::now().as_second()
 }
 
 fn back_of(url: &Url) -> Back {

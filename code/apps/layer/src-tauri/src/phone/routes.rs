@@ -18,7 +18,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
-use chrono::Utc;
+use code_villain_time::Timestamp;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
@@ -156,7 +156,7 @@ async fn pair<R: Runtime>(State(app): State<AppHandle<R>>, Json(body): Json<Pair
     let device = PhoneDevice {
         id: uuid::Uuid::new_v4().to_string(),
         name: if name.is_empty() { "Phone".into() } else { name },
-        paired_at: Utc::now(),
+        paired_at: Timestamp::now(),
     };
     let token = super::pair::mint();
     let reply = json!({ "token": token, "device": device.id, "name": device.name });
@@ -446,7 +446,7 @@ mod tests {
             branch: "t1".into(),
             issue_key: Some("ACME-1".into()),
             issue_url: None,
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
             ticket_stage: None,
             chat: None,
             review: None,

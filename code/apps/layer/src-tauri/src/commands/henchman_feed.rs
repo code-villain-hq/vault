@@ -493,7 +493,7 @@ mod tests {
     use super::*;
 
     fn pane(id: &str, activity: Activity) -> PaneInfo {
-        let now = chrono::Utc::now();
+        let now = code_villain_time::Timestamp::now();
         PaneInfo {
             id: id.into(),
             task_id: "t1".into(),

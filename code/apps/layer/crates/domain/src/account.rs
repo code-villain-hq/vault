@@ -2,7 +2,7 @@
 //! the account API, and the rules for names and emails.
 //! The same as Forge's, without agents and GitHub.
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -87,7 +87,7 @@ pub struct UpdateProfileRequest {
 pub struct MemberInfo {
     pub user: UserInfo,
     pub role: Role,
-    pub joined_at: DateTime<Utc>,
+    pub joined_at: Timestamp,
     /// The repositories they've been added to. Only a guest's matter:
     /// admins and members have them all.
     pub access: Vec<Uuid>,

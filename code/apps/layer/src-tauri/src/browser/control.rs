@@ -66,7 +66,7 @@ impl<R: Runtime> Drop for Driving<R> {
         let browser = &self.app.state::<AppState>().browser;
         if let Some(d) = browser.inner.lock().drivers.get_mut(&self.task) {
             d.calls = d.calls.saturating_sub(1);
-            d.last_at = chrono::Utc::now().timestamp_millis();
+            d.last_at = code_villain_time::Timestamp::now().as_millisecond();
         }
         changed(&self.app, &self.task);
     }
@@ -83,7 +83,7 @@ impl Browser {
     pub fn drive<R: Runtime>(&self, app: &AppHandle<R>, task: &str, pane: &str, agent: &str) -> Driving<R> {
         {
             let mut inner = self.inner.lock();
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = code_villain_time::Timestamp::now().as_millisecond();
             let d = inner.drivers.entry(task.to_string()).or_insert_with(|| Driver {
                 pane: pane.to_string(),
                 agent: agent.to_string(),

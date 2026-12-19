@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Local, Utc};
+use code_villain_time::{Timestamp, ZonedDateTime};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -139,7 +139,7 @@ pub(crate) fn start(
     app: &AppHandle,
     state: &AppState,
     id: &str,
-    due: Option<DateTime<Utc>>,
+    due: Option<Timestamp>,
     caught_up: bool,
 ) -> Result<Run> {
     let folder = state.config.folder().to_path_buf();
@@ -159,7 +159,7 @@ pub(crate) fn start(
         id: run_id,
         routine_id: routine.id.clone(),
         due,
-        started: Utc::now(),
+        started: Timestamp::now(),
         caught_up,
         room: room.to_string_lossy().to_string(),
         pane_id: None,
@@ -178,7 +178,7 @@ pub(crate) fn start(
         Err(e) => {
             run.state = RunState::Failed;
             run.said = e.to_string();
-            run.ended = Some(Utc::now());
+            run.ended = Some(Timestamp::now());
         }
     }
     let finished = routines::change(app, &folder, |all| {
@@ -234,8 +234,8 @@ pub(crate) fn create(app: &AppHandle, state: &AppState, fields: RoutinePatch) ->
     let agent = state.config.with(|c| c.henchman.agent.clone());
     let id = new_id();
     let mut routine = Routine { id: id.clone(), name: "New routine".into(), agent, ..Default::default() };
-    routines::settle(&mut routine, &Local::now());
-    apply(&mut routine, fields, &Local::now())?;
+    routines::settle(&mut routine, &ZonedDateTime::now());
+    apply(&mut routine, fields, &ZonedDateTime::now())?;
     routines::change(app, state.config.folder(), |all| {
         all.routines.push(routine);
         ((), true)
@@ -288,7 +288,7 @@ pub(crate) fn update(app: &AppHandle, state: &AppState, id: &str, patch: Routine
         let Some(r) = all.routine_mut(id) else {
             return (Err(Error::NotFound(format!("routine {id}"))), false);
         };
-        let out = apply(r, patch, &Local::now());
+        let out = apply(r, patch, &ZonedDateTime::now());
         let ok = out.is_ok();
         (out, ok)
     })
@@ -303,7 +303,7 @@ fn check_agent(patch: &RoutinePatch) -> Result<()> {
     Ok(())
 }
 
-fn apply(r: &mut Routine, patch: RoutinePatch, now: &DateTime<Local>) -> Result<()> {
+fn apply(r: &mut Routine, patch: RoutinePatch, now: &ZonedDateTime) -> Result<()> {
     // Every field is checked before any is changed: a refused change
     // leaves the routine as it was.
     if let Some(label) = patch.label.as_deref().filter(|l| !l.trim().is_empty()) {
@@ -484,7 +484,7 @@ mod tests {
 
     #[test]
     fn another_time_waits_for_the_next_one_but_a_new_prompt_changes_nothing_else() {
-        let now = Local::now();
+        let now = ZonedDateTime::now();
         let mut r = Routine { id: "r1".into(), last_due: None, ..Default::default() };
         apply(&mut r, RoutinePatch { prompt: Some("Brief me.".into()), ..Default::default() }, &now).unwrap();
         assert_eq!(r.last_due, None, "the schedule did not change");
@@ -495,7 +495,7 @@ mod tests {
 
     #[test]
     fn choosing_another_agent_leaves_its_model_and_effort_to_it() {
-        let now = Local::now();
+        let now = ZonedDateTime::now();
         let mut r = Routine::default();
         apply(&mut r, RoutinePatch { agent_id: Some("copilot".into()), ..Default::default() }, &now).unwrap();
         assert_eq!((r.agent.model.as_str(), r.agent.effort.as_str()), ("", ""));
@@ -503,7 +503,7 @@ mod tests {
 
     #[test]
     fn a_bad_time_or_an_empty_name_is_refused() {
-        let now = Local::now();
+        let now = ZonedDateTime::now();
         let mut r = Routine::default();
         assert!(apply(&mut r, RoutinePatch { at: Some("8 am".into()), ..Default::default() }, &now).is_err());
         assert!(apply(&mut r, RoutinePatch { name: Some("  ".into()), ..Default::default() }, &now).is_err());

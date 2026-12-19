@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
-use chrono::{DateTime, Utc};
+use code_villain_time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -25,8 +25,8 @@ pub struct Connection {
     /// [`SlackSettings`], [`GrafanaSettings`] or [`TrackerSettings`].
     #[ts(as = "ConnectionSettings")]
     pub settings: Value,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 /// A connection's settings, for the clients: which kind they are is the

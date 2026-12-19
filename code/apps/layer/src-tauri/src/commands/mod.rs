@@ -670,7 +670,7 @@ mod tests {
             branch: "T-1".into(),
             issue_key: None,
             issue_url: None,
-            created_at: chrono::Utc::now(),
+            created_at: code_villain_time::Timestamp::now(),
             ticket_stage: None,
             chat: None,
             review: None,

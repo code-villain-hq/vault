@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use chrono::{Local, Utc};
+use code_villain_time::{TimeZone, Timestamp};
 use tauri::{AppHandle, Manager};
 
 use crate::error::{Error, Result};
@@ -124,7 +124,7 @@ async fn read(app: &AppHandle, id: &str, held: bool) -> Result<()> {
             let said = e.to_string();
             routines::change(app, &folder, |all| match all.routine_mut(id) {
                 Some(r) => {
-                    r.read_at = Some(Utc::now());
+                    r.read_at = Some(Timestamp::now());
                     r.read_error = said.clone();
                     ((), true)
                 }
@@ -134,20 +134,19 @@ async fn read(app: &AppHandle, id: &str, held: bool) -> Result<()> {
         }
     };
     let tickets = page.issues;
-    let today = Local::now().date_naive();
+    let here = TimeZone::system();
+    let today = Timestamp::now().date_in(&here);
     let take = routines::change(app, &folder, |all| {
         let at_work = all.runs.iter().filter(|r| r.routine_id == id && r.state.live()).count() as u32;
         let started_today = all
             .runs
             .iter()
-            .filter(|r| {
-                r.routine_id == id && r.task_id.is_some() && r.started.with_timezone(&Local).date_naive() == today
-            })
+            .filter(|r| r.routine_id == id && r.task_id.is_some() && r.started.date_in(&here) == today)
             .count() as u32;
         let Some(r) = all.routine_mut(id) else {
             return (Vec::new(), false);
         };
-        r.read_at = Some(Utc::now());
+        r.read_at = Some(Timestamp::now());
         r.read_error.clear();
         r.more = page.more;
         let (take, held_now, waiting) = choose(r, tickets, held, at_work, started_today);
@@ -219,7 +218,7 @@ async fn start(app: &AppHandle, state: &AppState, routine: &Routine, tracker: &T
     let mut run = Run {
         id: new_id(),
         routine_id: routine.id.clone(),
-        started: Utc::now(),
+        started: Timestamp::now(),
         state: RunState::Working,
         ticket: Some(ticket.key.clone()),
         title: ticket.summary.clone(),
@@ -246,7 +245,7 @@ async fn start(app: &AppHandle, state: &AppState, routine: &Routine, tracker: &T
         }
     }
     if run.state != RunState::Working {
-        run.ended = Some(Utc::now());
+        run.ended = Some(Timestamp::now());
     }
     // Recorded before the task is made: the agent's presets are read from
     // this run (ROUT-4), and the ticket is started once whatever happens.
@@ -271,7 +270,7 @@ async fn start(app: &AppHandle, state: &AppState, routine: &Routine, tracker: &T
                 Err(e) => {
                     r.state = RunState::Failed;
                     r.said = e.to_string();
-                    r.ended = Some(Utc::now());
+                    r.ended = Some(Timestamp::now());
                 }
             }
             ((), true)
