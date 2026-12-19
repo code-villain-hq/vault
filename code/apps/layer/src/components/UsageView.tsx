@@ -21,6 +21,9 @@ import {
   taskRows,
   usageDays,
   usageStats,
+  holdoutSaving,
+  HOLDOUT_RUNS,
+  type HoldoutSaving,
   type LiveTask,
   type Period,
 } from "../lib/usage";
@@ -107,6 +110,7 @@ export function UsageView() {
     [shown, done, live, since, now, repo, agent],
   );
   const stats = useMemo(() => usageStats(shown, rows), [shown, rows]);
+  const saved = useMemo(() => holdoutSaving(shown), [shown]);
   const days = useMemo(() => usageDays(shown, rows, period, today), [shown, rows, period, today]);
   const perRepo = useMemo(() => byRepo(shown, rows), [shown, rows]);
   const perAgent = useMemo(() => byAgent(shown), [shown]);
@@ -213,11 +217,11 @@ export function UsageView() {
               label="Cost"
               value={stats.withCost ? formatCost(stats.cost) : "—"}
               note={
-                stats.withCost
+                (stats.withCost
                   ? stats.withCost < stats.runs
                     ? `at list price, ${stats.withCost} of ${stats.runs} runs`
                     : "at list price"
-                  : "for Claude Code in a terminal"
+                  : "for Claude Code in a terminal") + savedNote(saved)
               }
             />
             <Stat
@@ -320,6 +324,16 @@ function noonOf(now: number): number {
   const d = new Date(now);
   d.setHours(12, 0, 0, 0);
   return d.getTime();
+}
+
+/** What leaving out unused tools saved (ECON-3), after the cost it is part of. */
+function savedNote(saved: HoldoutSaving | null): string {
+  if (!saved) return "";
+  if (saved.saving === null) {
+    return `; measuring what leaving out unused tools saves, ${Math.min(saved.held, saved.spared)} of ${HOLDOUT_RUNS} runs`;
+  }
+  const pct = Math.round(Math.abs(saved.saving) * 100);
+  return `; ${pct}% ${saved.saving < 0 ? "more" : "less"} per turn than with every tool`;
 }
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {

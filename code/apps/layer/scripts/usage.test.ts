@@ -7,6 +7,8 @@ import {
   taskRows,
   usageDays,
   usageStats,
+  holdoutSaving,
+  HOLDOUT_RUNS,
   type LiveTask,
 } from "../src/lib/usage";
 
@@ -223,6 +225,23 @@ describe("the tiles", () => {
   test("add up the cost of the runs that were priced, and say how many were (ECON-1)", () => {
     const s = usageStats([run({ cost: 1.25 }), run({ cost: null }), run({ cost: 0.5 })], []);
     expect([s.cost, s.withCost, s.runs]).toEqual([1.75, 2, 3]);
+  });
+
+  test("say what leaving tools out saved per turn only once both sides have enough runs (ECON-3)", () => {
+    const side = (n: number, held_out: boolean, cost: number, turns: number) =>
+      Array.from({ length: n }, () => run({ held_out, cost, turns }));
+    expect(holdoutSaving([run(), run({ cost: 1 })])).toBeNull();
+    const few = holdoutSaving([...side(3, true, 2, 4), ...side(HOLDOUT_RUNS, false, 1, 4)]);
+    expect(few).toEqual({ held: 3, spared: HOLDOUT_RUNS, saving: null });
+    const runs = [
+      ...side(HOLDOUT_RUNS, true, 1, 2),
+      ...side(HOLDOUT_RUNS, false, 0.8, 2),
+      run({ held_out: false, cost: null, turns: 9 }),
+      run({ held_out: true, cost: 5, turns: 0 }),
+    ];
+    const s = holdoutSaving(runs);
+    expect([s?.held, s?.spared]).toEqual([HOLDOUT_RUNS, HOLDOUT_RUNS]);
+    expect(s?.saving).toBeCloseTo(0.2);
   });
 
   test("of nothing are nothing, not NaN", () => {

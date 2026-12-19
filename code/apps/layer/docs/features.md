@@ -6323,7 +6323,10 @@ tokens. The plan is `openspec/changes/learn-to-spend-less`.
 - **ECON-3** One Claude Code start in five MUST be held out: it starts
   with every tool and still teaches, so a tool the work comes to need
   comes back, and its runs are what the others' cost is measured
-  against. Each run MUST record whether it was held out.
+  against. Each run MUST record whether it was held out, and the Usage
+  view MUST show the share of cost per turn the others saved, as the
+  period's cost over its turns on each side, once each side has 20 priced
+  runs; before that, how many each has.
 
 Code: `economy.rs` (a launch's plan, the holdout), `economy/pricing.rs`
 (the price table), `economy/tools.rs` (when a tool is left out),
@@ -6335,8 +6338,9 @@ Code: `economy.rs` (a launch's plan, the holdout), `economy/pricing.rs`
 Known gaps:
 - What was learned stays on this Mac, in `economy.json`; a teammate's
   runs teach nothing here.
-- Nothing shows yet which tools a pane started without, or compares the
-  held-out runs' cost with the rest.
+- Nothing shows yet which tools a pane started without. The saving is
+  the period's, not a confidence interval: two kinds of work in one
+  period weigh unevenly.
 - Only Claude Code's own tools are left out, from a fixed list; another
   CLI starts with all of its tools. A resumed conversation is left out
   of whatever its repository's list is now.

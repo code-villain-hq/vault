@@ -91,6 +91,9 @@ function made(): Run[] {
     const t = r.tokens;
     // Claude Opus 5.5's list prices, per million tokens.
     r.cost = (t.input * 4 + t.output * 20 + t.cached_read * 0.2 + t.cached_write * 5) / 1e6;
+    // One in five held out with every tool (ECON-3); the rest about 15% cheaper.
+    r.held_out = next() < 0.2;
+    if (!r.held_out) r.cost *= 0.85;
   }
   // A loop stopped by hand, and a run still on its loop when its agent ended.
   runs.push({

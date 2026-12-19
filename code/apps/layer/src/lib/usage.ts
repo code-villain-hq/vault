@@ -237,6 +237,45 @@ export function usageStats(runs: Run[], rows: TaskRow[]): UsageStats {
   };
 }
 
+/** Priced runs each side needs before a saving is said (ECON-3): fewer, and one long run decides it. */
+export const HOLDOUT_RUNS = 20;
+
+/** What starting without unused tools saved, against the runs held out with every tool (ECON-3). */
+export interface HoldoutSaving {
+  /** Priced runs with a turn, held out and not. */
+  held: number;
+  spared: number;
+  /** The share of cost per turn saved, once each side has `HOLDOUT_RUNS`; below zero if it cost more. */
+  saving: number | null;
+}
+
+/**
+ * Cost per turn, as the sum of cost over the sum of turns: a run's turns are
+ * what it was asked to do, and a mean of per-run ratios lets a one-turn run
+ * weigh as much as a day's work. Null when no run was drawn either way.
+ */
+export function holdoutSaving(runs: Run[]): HoldoutSaving | null {
+  const side = { held: { cost: 0, turns: 0, runs: 0 }, spared: { cost: 0, turns: 0, runs: 0 } };
+  let drawn = false;
+  for (const r of runs) {
+    if (r.held_out === null || r.held_out === undefined) continue;
+    drawn = true;
+    if (r.cost === null || r.cost === undefined || r.turns < 1) continue;
+    const s = r.held_out ? side.held : side.spared;
+    s.cost += r.cost;
+    s.turns += r.turns;
+    s.runs++;
+  }
+  if (!drawn) return null;
+  const enough = side.held.runs >= HOLDOUT_RUNS && side.spared.runs >= HOLDOUT_RUNS;
+  const perTurn = (s: typeof side.held) => s.cost / s.turns;
+  return {
+    held: side.held.runs,
+    spared: side.spared.runs,
+    saving: enough && side.held.cost > 0 ? 1 - perTurn(side.spared) / perTurn(side.held) : null,
+  };
+}
+
 /** One day of the chart, by the Mac's own calendar. */
 export interface UsageDay {
   /** `YYYY-MM-DD`. */
