@@ -6,6 +6,7 @@ mod browser;
 mod commands;
 mod config;
 mod error;
+mod flows;
 mod git;
 mod integrations;
 mod lessons;
@@ -152,6 +153,7 @@ pub fn run() {
             let (log, dirty) = messages::Messages::load(config.folder());
             let notes = notes::Notes::load(config.folder());
             let lessons = lessons::Lessons::load(config.folder());
+            let flows = flows::Flows::load(config.folder());
             let (runs, runs_dirty) = runs::Runs::load(config.folder());
             let state = AppState {
                 config,
@@ -166,6 +168,7 @@ pub fn run() {
                 messages: log,
                 notes,
                 lessons,
+                flows,
                 browser: Default::default(),
                 loops: Default::default(),
                 runs,
@@ -521,6 +524,10 @@ pub fn run() {
             commands::lesson_delete,
             commands::lessons_from_reviews,
             commands::lessons_work,
+            commands::flows_list,
+            commands::flow_delete,
+            commands::flow_note_add,
+            commands::flow_note_delete,
             commands::set_worktree_root,
             commands::set_spec_first,
             commands::set_default_toolset,

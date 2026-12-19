@@ -1965,6 +1965,9 @@ never hold credentials themselves.
 | `forget_note` | remove a note that no longer holds, with a reason for the message center | confirm |
 | `repo_lessons` | a repository's open lessons, so the same one is not added twice (LESN-2) | |
 | `add_lesson` | add lessons to a repository, after quoting them to the user (LESN-2) | confirm |
+| `draw_flow` | draw how a request moves through the services, step by step, from the code; with an id, draw it again (FLOW-2) | |
+| `flows` | the flows drawn, with their steps out of date (FLOW-2) | |
+| `flow` | one flow whole, to answer from it or draw it again (FLOW-2) | |
 | `spec_read` | list the task's spec files with steps ticked and total, or read one file (SPEC-13) | |
 | `spec_write` | write one file of the task's spec, whole text, in the task's `spec/` folder, if its toolset lists the file (SPEC-13) | |
 | `spec_task` | tick (or untick) a step of the spec by file and position (SPEC-13) | |
@@ -6191,6 +6194,77 @@ Known gaps:
 - A lesson is not checked against the code until Work on lessons reads it.
 - A teammate's agent can add lessons to the same repository at the same
   time; the Lessons task takes the lessons that are open when it starts.
+
+## 33. Flows
+
+A flow shows how one request moves through your system, step by step,
+service by service: what each step does, what data it carries on, where it
+branches and where it ends. You ask an agent ("how does sign-in work?"); it
+reads the code and draws the flow; the Flows view shows it as a map you
+step through, zoom and drag. The scenarios for each requirement, and the
+changes planned on top of it, are in OpenSpec: `openspec/specs/flows/spec.md`
+and `openspec/changes/`.
+
+- **FLOW-1** A flow MUST have a title, the question it answers, 1–10
+  services and 1–60 steps in order. A service has a name and, when it is
+  your code, its registered repository. A step belongs to one service and
+  says what happens there (at most 600 characters). It MAY name the data
+  it carries on (at most 12 keys), its file and line, the routes it is on
+  (at most 4 routes, the first the main one), about how long it takes,
+  what decides a branch there, and whether the request ends there well or
+  badly. A flow that breaks this is refused whole, saying which step.
+- **FLOW-2** Agents MUST draw flows with `draw_flow`, list them with
+  `flows` and read one with `flow`. `draw_flow` with a flow's id draws it
+  again in its place, keeping the notes of steps whose title stays. It
+  needs no `confirm`: it changes only what Layer shows. Layer then says the
+  flow was drawn, with Open. Every chat agent's context says when to draw
+  a flow.
+- **FLOW-3** Drawing MUST record the default branch's commit of each
+  service's repository. On read, each step whose file changed on the
+  default branch since is marked as possibly out of date (dashed, warning
+  colour), worked out then, never on a timer. The flow says how many
+  steps, and Redraw asks an agent to draw it again.
+- **FLOW-4** The top bar MUST have **Flows** after Chat. The Flows view
+  MUST list the flows, newest first, with title, how many services and
+  steps, age and steps out of date; the chosen one fills the rest:
+  the map, then the step you are on. With no flows it says what a flow is
+  and offers the question field.
+- **FLOW-5** The map MUST draw a column per service and a point per step,
+  joined by curves. Drag moves it, with a little glide after; scroll moves
+  it; pinch or ⌘-scroll zooms around the pointer (40–400%); double-click
+  zooms in; buttons zoom and fit, with the zoom shown. The flow never leaves
+  the view, and when zoomed in the map follows the step you are on.
+  Hovering a service lights its column without redrawing the map.
+- **FLOW-6** ← and → MUST step, Play steps by itself, a click on a step
+  goes there, and ticks under the map show where you are. The data moves
+  along the curve as a small label. Done steps are solid, steps to come
+  dashed, the current one in the accent. With more than one route, you
+  choose one and step only through its steps.
+- **FLOW-7** The step you are on MUST show its service, title, what
+  happens, about how long and the time so far, the data it added and
+  dropped since the step before, what decides a branch, whether it ends,
+  and its file and line. Open code opens that line on GitHub at the
+  commit the flow was drawn from; on another host the path is copied.
+- **FLOW-8** You MUST be able to add a note of at most 500 characters to a
+  step, and delete it. Notes are kept with the flow.
+- **FLOW-9** The view MUST have a field to ask for a flow: it starts a new
+  chat with the agent chats start with, told to read the code and call
+  `draw_flow`, and shows it. Ask about this step and Redraw do the same.
+- **FLOW-10** A flow MUST copy as a Mermaid sequence diagram.
+- **FLOW-11** Flows MUST be kept on this Mac in `flows.json`, beside
+  `config.json`, at most 100; drawing past that is refused with the advice
+  to delete one. An unreadable file is kept aside and Layer starts empty.
+- **FLOW-12** A flow MUST be deletable from its menu in the list, after
+  asking.
+
+Code: `flows.rs` (storage), `commands/flows.rs` (measuring, commands),
+`commands/flow_tools.rs` (agents' tools), `components/flows/`.
+
+Known gaps:
+- Flows stay on this Mac; sharing them with the workspace is the change
+  `openspec/changes/share-flows-with-the-workspace`.
+- Open code knows GitHub's links only.
+- Timings are the agent's estimate from the code, not measured.
 
 ---
 

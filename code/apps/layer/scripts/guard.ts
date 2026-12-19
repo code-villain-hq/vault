@@ -764,7 +764,10 @@ const CEILINGS: Record<string, number> = {
   // someone else's pull request (REV-15) added four, to 602. Rebase onto
   // origin (REPO-10), to 616. A repository's review lessons (REVW-29), five
   // commands, to 621. The task's Ticket tab (TKT-25, TKT-26), four, to 634.
-  "src-tauri/src/lib.rs": 640,
+  // Flows (§33): four commands and the state they keep, to 646.
+  "src-tauri/src/lib.rs": 660,
+  // Every view is a tab here and is rendered here; Flows (§33) took it to 602.
+  "src/App.tsx": 620,
 };
 
 for (const f of files) {
@@ -824,6 +827,7 @@ for (const file of [
   "src-tauri/src/commands/lessons.rs",
   "src-tauri/src/commands/henchman_tools.rs",
   "src-tauri/src/commands/tracker_tools.rs",
+  "src-tauri/src/commands/flow_tools.rs",
 ]) {
   const mcp = rust.get(file);
   if (!mcp) continue;

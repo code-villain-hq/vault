@@ -5,6 +5,7 @@ import { AgentsView } from "./components/AgentsView";
 import { ChatView } from "./components/ChatView";
 import { DiffView } from "./components/DiffView";
 import { EpicMain, EpicOpening } from "./components/EpicView";
+import { FlowsView } from "./components/flows/FlowsView";
 import { FrameStatus } from "./components/FrameStatus";
 import { HenchmanView } from "./components/henchman/HenchmanView";
 import { CupIcon, GearIcon } from "./components/icons";
@@ -141,6 +142,7 @@ function TopBar() {
       news: true,
     },
     { id: "chat", label: "Chat", live: chatting },
+    { id: "flows", label: "Flows" },
     {
       id: "routines",
       label: "Routines",
@@ -584,6 +586,7 @@ function Shell() {
         {view === "tickets" && <TicketsView key={ticketScope} />}
         {view === "reviews" && <ReviewsView />}
         {view === "signals" && <SignalsView />}
+        {view === "flows" && <FlowsView />}
         {view === "chat" && <ChatView />}
         {view === "routines" && <RoutinesView />}
         {view === "runs" && <UsageView />}

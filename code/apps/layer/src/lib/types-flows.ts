@@ -1,0 +1,57 @@
+/** Flows (§33), as `flows.rs` and `commands/flows.rs` send them. */
+
+export type ServiceKind =
+  | "user"
+  | "web"
+  | "app"
+  | "service"
+  | "db"
+  | "queue"
+  | "cache"
+  | "external";
+
+export interface FlowService {
+  name: string;
+  kind: ServiceKind;
+  repo?: string;
+  repo_key?: string;
+  commit?: string;
+}
+
+export interface FlowStep {
+  service: number;
+  title: string;
+  what: string;
+  data: string[];
+  file?: string;
+  line?: number;
+  /** Route indexes; empty means every route. */
+  routes: number[];
+  ms?: number;
+  branch?: string;
+  end?: "good" | "bad";
+}
+
+export interface FlowNote {
+  id: string;
+  step: number;
+  text: string;
+  at: number;
+  by: string;
+}
+
+export interface Flow {
+  id: string;
+  title: string;
+  question: string;
+  services: FlowService[];
+  steps: FlowStep[];
+  routes: string[];
+  drawn_at: number;
+  source: string;
+  notes: FlowNote[];
+  /** Steps whose file changed since it was drawn (FLOW-3). */
+  stale: number[];
+  /** Each step's line on GitHub, or null (FLOW-7). */
+  links: (string | null)[];
+}

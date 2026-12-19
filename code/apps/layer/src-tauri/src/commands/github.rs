@@ -1286,6 +1286,7 @@ mod tests {
             messages: crate::messages::Messages::for_tests(dir.join("messages.json")),
             notes: crate::notes::Notes::load(&dir),
             lessons: crate::lessons::Lessons::load(&dir),
+            flows: crate::flows::Flows::load(&dir),
             browser: Default::default(),
             loops: Default::default(),
             runs: crate::runs::Runs::for_tests(dir.join("runs.json")),

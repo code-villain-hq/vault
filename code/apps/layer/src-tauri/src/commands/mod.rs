@@ -34,6 +34,8 @@ pub struct AppState {
     pub notes: crate::notes::Notes,
     /// What working on each repository taught, until it is worked on (§32).
     pub lessons: crate::lessons::Lessons,
+    /// How requests move through the system, as agents drew them (§33).
+    pub flows: crate::flows::Flows,
     /// The browser agents use, a tab per task (§18).
     pub browser: crate::browser::Browser,
     /// Agents on a loop (§21).
@@ -136,6 +138,8 @@ mod epic_filing;
 mod epic_tools;
 mod epics;
 mod finish_tool;
+mod flow_tools;
+mod flows;
 mod github;
 pub(crate) mod github_sources;
 mod grafana;
@@ -246,6 +250,8 @@ pub use epic_filing::*;
 pub use epic_tools::*;
 pub use epics::*;
 pub use finish_tool::*;
+pub use flow_tools::*;
+pub use flows::*;
 pub use github::*;
 pub use grafana::*;
 pub use henchman::*;
@@ -698,6 +704,7 @@ mod tests {
             messages: crate::messages::Messages::for_tests(std::env::temp_dir().join("vl-test-messages.json")),
             notes: crate::notes::Notes::load(&root),
             lessons: crate::lessons::Lessons::load(&root),
+            flows: crate::flows::Flows::load(&root),
             browser: Default::default(),
             loops: Default::default(),
             runs: crate::runs::Runs::for_tests(std::env::temp_dir().join("vl-test-runs.json")),

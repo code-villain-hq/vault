@@ -61,6 +61,7 @@ import type { Process } from "../lib/types-henchman";
 import { acpAnswers, seedAcp, seedHenchman } from "./acp";
 import { approvalAnswers } from "./approvals";
 import { epicAnswers, seedEpic } from "./epic";
+import { flowAnswers } from "./flows";
 import { henchmanAnswers } from "./henchman";
 import { detailsAnswers } from "./item-details";
 import { lessonsAnswers } from "./lessons";
@@ -823,6 +824,8 @@ const answer: Record<string, Answer> = {
   ...reviewAnswers(world.tasks, () => world.panes),
   ...lessonsAnswers(world.projects, () => world.tasks),
   ...theirReviewAnswers(),
+  // Flows (§33).
+  ...flowAnswers(world.tasks.length > 0),
   // Signals (§31).
   ...signalAnswers(world, chatPane),
   spawn_agent: (a) => {

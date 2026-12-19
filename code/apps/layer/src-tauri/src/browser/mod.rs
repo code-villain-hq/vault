@@ -558,6 +558,7 @@ mod tests {
             messages: crate::messages::Messages::for_tests(root.join("messages.json")),
             notes: crate::notes::Notes::load(&root),
             lessons: crate::lessons::Lessons::load(&root),
+            flows: crate::flows::Flows::load(&root),
             browser: Default::default(),
             loops: Default::default(),
             runs: crate::runs::Runs::for_tests(std::env::temp_dir().join("vl-test-runs.json")),

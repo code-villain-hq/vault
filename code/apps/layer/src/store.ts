@@ -44,6 +44,7 @@ export const VIEWS = [
   "repos",
   "reviews",
   "signals",
+  "flows",
   "runs",
 ] as const;
 export type Tab = (typeof TABS)[number];

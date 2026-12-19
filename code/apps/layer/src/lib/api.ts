@@ -1,5 +1,6 @@
 import type { Operation, TrackerKind } from "@layer/types";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { flowsApi } from "./api-flows";
 import { reviewApi } from "./api-review";
 import { routinesApi } from "./api-routines";
 import { signalsApi } from "./api-signals";
@@ -98,6 +99,7 @@ export const api = {
   ...reviewApi,
   ...signalsApi,
   ...routinesApi,
+  ...flowsApi,
   ...ticketsApi,
   // projects
   listProjects: () => invoke<Project[]>("list_projects"),

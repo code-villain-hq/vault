@@ -274,6 +274,7 @@ async fn dispatch(app: &AppHandle, method: &str, params: Value, caller: Option<&
                     .chain(commands::task_tools())
                     .chain(commands::review_tools())
                     .chain(commands::lesson_tools())
+                    .chain(commands::flow_tools())
                     .chain(details::tools())
                     .chain(commands::epic_tools())
                     .chain(commands::henchman_tools(app, caller))
@@ -779,6 +780,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
         "request_review" => commands::review_call(app, args).await,
         "answer_review" => commands::answer_call(app, args, caller).await,
         n if commands::lesson_owns(n) => commands::lesson_call(app, n, args).await,
+        n if commands::flow_owns(n) => commands::flow_call(app, n, args).await,
         n if commands::epic_owns(n) => commands::epic_call(app, n, args, caller).await,
         n if commands::henchman_owns(n) => commands::henchman_call(app, n, args, caller).await,
         n if commands::routine_owns(n) => commands::routine_call(app, n, args, caller).await,
@@ -987,6 +989,7 @@ mod tests {
                 .chain(commands::task_tools())
                 .chain(commands::review_tools())
                 .chain(commands::lesson_tools())
+                .chain(commands::flow_tools())
                 .chain(details::tools())
                 .chain(commands::epic_tools())
                 .chain(commands::routine_listed())

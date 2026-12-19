@@ -12,7 +12,8 @@ export type Step =
   | { view: "chat"; pane?: string }
   | { view: "routines"; routine?: string }
   | { view: "reviews"; review?: string }
-  | { view: "tickets"; issue?: string };
+  | { view: "tickets"; issue?: string }
+  | { view: "flows"; flow?: string };
 
 export interface Known {
   tasks: string[];
@@ -65,6 +66,9 @@ export function route(target: string, known: Known): Step | null {
   // A routine whose run has news (ROUT-10); a deleted one falls to the first.
   const routine = after(target, "routine:");
   if (routine) return { view: "routines", routine };
+
+  const flow = after(target, "flow:");
+  if (flow) return { view: "flows", flow };
 
   const review = after(target, "review:");
   if (review) return { view: "reviews", review };

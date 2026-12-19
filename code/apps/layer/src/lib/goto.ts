@@ -6,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect } from "react";
 import { useStore } from "../store";
 import { api } from "./api";
+import { useFlows } from "./flows";
 import { isHenchman } from "./lair";
 import { isRoutineRun, useRoutines } from "./routines";
 import { route } from "./target";
@@ -59,6 +60,10 @@ export function goTo(target: string, opts: { raise?: boolean } = {}) {
       case "tickets":
         if (step.issue) s.showIssue(step.issue);
         else s.setView("tickets");
+        break;
+      case "flows":
+        if (step.flow) useFlows.getState().show(step.flow);
+        s.setView("flows");
         break;
     }
   }

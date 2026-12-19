@@ -568,7 +568,8 @@ export type Target =
   | `pr:${string}`
   | `ticket:${string}`
   | `review:${string}`
-  | `routine:${string}`;
+  | `routine:${string}`
+  | `flow:${string}`;
 
 export type MessageKind = "agent" | "review" | "ticket" | "pr" | "error" | "notice";
 export type MessageLevel = "info" | "success" | "error";

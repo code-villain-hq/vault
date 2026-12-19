@@ -38,6 +38,10 @@ describe("a click on a banner, a toast or a message", () => {
     expect(route("review:o/a#7", known)).toEqual({ view: "reviews", review: "o/a#7" });
   });
 
+  test("a drawn flow's toast opens it in the Flows view", () => {
+    expect(route("flow:f1", known)).toEqual({ view: "flows", flow: "f1" });
+  });
+
   test("the targets banners have always sent still work", () => {
     expect(route("reviews", known)).toEqual({ view: "reviews" });
     expect(route("tickets", known)).toEqual({ view: "tickets" });

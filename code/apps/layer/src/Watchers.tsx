@@ -5,6 +5,7 @@ import { themeTerminals } from "./components/Terminal";
 import { api } from "./lib/api";
 import { useApprovalsWatch } from "./lib/approvals";
 import { CHAT_TASK_ID } from "./lib/derive";
+import { useFlowsWatch } from "./lib/flows";
 import { goTo } from "./lib/goto";
 import { useLair } from "./lib/henchman-lair";
 import { useOrders } from "./lib/henchman-orders";
@@ -609,6 +610,9 @@ export function Watchers() {
       void p.then((un) => un());
     };
   }, []);
+
+  // A flow an agent drew (FLOW-2).
+  useFlowsWatch();
 
   // An agent waiting for the person's yes (MCP-10).
   useApprovalsWatch();
