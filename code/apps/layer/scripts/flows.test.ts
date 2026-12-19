@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { along, clamp, contentSize, fit, follow, zoomAt } from "../src/components/flows/camera";
+import {
+  along,
+  clamp,
+  contentSize,
+  fit,
+  follow,
+  LANE,
+  laneWidth,
+  zoomAt,
+} from "../src/components/flows/camera";
 import { dataDiff, msSoFar, routeSteps, toMermaid } from "../src/lib/flows";
 import type { Flow, FlowStep } from "../src/lib/types-flows";
 
@@ -80,6 +89,13 @@ describe("the map's camera", () => {
     const c = zoomAt({ x: 10, y: 20, k: 1 }, 2, 300, 200);
     expect((300 - c.x) / c.k).toBeCloseTo(290);
     expect((200 - c.y) / c.k).toBeCloseTo(180);
+  });
+
+  test("a few services share the whole width, many keep their lane width", () => {
+    const lane = laneWidth(6, 1400);
+    expect(contentSize(6, 10, 560, lane).w).toBeLessThanOrEqual(1400);
+    expect(contentSize(6, 10, 560, lane).w).toBeGreaterThan(1390);
+    expect(laneWidth(20, 1400)).toBe(LANE);
   });
 
   test("zoom stops at 40% and 400%", () => {

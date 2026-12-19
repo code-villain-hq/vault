@@ -7,8 +7,8 @@ import {
   contentSize,
   fit,
   follow,
-  LANE,
   laneMid,
+  laneWidth,
   laneX,
   linkPath,
   STEP,
@@ -56,8 +56,9 @@ export function FlowMap({
   const viewH = Math.min(MAX_H, Math.max(MIN_H, TOP + 50 + order.length * STEP));
   const viewHRef = useRef(viewH);
   viewHRef.current = viewH;
-  const content = contentSize(flow.services.length, order.length, viewH);
-  const pos = order.map((i, k) => ({ x: laneMid(flow.steps[i].service), y: TOP + k * STEP }));
+  const lane = laneWidth(flow.services.length, width);
+  const content = contentSize(flow.services.length, order.length, viewH, lane);
+  const pos = order.map((i, k) => ({ x: laneMid(flow.steps[i].service, lane), y: TOP + k * STEP }));
   const view = useCallback(() => ({ w: viewW.current, h: viewHRef.current }), []);
   const contentRef = useRef(content);
   contentRef.current = content;
@@ -111,6 +112,12 @@ export function FlowMap({
     cam.current = fit(view(), contentRef.current);
     apply();
   }, [fitKey, apply, view]);
+
+  // The lanes widen with the window; unless you zoomed in, it stays fitted.
+  useLayoutEffect(() => {
+    if (cam.current.k <= 1) cam.current = fit(view(), contentRef.current);
+    apply();
+  }, [width, apply, view]);
 
   // Zoomed in, the camera keeps the current step in view.
   const current = pos[at];
@@ -278,18 +285,18 @@ export function FlowMap({
             <g key={s.name}>
               <rect
                 className={`flow-lane${k === currentService ? " on" : ""}${k === hover ? " hover" : ""}`}
-                x={laneX(k)}
+                x={laneX(k, lane)}
                 y={6}
-                width={LANE}
+                width={lane}
                 height={content.h - 12}
                 rx={10}
                 onPointerEnter={() => !dragging && setHover(k)}
                 onPointerLeave={() => setHover(-1)}
               />
-              <text className="flow-lane-name" x={laneMid(k)} y={30} textAnchor="middle">
+              <text className="flow-lane-name" x={laneMid(k, lane)} y={30} textAnchor="middle">
                 {s.name}
               </text>
-              <text className="flow-label" x={laneMid(k)} y={46} textAnchor="middle">
+              <text className="flow-label" x={laneMid(k, lane)} y={46} textAnchor="middle">
                 {s.repo ?? s.kind}
               </text>
             </g>

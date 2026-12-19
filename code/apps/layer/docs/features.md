@@ -6230,7 +6230,8 @@ and `openspec/changes/`.
   the map, then the step you are on. With no flows it says what a flow is
   and offers the question field.
 - **FLOW-5** The map MUST draw a column per service and a point per step,
-  joined by curves. Drag moves it, with a little glide after; scroll moves
+  joined by curves. The flow uses the window's whole width: the columns
+  share it, never narrower than 128 points. Drag moves it, with a little glide after; scroll moves
   it; pinch or ⌘-scroll zooms around the pointer (40–400%); double-click
   zooms in; buttons zoom and fit, with the zoom shown. The flow never leaves
   the view, and when zoomed in the map follows the step you are on.

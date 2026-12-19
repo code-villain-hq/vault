@@ -18,13 +18,23 @@ export interface Cam {
   k: number;
 }
 
-export const laneX = (service: number) => GAP + service * (LANE + GAP);
-export const laneMid = (service: number) => laneX(service) + LANE / 2;
+/**
+ * How wide each lane is: the lanes share the view's width, so a flow with a
+ * few services fills the window, but never narrower than `LANE`; a flow with
+ * many services is wider than the view and fits zoomed out.
+ */
+export function laneWidth(services: number, viewW: number) {
+  const n = Math.max(1, services);
+  return Math.max(LANE, Math.floor((viewW - GAP * (n + 1)) / n));
+}
+
+export const laneX = (service: number, lane = LANE) => GAP + service * (lane + GAP);
+export const laneMid = (service: number, lane = LANE) => laneX(service, lane) + lane / 2;
 
 /** The map's own size for `services` lanes and `steps` steps on the route. */
-export function contentSize(services: number, steps: number, viewH: number) {
+export function contentSize(services: number, steps: number, viewH: number, lane = LANE) {
   return {
-    w: Math.max(1, services) * (LANE + GAP) + GAP,
+    w: Math.max(1, services) * (lane + GAP) + GAP,
     h: Math.max(viewH, TOP + 30 + steps * STEP),
   };
 }
