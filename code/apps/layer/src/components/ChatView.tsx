@@ -50,6 +50,7 @@ export function ChatView() {
     (w) => w.task_id === CHAT_TASK_ID && pins.has(w),
   );
   const anyPinned = pinned.length > 0 || pinnedWaiting;
+  const anyWaiting = useStore((s) => s.waiting).some((w) => w.task_id === CHAT_TASK_ID);
   const yours = panes.filter((p) => !isSlack(p));
   const lastMine = yours.length ? yours[yours.length - 1].id : null;
   const [slackOpen, toggleSlack] = useSlackFold();
@@ -249,20 +250,19 @@ export function ChatView() {
             pins={pins}
             heading={false}
             label={(w) => rooms.get(w.cwd ?? "")?.label}
-            sub={(w) =>
-              isSlack(w)
-                ? "stopped while idle · click to reopen"
-                : "not reopened at launch · click to reopen"
-            }
+            sub={(w) => (isSlack(w) ? "stopped while idle · click to reopen" : "click to open")}
           />
           {anyPinned && mine.length > 0 && <div className="chat-list-group">Open</div>}
           {mine.map(item)}
-          {panes.length === 0 && <div className="chat-list-empty">No chats open.</div>}
+          {/* Chats start when clicked (PANE-7): listed like the open ones. */}
           <WaitingChats
             keep={(w) => !isSlack(w) && !pins.has(w)}
             pins={pins}
+            heading={false}
+            sub="click to open"
             onEdit={editWaiting}
           />
+          {panes.length === 0 && !anyWaiting && <div className="chat-list-empty">No chats.</div>}
           <SlackChats
             onEdit={editWaiting}
             open={slackOpen}

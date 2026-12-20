@@ -549,7 +549,7 @@ mod tests {
     #[test]
     fn panes_in_different_places_are_all_kept() {
         let distinct =
-            vec![saved("1", "t", "agent", "/a"), saved("2", "t", "agent", "/b"), saved("3", "chat", "agent", "/c")];
+            vec![saved("1", "t", "agent", "/a"), saved("2", "t", "agent", "/b"), saved("3", "t2", "agent", "/c")];
         assert_eq!(panes_to_restore(distinct, RESTORE_LIMIT, |_| false).len(), 3);
     }
 

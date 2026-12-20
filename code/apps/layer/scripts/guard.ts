@@ -729,8 +729,9 @@ const CEILINGS: Record<string, number> = {
   "src-tauri/src/commands/panes.rs": 1000,
   // Restoring under memory pressure (PANE-21) waits and holds panes inside
   // the restore loop, beside the restore limit's holding, and a restored
-  // pane replaces its old entry in the write that records it: 660.
-  "src-tauri/src/commands/panes_restore.rs": 660,
+  // pane replaces its old entry in the write that records it; chats left
+  // to start on their click are chosen in the same selection (PANE-7): 670.
+  "src-tauri/src/commands/panes_restore.rs": 670,
   "src-tauri/src/integrations/jira.rs": 900,
   "src-tauri/src/agents.rs": 880, // Cursor: a catalogue entry, its integration and a test
   "src-tauri/src/git.rs": 1150,

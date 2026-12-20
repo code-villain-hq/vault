@@ -219,29 +219,35 @@ const _: () = assert!(RESTORE_LIMIT < crate::pty::PANE_LIMIT);
 /// What `first` picks comes before every other agent: the Henchman (HEN-2).
 /// Opened late, it was the thirteenth agent at a quit and waited, its tab
 /// offered only Wake, and every restart began it a new conversation.
+///
+/// Chats but the Henchman wait, each to start on its click (PANE-7): all of
+/// them starting, 1.5 s apart, made a launch take a quarter of a minute.
 pub(crate) fn panes_to_restore(
     saved: Vec<SavedPane>,
     limit: usize,
     first: impl Fn(&SavedPane) -> bool,
 ) -> Vec<SavedPane> {
     let mut seen = HashSet::new();
-    let (mut agents, shells): (Vec<SavedPane>, Vec<SavedPane>) =
-        saved.into_iter().filter(|p| !p.waiting && seen.insert(p.id.clone())).partition(|p| p.kind != "shell");
+    let (mut agents, shells): (Vec<SavedPane>, Vec<SavedPane>) = saved
+        .into_iter()
+        .filter(|p| !p.waiting && (p.task_id != CHAT_TASK_ID || first(p)) && seen.insert(p.id.clone()))
+        .partition(|p| p.kind != "shell");
     // Stable: the rest keep the order they were opened in.
     agents.sort_by_key(|p| !first(p));
     agents.into_iter().chain(shells).take(limit).collect()
 }
 
 /// Everything a launch does not put back waits for the user (PANE-7), and how
-/// many began waiting now. Repeats of one id go: they are the same pane,
-/// written twice by the doubling bug.
+/// many tasks' panes began waiting now: a chat waiting for its click is not
+/// news. Repeats of one id go: they are the same pane, written twice by the
+/// doubling bug.
 fn wait_for_the_rest(saved: &mut Vec<SavedPane>, putting_back: &HashSet<String>) -> usize {
     let mut seen = HashSet::new();
     saved.retain(|p| seen.insert(p.id.clone()));
     let mut newly = 0;
     for p in saved.iter_mut().filter(|p| !p.waiting && !putting_back.contains(&p.id)) {
         p.waiting = true;
-        newly += 1;
+        newly += usize::from(p.task_id != CHAT_TASK_ID);
     }
     newly
 }
@@ -326,6 +332,7 @@ pub fn restore_panes(app: &AppHandle) {
                     super::henchman_feed::greet();
                 }
                 gone.insert(pane.id.clone());
+                let _ = app.emit("panes:waiting", ()); // seen now, not at the next poll
             }
             Back::Gone(_) => {
                 gone.insert(pane.id.clone());
@@ -703,10 +710,25 @@ mod tests {
 
     #[test]
     fn agents_come_back_before_shells_so_a_conversation_is_never_what_waits() {
-        let back = panes_to_restore(the_restart_that_lost_a_chat(), RESTORE_LIMIT, |_| false);
+        let mut saved = the_restart_that_lost_a_chat();
+        saved.push(pane("agent-11", "t1", "agent"));
+        let back = panes_to_restore(saved, RESTORE_LIMIT, |_| false);
         assert_eq!(back.len(), RESTORE_LIMIT);
-        assert!(back.iter().any(|p| p.id == "the-chat"), "the chat comes back");
         assert!(back.iter().all(|p| p.kind == "agent"), "the shells are the ones that wait");
+    }
+
+    #[test]
+    fn a_chat_waits_for_its_click_and_the_henchman_and_tasks_start() {
+        let mut saved = vec![
+            pane("the-chat", CHAT_TASK_ID, "agent"),
+            pane("henchman", CHAT_TASK_ID, "agent"),
+            pane("a-task", "t1", "agent"),
+        ];
+        let back = panes_to_restore(saved.clone(), RESTORE_LIMIT, |p| p.id == "henchman");
+        assert_eq!(back.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["henchman", "a-task"]);
+        let putting_back: HashSet<String> = back.iter().map(|p| p.id.clone()).collect();
+        assert_eq!(wait_for_the_rest(&mut saved, &putting_back), 0, "a waiting chat is not news");
+        assert!(saved.iter().any(|p| p.id == "the-chat" && p.waiting), "it is listed, to start on a click");
     }
 
     #[test]
@@ -727,10 +749,10 @@ mod tests {
         let back = panes_to_restore(saved.clone(), RESTORE_LIMIT, |_| false);
         let putting_back: HashSet<String> = back.iter().map(|p| p.id.clone()).collect();
 
-        assert_eq!(wait_for_the_rest(&mut saved, &putting_back), 5);
+        assert_eq!(wait_for_the_rest(&mut saved, &putting_back), 4, "the chat waits as every chat does");
         assert_eq!(saved.len(), 17, "nothing forgotten");
         let waiting: Vec<&str> = saved.iter().filter(|p| p.waiting).map(|p| p.id.as_str()).collect();
-        assert_eq!(waiting, ["shell-a", "shell-b", "late-0", "late-1", "late-2"]);
+        assert_eq!(waiting, ["shell-a", "shell-b", "the-chat", "late-1", "late-2"]);
         assert_eq!(wait_for_the_rest(&mut saved, &putting_back), 0, "already waiting is not news");
     }
 

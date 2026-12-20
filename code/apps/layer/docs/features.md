@@ -472,11 +472,16 @@ terminal anyway is refused.
   finished.
 - **PANE-7** The open panes MUST come back when the app reopens, when
   "Put terminals back" is on. Agents resume their conversation where the
-  CLI can. At most 12 come back at launch (`RESTORE_LIMIT`), agents before
+  CLI can. Only a task's panes and the Henchman start at launch: every
+  other chat MUST be listed in the Chat view as it was, and its CLI or ACP
+  session starts, where it left off, only when it is clicked (a flow's
+  chat: Open chat beside the flow). Starting every chat at launch, 1.5 s
+  apart, made a launch with ten chats take a quarter of a minute, for chats
+  nobody was looking at. At most 12 come back at launch (`RESTORE_LIMIT`), agents before
   shells, since a shell has no conversation to lose. A pane over the limit
   MUST NOT be forgotten: it waits, listed with Reopen and Forget (a chat
   in the Chat view, a task's pane in its Agents tab) until the user
-  picks one, and the user is told how many wait. A waiting pane is never
+  picks one, and the user is told how many of the tasks' panes wait. A waiting pane is never
   reopened by a later launch on its own. Restoring used to put back the
   first 12 in the order they were opened and forget the rest, so the
   newest were the ones lost: a chat with a day's work in it went, at a

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { api } from "../../lib/api";
 import { CHAT_TASK_ID } from "../../lib/derive";
 import { dragGrip, gripMove } from "../../lib/drag";
 import { aboutPrompt, askInFlowChat, roomOf, useFlows } from "../../lib/flows";
@@ -26,6 +27,12 @@ export function FlowChat({ flow }: { flow: Flow }) {
   );
   // The one running, else the last: an exited one says so and offers Resume.
   const pane = panes.find((p) => p.running) ?? panes[panes.length - 1];
+  // Chats start when opened (PANE-7): one from before the launch waits here.
+  const waiting = useStore((s) =>
+    room
+      ? s.waiting.find((w) => w.task_id === CHAT_TASK_ID && w.cwd && roomOf(w.cwd) === room)
+      : undefined,
+  );
   const { restart, restarting } = useRestart(() => {});
   // Its share of the page, dragged as the epic's chat is (EPIC-11).
   const [share, setShare] = useState(() => read<number>("flowChatShare", 0.3));
@@ -95,11 +102,46 @@ export function FlowChat({ flow }: { flow: Flow }) {
               <PaneView pane={pane} visible />
             </div>
           </>
+        ) : waiting ? (
+          <OpenWaiting id={waiting.id} />
         ) : (
           <Ask flow={flow} />
         )}
       </aside>
     </>
+  );
+}
+
+/** The flow's chat from before the launch, started on a click where it left off. */
+function OpenWaiting({ id }: { id: string }) {
+  const [opening, setOpening] = useState(false);
+  const failure = useFailure();
+  const open = async () => {
+    failure.clear();
+    setOpening(true);
+    try {
+      await api.reopenWaitingPane(id);
+      const s = useStore.getState();
+      await Promise.all([s.refreshPanes(), s.refreshWaiting()]);
+    } catch (e) {
+      failure.fail(e);
+    } finally {
+      setOpening(false);
+    }
+  };
+  return (
+    <div className="flow-chat-empty">
+      <p className="flow-muted">This flow's chat starts where it left off when you open it.</p>
+      <button
+        type="button"
+        className="ui-button ui-button-primary"
+        disabled={opening}
+        onClick={() => void open()}
+      >
+        {opening ? "Opening…" : "Open chat"}
+      </button>
+      <ErrorMessage>{failure.error}</ErrorMessage>
+    </div>
   );
 }
 

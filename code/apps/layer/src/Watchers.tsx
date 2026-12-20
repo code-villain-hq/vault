@@ -466,12 +466,14 @@ export function Watchers() {
   // Panes the last launch did not put back (PANE-7). The restore can mark
   // them before the window listens, so they are read now and once more
   // shortly after, as notices are, and again whenever the list changes.
+  // A pane the launch put back is announced the same way, so it shows at
+  // once rather than at the next poll, up to 5 s later.
   useEffect(() => {
-    const read = () =>
-      void useStore
-        .getState()
-        .refreshWaiting()
-        .catch(() => {});
+    const read = () => {
+      const s = useStore.getState();
+      void s.refreshWaiting().catch(() => {});
+      void s.refreshPanes().catch(() => {});
+    };
     read();
     const t = setTimeout(read, 4000);
     const p = listen("panes:waiting", read);
