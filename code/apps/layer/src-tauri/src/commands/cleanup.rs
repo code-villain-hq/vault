@@ -545,6 +545,32 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_holding_pnpms_cache_is_offered_however_big_the_cache() {
+        let (root, cfg) = setup();
+        let state = state(&root, cfg);
+        // DT-23391: 1.3 GB of pnpm store, past the files Clean up looks
+        // through, greyed the folder with "look at it by hand".
+        let left = root.join("tasks/DT-23391");
+        let store = left.join(".pnpm-store/v10/files/00");
+        std::fs::create_dir_all(&store).unwrap();
+        for n in 0..LOOK_PAST {
+            std::fs::write(store.join(format!("{n}")), "pkg").unwrap();
+        }
+
+        let found = items(&state);
+        assert_eq!(verdict(&found, "folder", "DT-23391"), Some(Verdict::Safe));
+        assert!(detail(&found, "folder", "DT-23391").contains("pnpm's download cache"));
+        let ids: Vec<String> = found.iter().filter(|i| i.kind == "folder").map(|i| i.id.clone()).collect();
+        let done = apply(&state, Remote::default(), &ids);
+        assert!(succeeded(&done, &found, "folder", "DT-23391"));
+        assert!(!left.exists());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// More files than Clean up looks through in a folder.
+    const LOOK_PAST: usize = 5001;
+
+    #[test]
     fn a_repository_anywhere_in_a_leftover_folder_keeps_it() {
         let (root, cfg) = setup();
         let state = state(&root, cfg);

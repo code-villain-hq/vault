@@ -302,11 +302,18 @@ pub fn fetch_branch(dir: &Path, branch: &str) {
     if branch.trim().is_empty() || branch.starts_with('-') || fetch_tracking(dir, branch).is_ok() {
         return;
     }
+    forget_if_gone(dir, branch);
+}
+
+/// Whether origin no longer has `branch`; if so, this clone's
+/// `origin/<branch>` is dropped too, so nothing judges it again.
+fn forget_if_gone(dir: &Path, branch: &str) -> bool {
     let gone = output(dir, &["ls-remote", "--exit-code", "--heads", "origin", &format!("refs/heads/{branch}")])
         .is_ok_and(|o| o.is_some_and(|o| o.status.code() == Some(2)));
     if gone {
         let _ = run(dir, &["update-ref", "-d", &format!("refs/remotes/origin/{branch}")]);
     }
+    gone
 }
 
 /// Both names reach git where it still reads options: `fetch origin <base>`

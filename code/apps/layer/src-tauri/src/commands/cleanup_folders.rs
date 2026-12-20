@@ -48,6 +48,7 @@ pub(super) fn leftover_folders(root: &Path, used: &InUse, out: &mut Vec<Planned>
         let mut files = 0;
         let mut problems = Vec::new();
         let mut other = Other { written: super::spec_install::written_files(&dir), ..Other::default() };
+        let mut cache = false;
         for (rel, path) in contents(&dir) {
             if path.join(".git").is_file() {
                 if used.checkouts.contains(&canon(&path)) {
@@ -60,6 +61,10 @@ pub(super) fn leftover_folders(root: &Path, used: &InUse, out: &mut Vec<Planned>
                 }
             } else if path.is_file() && is_generated(&rel) {
                 files += 1;
+            } else if rel == PNPM_STORE && path.is_dir() && !path.is_symlink() {
+                // Not walked: a store holds tens of thousands of files, which
+                // passed LOOK_AT_MOST and left the folder greyed for good.
+                cache = true;
             } else {
                 other.look(rel, &path);
             }
@@ -68,10 +73,11 @@ pub(super) fn leftover_folders(root: &Path, used: &InUse, out: &mut Vec<Planned>
         let (verdict, detail) = if problems.is_empty() && other.files > 0 {
             let worktrees =
                 if worktrees.is_empty() { "" } else { " Its worktrees have no changes, and their branches stay." };
+            let cache = if cache { " pnpm's download cache goes with them." } else { "" };
             (
                 Verdict::Risky,
                 format!(
-                    "No task uses it, but it holds {} the app did not make ({}), none of them git's: {}.{worktrees}",
+                    "No task uses it, but it holds {} the app did not make ({}), none of them git's: {}.{worktrees}{cache}",
                     other.count(),
                     size(other.bytes),
                     other.listed(),
@@ -92,6 +98,9 @@ pub(super) fn leftover_folders(root: &Path, used: &InUse, out: &mut Vec<Planned>
             if files > 0 {
                 held.push(format!("{files} file{} the app wrote", plural(files)));
             }
+            if cache {
+                held.push(CACHE.to_string());
+            }
             if other.seen > 0 {
                 held.push("empty folders".to_string());
             }
@@ -103,13 +112,18 @@ pub(super) fn leftover_folders(root: &Path, used: &InUse, out: &mut Vec<Planned>
         // What it held when the list was made: a folder that gained files
         // since is not removed on the strength of an older list.
         let id = format!("folder:{}:{}:{}", dir.display(), other.files, other.bytes);
-        let everything = other.seen > 0;
+        let everything = other.seen > 0 || cache;
         out.push(Planned {
             item: CleanupItem { id, kind: "folder", repo: None, title: name, detail, verdict },
             action: Action::Folder(dir, worktrees, everything),
         });
     }
 }
+
+/// pnpm's store, which pnpm puts in a task folder when an agent installs
+/// there: only packages it downloads again, so nothing to lose (REPO-8).
+const PNPM_STORE: &str = ".pnpm-store";
+const CACHE: &str = "pnpm's download cache, which pnpm fills again when needed";
 
 /// How much of what the app did not make Clean up looks through before it
 /// leaves the folder to the user.

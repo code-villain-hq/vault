@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{check_names, commit_id, is_ancestor, run, UpdateBy};
+use super::{check_names, commit_id, forget_if_gone, is_ancestor, run, UpdateBy};
 use crate::error::{Error, Result};
 
 #[derive(Debug, Clone)]
@@ -540,14 +540,24 @@ pub fn delete_origin_branch(store: &Path, branch: &str, tip_was: &str) -> Result
     check_names(branch, "HEAD")?;
     commit_id(tip_was)?;
     let name = format!("refs/heads/{branch}");
-    run(store, &["push", "--quiet", &format!("--force-with-lease={name}:{tip_was}"), "origin", &format!(":{name}")])
-        .map(|_| ())
-        .map_err(|e| match e {
-            Error::Git(msg) if msg.contains("stale info") => {
-                Error::Git(format!("{branch} has moved on origin since it was checked; Sync and check again"))
+    match run(
+        store,
+        &["push", "--quiet", &format!("--force-with-lease={name}:{tip_was}"), "origin", &format!(":{name}")],
+    ) {
+        Ok(_) => Ok(()),
+        // Git says "stale info" for a branch that is gone as for one that
+        // moved. A pull request merged with "delete branch" left its branch
+        // listed here, and Clean up said it had moved, for good, over a
+        // branch nobody could delete again.
+        Err(Error::Git(msg)) if msg.contains("stale info") => {
+            if forget_if_gone(store, branch) {
+                Ok(())
+            } else {
+                Err(Error::Git(format!("{branch} has moved on origin since it was checked; Sync and check again")))
             }
-            other => other,
-        })
+        }
+        Err(other) => Err(other),
+    }
 }
 
 #[cfg(test)]
@@ -915,6 +925,21 @@ mod tests {
         assert!(tip(&remote, "refs/heads/work").is_some());
         assert!(tip(&store, "refs/remotes/origin/landed").is_none(), "the copy forgets it too");
         assert!(delete_origin_branch(&store, "-f", &judged).is_err());
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_branch_already_gone_from_origin_counts_as_deleted() {
+        let root = sandbox();
+        let (_clone, mate, store) = scene(&root);
+        run(&mate, &["push", "-q", "origin", "HEAD:refs/heads/merged"]).unwrap();
+        fetch_store(&store).unwrap();
+        let tip_was = tip(&store, "refs/remotes/origin/merged").unwrap();
+        // Deleted on origin when its pull request merged, after the list was made.
+        run(&mate, &["push", "-q", "origin", ":refs/heads/merged"]).unwrap();
+
+        delete_origin_branch(&store, "merged", &tip_was).unwrap();
+        assert!(tip(&store, "refs/remotes/origin/merged").is_none(), "the copy forgets it");
         std::fs::remove_dir_all(&root).ok();
     }
 

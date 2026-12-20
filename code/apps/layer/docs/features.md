@@ -92,11 +92,12 @@ a loop runs (LOOP-1).
   removes anything. It pre-selects only what loses nothing, and checks each
   item again as it removes it. It finds:
   - task folders no task uses: pre-selected when they hold only what the
-    app generated, empty folders and worktrees with no changes; offered,
+    app generated, empty folders, worktrees with no changes and pnpm's
+    download cache (`.pnpm-store`, which pnpm fills again); offered,
     naming the first few, when they also hold files the app did not make
     (an agent CLI's log, a build cache written after the worktree went).
     Never one holding a git repository or worktree at any depth that no
-    copy lists, or more than 5000 things the app did not make. A folder
+    copy lists, or more than 5000 other things the app did not make. A folder
     that gained files since the list was made is not removed;
   - worktrees inside a task folder that are none of its checkouts, on the
     same terms;
@@ -121,7 +122,9 @@ a loop runs (LOOP-1).
     its pull request merged, is offered, not pre-selected. Never the
     default branch, a branch a task of any build is on, or one an open pull
     request of anyone's comes from. It is deleted only if origin's branch
-    is still at the commit it was judged at. Your 300 most recently created
+    is still at the commit it was judged at; one origin has already
+    deleted (as GitHub does when its pull request merges) counts as
+    deleted, and the app's copy forgets it. Your 300 most recently created
     pull requests in each repo are read; when there are more, it says so.
     A repo GitHub could not be asked about says why;
   - copies no repo uses, never one a worktree still belongs to (the other
