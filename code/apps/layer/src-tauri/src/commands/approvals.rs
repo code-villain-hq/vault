@@ -69,6 +69,7 @@ pub(crate) fn kind_of(tool: &str, args: &Value) -> Option<Kind> {
         }
         "jira_create_issue"
         | "jira_comment"
+        | "jira_assign"
         | "github_create_issue"
         | "github_comment"
         | "github_close_issue"
@@ -412,6 +413,7 @@ mod tests {
         assert_eq!(kind_of("open_prs", &json!({})), Some(Kind::PullRequests));
         assert_eq!(kind_of("slack_post", &json!({})), Some(Kind::Slack));
         assert_eq!(kind_of("jira_comment", &json!({})), Some(Kind::Tickets));
+        assert_eq!(kind_of("jira_assign", &json!({ "key": "A-1", "assignee": "" })), Some(Kind::Tickets));
         assert_eq!(kind_of("finish_task", &json!({})), Some(Kind::Finish));
         assert_eq!(kind_of("jira_transition", &json!({ "key": "A-1" })), None);
         assert_eq!(kind_of("jira_transition", &json!({ "transition": "Done" })), Some(Kind::Tickets));

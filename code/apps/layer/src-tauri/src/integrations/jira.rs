@@ -11,6 +11,7 @@ pub mod detail;
 mod flow;
 pub mod gateway;
 mod order;
+pub mod people;
 use crate::config::JiraConfig;
 use crate::error::{Error, Result};
 use crate::tickets::{AllowedValue, RequiredField, Ticket, TicketPage, TicketType};

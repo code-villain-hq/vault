@@ -1935,6 +1935,7 @@ never hold credentials themselves.
 | `jira_create_issue` | file an issue, required `fields` included | asks |
 | `jira_comment` | comment on an issue | asks |
 | `jira_transition` | list transitions, or move an issue | asks, to move |
+| `jira_assign` | give an issue to someone, or to nobody | asks |
 | `github_search_issues` | GitHub's issue search, in the workspace's repositories, 1–500 results | |
 | `github_get_issue` | one issue in full | |
 | `github_create_issue` | file an issue in a workspace repository, or a sub-issue under `parent` | asks |
@@ -2096,7 +2097,7 @@ never hold credentials themselves.
   page can be told to type it). These tools are the ones marked "asks" in
   the table above, in four kinds: pushing and opening pull requests
   (`open_prs`); filing, commenting on and moving tickets in Jira or GitHub
-  (`jira_create_issue`, `jira_comment`, `jira_transition` to move,
+  (`jira_create_issue`, `jira_comment`, `jira_transition` to move, `jira_assign`,
   `github_create_issue`, `github_comment`, `github_close_issue`,
   `subtasks_file`, `subtask_start`); posting to or deleting from Slack (`slack_post`,
   `slack_delete`, `slack_cleanup` but for a dry run); and finishing a task
@@ -2131,7 +2132,13 @@ never hold credentials themselves.
   `start_work` and `create_task` are not asked: they start local work, and
   the user asked for them (MCP-7, MCP-8).
 
-Code: `mcp.rs`, `commands/approvals.rs` (MCP-10), `commands/task_tool.rs` (`create_task`, `start_work`), `agents.rs` (per-CLI wiring), `commands/panes.rs`
+- **MCP-11** `jira_assign` gives a Jira issue to the person an agent names
+  by name, email address or account id, "me" (the token's owner), or to
+  nobody with an empty name. Only people the issue's project lets hold it
+  are looked at. A name that matches several of them, none exactly, is
+  refused with their names and ids, rather than one being picked.
+
+Code: `mcp.rs`, `commands/approvals.rs` (MCP-10), `integrations/jira/people.rs` (MCP-11), `commands/task_tool.rs` (`create_task`, `start_work`), `agents.rs` (per-CLI wiring), `commands/panes.rs`
 (`plug_in`).
 
 Known gaps:

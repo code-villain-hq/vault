@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager};
 use crate::commands;
 use crate::config::TrackerKind;
 use crate::error::{Error, Result};
+use crate::integrations::jira::people::the_one;
 use crate::mcp::{arg, asked_prop, bool_prop, confirm_prop, required, str_prop, tool};
 use crate::tickets::github::{in_workspace, search_for_agent};
 use crate::tickets::{NewTicket, Tracker};
@@ -117,6 +118,19 @@ fn jira_tools() -> Vec<Value> {
                 "confirm": asked_prop()
             }),
             vec!["key"],
+        ),
+        tool(
+            "jira_assign",
+            "Give a Jira issue to someone, by their name, email address or account id; \
+             \"me\" is the person whose token Layer uses, and an empty assignee takes the issue \
+             off whoever holds it. A name that fits several people is refused with their names \
+             and ids. Layer asks the person before the first assignment in a task.",
+            json!({
+                "key": str_prop("Issue key"),
+                "assignee": str_prop("Name, email address or account id; \"me\"; empty to unassign"),
+                "confirm": asked_prop()
+            }),
+            vec!["key", "assignee"],
         ),
     ]
 }
@@ -289,6 +303,27 @@ async fn tracker_answer(app: &AppHandle, name: &str, args: Value) -> Result<Valu
             Ok(json!({ "ok": true, "status": found.to_status }))
         }
 
+        "jira_assign" => {
+            let key = required(&args, "key")?;
+            let who = args.get("assignee").and_then(Value::as_str).unwrap_or_default().trim();
+            let (client, cfg) = commands::jira_client(&state)?;
+            let url = format!("{}/browse/{key}", cfg.base_url);
+            if who.is_empty() {
+                client.set_assignee(key, None).await?;
+                return Ok(json!({ "ok": true, "key": key, "assignee": null, "url": url }));
+            }
+            let (id, name) = if who.eq_ignore_ascii_case("me") {
+                let me = client.me().await?;
+                (me.account_id, me.display_name)
+            } else {
+                let found = client.assignable(key, who).await?;
+                let one = the_one(who, &found)?;
+                (one.account_id.clone(), one.name.clone())
+            };
+            client.set_assignee(key, Some(&id)).await?;
+            Ok(json!({ "ok": true, "key": key, "assignee": name, "account_id": id, "url": url }))
+        }
+
         other => Err(Error::NotFound(format!("tool {other}"))),
     }
 }
@@ -359,7 +394,9 @@ mod tests {
         // Linking a ticket (TASK-21) works the same on either tracker, so it is the one unprefixed tool.
         let own =
             |names: &[String], prefix: &str| names.iter().all(|n| n.starts_with(prefix) || n == "task_link_ticket");
-        assert!(own(&jira, "jira_") && jira.contains(&"jira_transition".into()));
+        assert!(
+            own(&jira, "jira_") && jira.contains(&"jira_transition".into()) && jira.contains(&"jira_assign".into())
+        );
         assert!(own(&github, "github_") && github.contains(&"github_close_issue".into()));
         assert!(jira.contains(&"task_link_ticket".into()) && github.contains(&"task_link_ticket".into()));
         assert!(tracker_tools(None).is_empty());
