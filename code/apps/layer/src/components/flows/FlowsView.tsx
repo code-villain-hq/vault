@@ -36,14 +36,18 @@ export function FlowsView() {
     refresh().catch(failure.fail);
   }, [refresh, failure.fail]);
 
-  if (!flows) return failure.error ? <ErrorMessage>{failure.error}</ErrorMessage> : null;
-  const flow = flows.find((f) => f.id === open) ?? flows[0];
+  // Until the list is read, the view's frame and its question field show,
+  // and nothing claims there are no flows. It returned nothing at all, and
+  // a launch's slow read looked like every flow was gone.
+  const loading = flows === null;
+  const list = flows ?? [];
+  const flow = list.find((f) => f.id === open) ?? list[0];
 
   return (
     <div className="flows">
       <aside className="flows-list" aria-label="Flows">
         <AskField />
-        {flows.map((f) => (
+        {list.map((f) => (
           <button
             type="button"
             key={f.id}
@@ -65,7 +69,7 @@ export function FlowsView() {
       <main className="flows-main">
         {flow ? (
           <OpenFlow key={flow.id} flow={flow} />
-        ) : (
+        ) : loading ? null : (
           <div className="empty">
             <h2>No flows yet</h2>
             <p>

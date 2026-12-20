@@ -1,7 +1,9 @@
 //! Flows as the Flows view and the agents' tools see them (§33): each one
 //! measured against git on read (FLOW-3). All blocking: measuring runs git.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::LazyLock;
 
 use serde::Serialize;
 use tauri::AppHandle;
@@ -40,9 +42,55 @@ fn link(key: &str, commit: Option<&str>, file: &str, line: Option<u32>) -> Optio
     Some(format!("https://{key}/blob/{at}/{file}{anchor}"))
 }
 
+/// Each repository's default-branch tip, by repo key, read once per list.
+type Tips = HashMap<String, Option<String>>;
+
+/// The tips of every repository these flows name, read side by side.
+fn tips_of(projects: &[Project], flows: &[Flow]) -> Tips {
+    let keys: BTreeSet<&str> =
+        flows.iter().flat_map(|f| f.services.iter().filter_map(|s| s.repo_key.as_deref())).collect();
+    std::thread::scope(|scope| {
+        let reads: Vec<_> = keys
+            .into_iter()
+            .map(|key| {
+                scope.spawn(move || {
+                    let tip =
+                        project_of_key(projects, key).and_then(|p| git::default_tip(&p.repo(), &p.default_branch));
+                    (key.to_string(), tip)
+                })
+            })
+            .collect();
+        reads.into_iter().filter_map(|r| r.join().ok()).collect()
+    })
+}
+
+/// Which files changed between two commits never changes, so it is worked
+/// out once for the app's life. Every open of the Flows view ran each diff
+/// again, one after another: six flows were 90 git runs, seconds at launch
+/// while the agents came back, and the view stood empty.
+static DIFFS: LazyLock<parking_lot::Mutex<HashMap<DiffKey, Vec<String>>>> = LazyLock::new(Default::default);
+
+/// A repository, two commits and the files between them.
+type DiffKey = (PathBuf, String, String, Vec<String>);
+
+fn changed_between(repo: PathBuf, since: &str, now: &str, files: Vec<String>) -> Option<Vec<String>> {
+    let key = (repo, since.to_string(), now.to_string(), files);
+    if let Some(known) = DIFFS.lock().get(&key) {
+        return Some(known.clone());
+    }
+    let changed = git::changed_between(&key.0, since, now, &key.3).ok()?;
+    DIFFS.lock().insert(key, changed.clone());
+    Some(changed)
+}
+
 /// FLOW-3: one diff per service whose repository moved since the flow was
 /// drawn, over the files its steps name.
 pub(crate) fn measured(projects: &[Project], flow: Flow) -> MeasuredFlow {
+    let tips = tips_of(projects, std::slice::from_ref(&flow));
+    measured_against(projects, &tips, flow)
+}
+
+fn measured_against(projects: &[Project], tips: &Tips, flow: Flow) -> MeasuredFlow {
     let mut stale = BTreeSet::new();
     for (si, service) in flow.services.iter().enumerate() {
         let (Some(key), Some(since)) = (&service.repo_key, &service.commit) else { continue };
@@ -51,11 +99,11 @@ pub(crate) fn measured(projects: &[Project], flow: Flow) -> MeasuredFlow {
             continue;
         }
         let Some(project) = project_of_key(projects, key) else { continue };
-        let Some(now) = git::default_tip(&project.repo(), &project.default_branch) else { continue };
-        if &now == since {
+        let Some(Some(now)) = tips.get(key) else { continue };
+        if now == since {
             continue;
         }
-        let Ok(changed) = git::changed_between(&project.repo(), since, &now, &files) else { continue };
+        let Some(changed) = changed_between(project.repo(), since, now, files) else { continue };
         for (i, s) in flow.steps.iter().enumerate() {
             if s.service == si && s.file.as_ref().is_some_and(|f| changed.contains(f)) {
                 stale.insert(i);
@@ -75,7 +123,20 @@ pub(crate) fn measured(projects: &[Project], flow: Flow) -> MeasuredFlow {
 
 pub(crate) fn measured_all(state: &AppState) -> Vec<MeasuredFlow> {
     let projects = state.config.read().projects;
-    state.flows.all().into_iter().map(|f| measured(&projects, f)).collect()
+    let flows = state.flows.all();
+    let tips = tips_of(&projects, &flows);
+    // Side by side: each flow's diffs are its own git runs.
+    std::thread::scope(|scope| {
+        let measuring: Vec<_> = flows
+            .into_iter()
+            .map(|f| {
+                let (projects, tips) = (&projects, &tips);
+                let unmeasured = MeasuredFlow { flow: f.clone(), stale: Vec::new(), links: Vec::new() };
+                (scope.spawn(move || measured_against(projects, tips, f)), unmeasured)
+            })
+            .collect();
+        measuring.into_iter().map(|(m, unmeasured)| m.join().unwrap_or(unmeasured)).collect()
+    })
 }
 
 pub(crate) fn measured_one(state: &AppState, id: &str) -> Result<MeasuredFlow> {

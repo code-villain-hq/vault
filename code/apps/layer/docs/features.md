@@ -6231,7 +6231,11 @@ and `openspec/changes/`.
   MUST list the flows, newest first, with title, how many services and
   steps, age and steps out of date; the chosen one fills the rest:
   the map, then the step you are on. With no flows it says what a flow is
-  and offers the question field.
+  and offers the question field. While the list is read, the view's frame
+  and question field MUST show at once, and the list fills in when read:
+  never a blank page, and never "No flows yet" before it is known. Which
+  files changed between two commits is worked out once for the app's life,
+  and the flows are measured side by side.
 - **FLOW-5** The map MUST draw a column per service and a point per step,
   joined by curves. The flow uses the window's whole width: the columns
   share it, never narrower than 128 points. The map takes the height the
