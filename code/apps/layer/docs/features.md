@@ -1469,7 +1469,9 @@ offers Start work.
   one status name, so the same name in two Jira projects is one group;
   groups in progress come first, then to do, then done, by status category
   rather than name. Within a group, tickets keep the order TKT-13 gives.
-  Ungrouped, Mine is one list in that order. Grouping by repository is not
+  Ungrouped, Mine is one list in that order. Which groups are collapsed
+  is remembered across launches too, epic by epic and status by status.
+  Grouping by repository is not
   offered: a ticket has no repository until a task is started from it.
 - **TKT-15** A workspace MUST have one issue tracker, or none: Jira,
   GitHub Issues or Forge. Admins choose it on the Tickets page of

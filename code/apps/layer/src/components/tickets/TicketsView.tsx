@@ -33,6 +33,7 @@ import { StartWorkDialog } from "./StartWorkDialog";
 import { StatusGroup } from "./StatusGroup";
 import { TicketCard } from "./TicketCard";
 import { TypeFilter } from "./TypeFilter";
+import { useShut } from "./useShut";
 
 const noBrowser = "Couldn't open the browser. Try again.";
 
@@ -60,7 +61,7 @@ export function TicketsView() {
   // Reading a ticket is not starting one. Jira already sent the description
   // with the rest of the issue, so this costs nothing but a dialog.
   const [reading, setReading] = useState<Ticket | null>(null);
-  const [shut, setShut] = useState<Record<string, boolean>>({});
+  const [shut, setShut] = useShut();
   const [query, setQuery] = useState("");
   const [sub, setSub] = useState<"mine" | "browse">("mine");
   const [browseText, setBrowseText] = useState("");
