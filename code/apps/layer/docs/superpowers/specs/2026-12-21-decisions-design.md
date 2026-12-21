@@ -52,7 +52,7 @@ A new tool, `hand_back`, called last in a turn:
 
 | state | with | result |
 |---|---|---|
-| `done` | what was done | no card |
+| `done` | what was done | no card; the task says what was done |
 | `waiting` | for whom or what | no card; the task shows what it waits for |
 | `decision` | the question, the background needed to answer it, up to 4 options, which it suggests and why | a card |
 
@@ -67,6 +67,23 @@ A new tool, `hand_back`, called last in a turn:
   requests have all merged. At most three are asked at the same time.
 - A hand-back is kept with its pane, so cards survive a restart. It ends when
   the agent starts working again, or its pane or task goes.
+
+## What each task needs, at a glance
+
+The mode is shown wherever a task is listed (the task list in Work, All agents
+and Needs you), in words, with the agent's own reason beside it:
+
+| mode | reads as |
+|---|---|
+| decision | **Decide:** old emails too, or only new bookings? |
+| permission | **Allow:** its agent asks to run something |
+| waiting | **Waiting:** for a review on the api pull request |
+| done | **Done:** the fix and its tests, pull request open |
+| working | **Working** |
+| said nothing | **Stopped:** it hasn't said why |
+
+Only what needs you is counted and gets a card. The others tell you, without
+opening the task, why it is not moving.
 
 ## The cards
 
