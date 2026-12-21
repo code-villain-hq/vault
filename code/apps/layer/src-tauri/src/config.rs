@@ -223,6 +223,9 @@ pub struct SavedPane {
     /// The loop it was on, to put back on it (LOOP-11).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_loop: Option<SavedLoop>,
+    /// Why it stopped, in its own words (HAND-1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand_back: Option<crate::hand_back::HandBack>,
     /// In the middle of a turn when the app quit: put back, the Henchman
     /// hears of it and tells it to go on (HEN-10).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

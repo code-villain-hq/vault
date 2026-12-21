@@ -17,6 +17,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::awake::{self, Awake};
 use crate::commands::{banner, henchman_needs, henchman_quiet, AppState, Need, CHAT_TASK_ID};
+use crate::hand_back::{decides, settled};
 use crate::messages::{self, Kind, Level, New};
 use crate::pty::{Activity, PaneInfo, PaneKind};
 use crate::target::Target;
@@ -48,6 +49,9 @@ pub(crate) fn waiting(info: &PaneInfo) -> Option<&'static str> {
     }
     match info.activity {
         Activity::Asking => Some("is asking for your permission"),
+        _ if decides(info) => Some("needs a decision from you"),
+        // It said it is done, or who is next: not you (HAND-3).
+        Activity::Done if settled(info) => None,
         Activity::Done => Some("has finished — your turn"),
         Activity::Working | Activity::Idle => None,
     }
@@ -56,6 +60,14 @@ pub(crate) fn waiting(info: &PaneInfo) -> Option<&'static str> {
 /// A finished turn a loop handed back says how the loop ended, or why it
 /// waits (LOOP-8), rather than only that the agent finished: that much was
 /// true of every round before it.
+fn said(info: &PaneInfo) -> Option<String> {
+    // A decision says the question itself.
+    if let Some(asks) = info.hand_back.as_ref().filter(|_| decides(info)) {
+        return Some(format!("asks: {}", asks.text));
+    }
+    loop_said(info).map(str::to_string)
+}
+
 fn loop_said(info: &PaneInfo) -> Option<&str> {
     (info.activity == Activity::Done && info.notice.is_none()).then_some(info.loop_said.as_deref()).flatten()
 }
@@ -105,7 +117,7 @@ impl Watch {
                         pane_id: info.id.clone(),
                         task_id: info.task_id.clone(),
                         title: info.title.clone(),
-                        what: loop_said(info).unwrap_or(what).to_string(),
+                        what: said(info).unwrap_or_else(|| what.to_string()),
                         level: if info.notice.as_deref() == Some("usage_limit") { Level::Error } else { Level::Info },
                     });
                 }
@@ -157,6 +169,7 @@ pub fn spawn(app: AppHandle) -> std::io::Result<()> {
             let mut awake = Awake::default();
             let mut henchman = crate::commands::HenchmanFeed::default();
             let mut routines = crate::commands::RoutineWatch::default();
+            let mut whats_next = crate::commands::WhatsNext::default();
             loop {
                 std::thread::sleep(TICK);
                 let state = app.state::<AppState>();
@@ -173,8 +186,15 @@ pub fn spawn(app: AppHandle) -> std::io::Result<()> {
                     .partition(|(p, _)| p.task_id == CHAT_TASK_ID && crate::commands::is_run_room(&state, &p.cwd));
                 let away = app.get_webview_window("main").is_some_and(|w| !w.is_focused().unwrap_or(false));
                 let hidden = routines.pass(&app, &state, &runs, &panes, on && away);
-                let heard: Vec<_> =
-                    panes.iter().filter(|(p, _)| !hidden.from_henchman.contains(&p.id)).cloned().collect();
+                crate::commands::sync_saved(&state, &panes);
+                // One that stopped without a word is asked first (HAND-2);
+                // until it has answered it is nobody's news.
+                let held = whats_next.pass(&state, &panes, &hidden);
+                let heard: Vec<_> = panes
+                    .iter()
+                    .filter(|(p, _)| !hidden.from_henchman.contains(&p.id) && !held.contains(&p.id))
+                    .cloned()
+                    .collect();
                 // Whatever the switch: the Henchman drives (HEN-9), it is not
                 // interrupting you. A routine's plan is not its to approve
                 // (ROUT-21).
@@ -288,8 +308,29 @@ mod tests {
             topic: None,
             acp: false,
             loop_said: None,
+            hand_back: None,
             spared: None,
         }
+    }
+
+    fn handed_back(state: &str, text: &str) -> Option<crate::hand_back::HandBack> {
+        let args = serde_json::json!({ "state": state, "text": text });
+        crate::hand_back::HandBack::from_args(&args, code_villain_time::Timestamp::now()).ok()
+    }
+
+    #[test]
+    fn a_decision_waits_for_you_even_once_looked_at_and_done_or_waiting_never_does() {
+        for activity in [Activity::Done, Activity::Idle] {
+            let p = PaneInfo { hand_back: handed_back("decision", "Old emails too?"), ..pane("a", activity) };
+            assert_eq!(waiting(&p), Some("needs a decision from you"));
+            assert_eq!(said(&p).as_deref(), Some("asks: Old emails too?"));
+            for state in ["done", "waiting"] {
+                assert_eq!(waiting(&PaneInfo { hand_back: handed_back(state, "x"), ..pane("a", activity) }), None);
+            }
+        }
+        // Asked while it still works, it is no card yet.
+        let working = PaneInfo { hand_back: handed_back("decision", "Which?"), ..pane("a", Activity::Working) };
+        assert_eq!(waiting(&working), None);
     }
 
     #[test]

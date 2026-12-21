@@ -1,0 +1,290 @@
+//! "What's next?" (HAND-2): an agent in a task that stops without saying
+//! why is asked once, by Layer, two minutes later. The user went round their
+//! tasks asking exactly that. Run from the attention pass (`attention.rs`).
+
+use std::collections::{HashMap, HashSet};
+
+use code_villain_time::{SignedDuration, Timestamp};
+
+use crate::pty::{Activity, PaneInfo, PaneKind};
+
+use super::henchman_orders::driven_by_epic_chats;
+use super::panes::{hand_over, CHAT_TASK_ID};
+use super::routine_watch::Hidden;
+use super::AppState;
+
+/// How long an agent has been still before it is asked: a moment is only
+/// the user reading what it said.
+const AFTER: SignedDuration = SignedDuration::from_mins(2);
+/// Asked at the same time at most: each answer is a turn, paid for.
+const AT_ONCE: usize = 3;
+/// An agent that has not started on the question by now is not going to.
+const STARTS_WITHIN: SignedDuration = SignedDuration::from_mins(1);
+/// Where the question is left when it is too long to type.
+const FILE: &str = "WHATS_NEXT.md";
+
+const ASK: &str = "[villain-layer · what's next] You stopped without saying why. If steps of your plan are \
+    left, go on. Otherwise call hand_back on villain-layer: done, waiting (for whom or what), or a decision \
+    only the user can make, with options. If you don't have that tool, say it in one line.";
+
+/// When an agent was asked, and how many turns it had ended by then.
+#[derive(Debug, Clone, Copy)]
+struct Asked {
+    turns: u64,
+    at: Timestamp,
+}
+
+/// Who was asked, and who had stopped before Layer looked.
+#[derive(Default)]
+pub struct WhatsNext {
+    /// Turns ended by each agent at the first pass; None until then. Those
+    /// that stay there stopped before, and are left as they are.
+    before: Option<HashMap<String, u64>>,
+    asked: HashMap<String, Asked>,
+}
+
+impl WhatsNext {
+    /// Ask those that are due. Returns the agents nobody need hear of yet:
+    /// about to be asked, or asked and not started on it.
+    pub fn pass(&mut self, state: &AppState, panes: &[(PaneInfo, bool)], hidden: &Hidden) -> HashSet<String> {
+        let panes: Vec<(&PaneInfo, u64)> =
+            panes.iter().map(|(p, _)| (p, state.ptys.turns(&p.id).map(|t| *t.borrow()).unwrap_or_default())).collect();
+        let skip = skipped(state, &panes, hidden);
+        let now = Timestamp::now();
+        let mut unreachable = HashSet::new();
+        for id in self.due(&panes, &skip, now) {
+            let sent = state
+                .ptys
+                .info(&id)
+                .and_then(|p| state.config.task(&p.task_id))
+                .and_then(|task| hand_over(state, &task, &id, FILE, ASK));
+            if let Err(e) = sent {
+                eprintln!("villain-layer: could not ask an agent what is next: {e}");
+                self.asked.remove(&id);
+                unreachable.insert(id);
+            }
+        }
+        let mut held = self.held(&panes, &skip, now);
+        held.retain(|id| !unreachable.contains(id));
+        held
+    }
+
+    /// The agents to ask now, taken as asked.
+    fn due(&mut self, panes: &[(&PaneInfo, u64)], skip: &HashSet<String>, now: Timestamp) -> Vec<String> {
+        if self.before.is_none() {
+            self.before = Some(panes.iter().map(|(p, turns)| (p.id.clone(), *turns)).collect());
+        }
+        let present: HashSet<&str> = panes.iter().map(|(p, _)| p.id.as_str()).collect();
+        self.asked.retain(|id, _| present.contains(id.as_str()));
+        let busy = panes
+            .iter()
+            .filter(|(p, turns)| self.asked.get(&p.id).is_some_and(|a| a.turns == *turns && !a.given_up(p, now)))
+            .count();
+        let mut due: Vec<(&PaneInfo, u64)> = panes
+            .iter()
+            .filter(|(p, turns)| self.to_ask(p, *turns, skip) && now - p.activity_since >= AFTER)
+            .copied()
+            .collect();
+        // The one that has waited longest first.
+        due.sort_by_key(|(p, _)| p.activity_since);
+        due.truncate(AT_ONCE.saturating_sub(busy));
+        due.into_iter()
+            .map(|(p, turns)| {
+                self.asked.insert(p.id.clone(), Asked { turns, at: now });
+                p.id.clone()
+            })
+            .collect()
+    }
+
+    /// Stopped without a word, and not asked since the user last had it work.
+    fn to_ask(&self, p: &PaneInfo, turns: u64, skip: &HashSet<String>) -> bool {
+        let stopped_before = self.before.as_ref().is_some_and(|b| b.get(&p.id) == Some(&turns));
+        // The turn right after the question is its answer: said nothing in
+        // that either, it is the user's.
+        let asked = self.asked.get(&p.id).is_some_and(|a| turns <= a.turns + 1);
+        silent(p) && !skip.contains(&p.id) && !stopped_before && !asked
+    }
+
+    fn held(&self, panes: &[(&PaneInfo, u64)], skip: &HashSet<String>, now: Timestamp) -> HashSet<String> {
+        panes
+            .iter()
+            .filter(|(p, turns)| {
+                let asked = self.asked.get(&p.id).filter(|a| a.turns == *turns);
+                silent(p) && (self.to_ask(p, *turns, skip) || asked.is_some_and(|a| !a.given_up(p, now)))
+            })
+            .map(|(p, _)| p.id.clone())
+            .collect()
+    }
+}
+
+impl Asked {
+    fn given_up(&self, p: &PaneInfo, now: Timestamp) -> bool {
+        !p.running || (p.activity != Activity::Working && now - self.at >= STARTS_WITHIN)
+    }
+}
+
+/// An agent in a task that finished, not yet looked at, with no word why.
+fn silent(p: &PaneInfo) -> bool {
+    p.kind == PaneKind::Agent
+        && p.task_id != CHAT_TASK_ID
+        && p.running
+        && p.activity == Activity::Done
+        && p.notice.is_none()
+        && p.hand_back.is_none()
+        && p.loop_said.is_none()
+}
+
+/// The agents that are somebody else's to ask: left alone, an epic's chat, a
+/// routine's, or in a task that has merged.
+fn skipped(state: &AppState, panes: &[(&PaneInfo, u64)], hidden: &Hidden) -> HashSet<String> {
+    let all: Vec<&PaneInfo> = panes.iter().map(|(p, _)| *p).collect();
+    let tasks = state.config.with(|c| {
+        let mut tasks = c.henchman.left_alone.clone();
+        tasks.extend(driven_by_epic_chats(&c.tasks, &all));
+        tasks
+    });
+    let prs = state.prs_seen.lock();
+    let merged =
+        |id: &str| prs.get(id).is_some_and(|rows| super::merged_tasks::read(rows) == super::merged_tasks::Read::Merged);
+    all.into_iter()
+        .filter(|p| {
+            hidden.quiet.contains(&p.id)
+                || hidden.from_watch.contains(&p.id)
+                || hidden.from_henchman.contains(&p.id)
+                || tasks.contains(&p.task_id)
+                || merged(&p.task_id)
+        })
+        .map(|p| p.id.clone())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hand_back::HandBack;
+
+    fn at(secs: i64) -> Timestamp {
+        Timestamp::UNIX_EPOCH + SignedDuration::from_secs(1_000_000 + secs)
+    }
+
+    fn pane(id: &str, activity: Activity, since: i64) -> PaneInfo {
+        PaneInfo {
+            id: id.into(),
+            task_id: "t1".into(),
+            checkout_id: None,
+            kind: PaneKind::Agent,
+            title: "Claude Code".into(),
+            agent_id: Some("claude".into()),
+            cwd: "/w".into(),
+            running: true,
+            exit_code: None,
+            started_at: at(0),
+            last_output_at: at(0),
+            notice: None,
+            stuck: None,
+            loop_said: None,
+            hand_back: None,
+            activity,
+            activity_since: at(since),
+            topic: None,
+            acp: false,
+            spared: None,
+        }
+    }
+
+    /// Layer has looked once, with nobody there.
+    fn started() -> WhatsNext {
+        let mut w = WhatsNext::default();
+        assert!(w.due(&[], &HashSet::new(), at(0)).is_empty());
+        w
+    }
+
+    fn due(w: &mut WhatsNext, p: &PaneInfo, turns: u64, now: i64) -> usize {
+        w.due(&[(p, turns)], &HashSet::new(), at(now)).len()
+    }
+
+    #[test]
+    fn an_agent_that_stopped_without_a_word_is_asked_after_two_minutes_and_once() {
+        let mut w = started();
+        let p = pane("a", Activity::Done, 0);
+        assert_eq!(due(&mut w, &p, 1, 119), 0);
+        assert_eq!(due(&mut w, &p, 1, 120), 1);
+        assert_eq!(due(&mut w, &p, 1, 125), 0);
+        assert_eq!(due(&mut w, &pane("a", Activity::Working, 126), 1, 130), 0);
+        // Its answer ended without a hand-back, and its CLI says done again a
+        // minute later about the same turn.
+        assert_eq!(due(&mut w, &pane("a", Activity::Done, 200), 2, 900), 0);
+        assert_eq!(due(&mut w, &pane("a", Activity::Done, 260), 2, 9000), 0);
+        // The user had it work again, and it stopped the same way.
+        assert_eq!(due(&mut w, &pane("a", Activity::Done, 9100), 3, 9300), 1);
+    }
+
+    #[test]
+    fn one_you_looked_at_is_left_to_you() {
+        assert_eq!(due(&mut started(), &pane("a", Activity::Idle, 0), 1, 9000), 0);
+    }
+
+    #[test]
+    fn agents_idle_when_layer_started_are_not_asked() {
+        let mut w = WhatsNext::default();
+        let p = pane("a", Activity::Done, 0);
+        assert_eq!(due(&mut w, &p, 1, 9000), 0);
+        assert_eq!(due(&mut w, &p, 1, 9005), 0);
+        assert_eq!(due(&mut w, &pane("a", Activity::Done, 9100), 2, 9300), 1);
+    }
+
+    #[test]
+    fn at_most_three_are_asked_at_a_time() {
+        let mut w = started();
+        let skip = HashSet::new();
+        let mut five: Vec<PaneInfo> = (0..5).map(|i| pane(&format!("p{i}"), Activity::Done, i)).collect();
+        let first = w.due(&five.iter().map(|p| (p, 1)).collect::<Vec<_>>(), &skip, at(300));
+        assert_eq!(first, ["p0", "p1", "p2"]);
+        for p in five.iter_mut().take(3) {
+            p.activity = Activity::Working;
+        }
+        assert!(w.due(&five.iter().map(|p| (p, 1)).collect::<Vec<_>>(), &skip, at(500)).is_empty());
+        five[0].activity = Activity::Done;
+        let turns = |i: usize| if i == 0 { 2 } else { 1 };
+        let now: Vec<_> = five.iter().enumerate().map(|(i, p)| (p, turns(i))).collect();
+        assert_eq!(w.due(&now, &skip, at(600)), ["p3"]);
+    }
+
+    #[test]
+    fn one_that_never_starts_on_the_question_frees_its_place_and_is_told_of() {
+        let mut w = started();
+        let p = pane("a", Activity::Done, 0);
+        assert_eq!(due(&mut w, &p, 1, 120), 1);
+        assert!(w.held(&[(&p, 1)], &HashSet::new(), at(150)).contains("a"));
+        assert!(w.held(&[(&p, 1)], &HashSet::new(), at(200)).is_empty());
+    }
+
+    #[test]
+    fn chats_shells_skipped_panes_and_ones_that_handed_back_are_not_asked() {
+        let done = || pane("a", Activity::Done, 0);
+        let said = HandBack::from_args(&serde_json::json!({ "state": "done", "text": "It is." }), at(0)).unwrap();
+        for p in [
+            PaneInfo { task_id: CHAT_TASK_ID.into(), ..done() },
+            PaneInfo { kind: PaneKind::Shell, ..done() },
+            PaneInfo { running: false, ..done() },
+            PaneInfo { notice: Some("usage_limit".into()), ..done() },
+            PaneInfo { loop_said: Some("passed its checks".into()), ..done() },
+            PaneInfo { hand_back: Some(said), ..done() },
+        ] {
+            assert_eq!(due(&mut started(), &p, 1, 9000), 0, "{p:?}");
+        }
+        let skip = HashSet::from(["a".to_string()]);
+        assert!(started().due(&[(&done(), 1)], &skip, at(9000)).is_empty());
+    }
+
+    #[test]
+    fn nobody_hears_of_one_that_is_about_to_be_asked() {
+        let mut w = started();
+        let p = pane("a", Activity::Done, 0);
+        assert_eq!(due(&mut w, &p, 1, 10), 0);
+        assert!(w.held(&[(&p, 1)], &HashSet::new(), at(10)).contains("a"));
+        // Said nothing again: now it is news.
+        assert_eq!(due(&mut w, &p, 1, 120), 1);
+        assert!(w.held(&[(&pane("a", Activity::Done, 200), 2)], &HashSet::new(), at(200)).is_empty());
+    }
+}

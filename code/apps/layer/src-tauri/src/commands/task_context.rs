@@ -360,6 +360,7 @@ This task reviews pull request {}#{}{}, at commit `{}`: {}.              `{}` is
         "is saved, ask the user to sign in or to save one. An app signed in on one port ",
         "of this machine is signed in on another with `browser_copy_session`.\n\n",
     ));
+    md.push_str(super::hand_back::WHEN_YOU_STOP);
     // A dozen agents each running its tests with every core froze the Mac (PANE-22).
     md.push_str(crate::pty::load::SHARED_MAC.trim_end());
     md.push('\n');
@@ -654,6 +655,15 @@ mod tests {
         assert!(md.contains("> 1. Pay with two cards"));
         assert!(!md.contains("\nTicket: https://"));
         assert!(md.contains("| `api/` | `/repos/api` |"));
+    }
+
+    #[test]
+    fn the_context_says_how_to_stop() {
+        let md = task_context(&task(), &[], None, None, None);
+        assert!(md.contains("## When you stop") && md.contains("`hand_back`"), "{md}");
+        assert!(md.contains("is not a decision"), "{md}");
+        // An epic's chat is a conversation: the user is reading it.
+        assert!(!task_context(&Task { epic: true, ..task() }, &[], None, None, None).contains("hand_back"));
     }
 
     #[test]

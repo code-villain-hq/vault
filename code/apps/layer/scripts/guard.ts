@@ -703,7 +703,9 @@ const CEILINGS: Record<string, number> = {
   // Oxfmt's line breaks to 683.
   "src/components/BrowserPanel.tsx": 700,
   "src-tauri/src/commands/jira.rs": 1400,
-  "src-tauri/src/pty.rs": 1360, // the pane counts the loop guard's redirects for its run (ECON-9)
+  // The pane counts the loop guard's redirects for its run (ECON-9); what its
+  // agent handed back is a field, ended where its reports are read (HAND-1).
+  "src-tauri/src/pty.rs": 1370,
   "src-tauri/src/commands/github.rs": 1100,
   "src-tauri/src/integrations/github.rs": 1050,
   "src-tauri/src/commands/tasks.rs": 1060,
@@ -743,8 +745,9 @@ const CEILINGS: Record<string, number> = {
   // borrowing read beside `read` that the hot paths use, took it to 661; it
   // belongs beside the lock it borrows. `SubTaskOf` (EPIC-9) sits beside the
   // `Task` that holds it, at 669. The workspace's tracker (TKT-15), beside
-  // the connections it chooses between, at 674.
-  "src-tauri/src/config.rs": 675,
+  // the connections it chooses between, at 674. What an agent handed back
+  // (HAND-1) is a field of the saved pane, to 677.
+  "src-tauri/src/config.rs": 680,
   // rustfmt, once it checked the app's code too, set the one-line choice of
   // how a conversation opens over seven lines: 601.
   "src-tauri/src/acp/conn.rs": 620,

@@ -168,6 +168,7 @@ mod tests {
             topic: None,
             acp: true,
             loop_said: None,
+            hand_back: None,
             spared: None,
         };
         let before = serde_json::to_value(&raw).unwrap();
