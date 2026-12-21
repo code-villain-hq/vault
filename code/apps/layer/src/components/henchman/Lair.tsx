@@ -4,6 +4,7 @@ import { goTo } from "../../lib/goto";
 import { useLair } from "../../lib/henchman-lair";
 import { useOrders } from "../../lib/henchman-orders";
 import { waiting, type Waiting } from "../../lib/lair";
+import { mergedRows, useMerged, type MergedRow } from "../../lib/merged";
 import { useRoutines } from "../../lib/routines";
 import type { TaskView } from "../../lib/types";
 import type { HenchmanNeed } from "../../lib/types-henchman";
@@ -12,6 +13,7 @@ import { useStore } from "../../store";
 import { FinishTask } from "../FinishTask";
 import { ErrorMessage, useFailure } from "../ui";
 import { AtWork } from "./AtWork";
+import { MergedDialog } from "./Merged";
 import { OrdersDialog } from "./Orders";
 
 /** Lines of "Done for you" shown before "N more". */
@@ -36,6 +38,7 @@ export function LairColumn() {
   const waits = useMemo(() => waiting(tasks, panes, prs), [tasks, panes, prs]);
   const [finishing, setFinishing] = useState<TaskView | null>(null);
   const [orders, setOrders] = useState(false);
+  const [landed, setLanded] = useState(false);
   const [more, setMore] = useState(false);
   const failure = useFailure();
   const routines = useRoutines((s) => s.routines);
@@ -47,15 +50,30 @@ export function LairColumn() {
   const plans = useMemo(() => routineNeeds(routines?.runs ?? []), [routines]);
   const routineName = (run: RoutineRun) =>
     routines?.routines.find((r) => r.id === run.routine_id)?.name ?? "a routine";
+  const merged = useMerged((s) => s.merged);
+  const { held, backlog } = useMemo(() => mergedRows(merged, tasks), [merged, tasks]);
   const did = lair?.did ?? [];
-  const count = plans.length + needs.length + waits.length;
-  const named = new Set(waits.flatMap((w) => (w.task ? [w.task.id] : [])));
+  const count =
+    plans.length + needs.length + waits.length + held.length + (backlog.length > 0 ? 1 : 0);
+  const named = new Set([
+    ...waits.flatMap((w) => (w.task ? [w.task.id] : [])),
+    ...[...held, ...backlog].map((r) => r.task_id),
+  ]);
   const others = tasks.filter((t) => !named.has(t.id)).length;
 
   async function done(need: HenchmanNeed) {
     failure.clear();
     try {
       setLair(await api.henchmanNeedDone(need.id));
+    } catch (e) {
+      failure.fail(e);
+    }
+  }
+
+  async function keep(row: MergedRow) {
+    failure.clear();
+    try {
+      await api.keepMergedTask(row.task_id);
     } catch (e) {
       failure.fail(e);
     }
@@ -128,6 +146,29 @@ export function LairColumn() {
             onAct={() => openWait(w)}
           />
         ))}
+        {held.map((r, i) => (
+          <NeedRow
+            key={r.task_id}
+            first={plans.length + needs.length + waits.length === 0 && i === 0}
+            k={r.task.issue_key ?? r.task.name}
+            text={`Merged, not finished. ${r.why ?? ""}`}
+            title={`${r.task.name}\n${r.why ?? ""}`}
+            act="Open"
+            onAct={() => select(r.task_id)}
+            also={{ label: "Keep", onClick: () => void keep(r) }}
+          />
+        ))}
+        {backlog.length > 0 && (
+          <NeedRow
+            first={count === 1}
+            k="Merged earlier"
+            text={`${backlog.length} ${
+              backlog.length === 1 ? "task" : "tasks"
+            } merged before Layer could finish them.`}
+            act="Review"
+            onAct={() => setLanded(true)}
+          />
+        )}
         <ErrorMessage>{failure.error}</ErrorMessage>
       </section>
       {did.length > 0 && (
@@ -175,6 +216,7 @@ export function LairColumn() {
         </button>
       </div>
       {finishing && <FinishTask task={finishing} onClose={() => setFinishing(null)} />}
+      {landed && <MergedDialog rows={backlog} onClose={() => setLanded(false)} />}
       {orders && <OrdersDialog onClose={() => setOrders(false)} />}
     </aside>
   );

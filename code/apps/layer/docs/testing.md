@@ -85,6 +85,7 @@ harness is already served. Don't start a second server.
 | `toolset` | `openspec`, `superpowers`: ACME-123's spec is that toolset's (§19), laid out as its manifest says; Kiro's otherwise | Kiro |
 | `install` | `failed`, `running`: ACME-123's toolset install failed (Retry runs it, and writes the files), or is still going | done |
 | `loop` | `checking`, `held`, `passed`, `gave_up`: the selected task's agents on a loop (§21) | none |
+| `merged` | any: the world's tasks are merged and not finished, the first with a commit left in it (TASK-24) | none |
 | `role` | `member`: a member of the workspace, not an admin, who sees its connections read-only (SET-7) | admin |
 | `theme` | a saved theme (SET-5): `night`, `day`, `tokyo-night`, `system`, … | the app's default |
 
