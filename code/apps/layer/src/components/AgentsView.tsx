@@ -4,6 +4,7 @@ import { AGENT_SORT_LABEL, AGENT_SORTS, sortAgents, type AgentSort } from "../li
 import { api } from "../lib/api";
 import { CHAT_TASK_ID, needsYou, paneScope, paneState } from "../lib/derive";
 import { goTo } from "../lib/goto";
+import { modeNeedsYou, paneMode } from "../lib/modes";
 import { readOneOf, write } from "../lib/persist";
 import { isRoutineRun } from "../lib/routines";
 import { markStopping, useStore } from "../store";
@@ -142,6 +143,7 @@ const AgentCard = memo(function AgentCard({
   // A routine's run is a chat kept on the Routines tab, named for its routine (ROUT-1).
   const isRun = isRoutineRun(pane);
   const st = paneState(pane);
+  const mode = paneMode(pane);
 
   return (
     <div className="agent-card">
@@ -159,11 +161,18 @@ const AgentCard = memo(function AgentCard({
           )}
         </div>
         <div
-          className="where"
-          style={pane.notice || needsYou(pane) ? { color: "var(--status-warn-ink)" } : undefined}
+          className={`where${mode && modeNeedsYou(mode.kind) ? " needs-you" : ""}`}
+          title={mode?.text}
+          style={!mode && needsYou(pane) ? { color: "var(--status-warn-ink)" } : undefined}
         >
           {pane.topic && `${agent?.name ?? pane.title} · `}
-          {st.label}
+          {mode ? (
+            <>
+              <span className="mode-word">{mode.word}</span> {mode.text}
+            </>
+          ) : (
+            st.label
+          )}
         </div>
       </div>
 

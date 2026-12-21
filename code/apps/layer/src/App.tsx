@@ -31,6 +31,7 @@ import { SidebarToggle } from "./components/ui";
 import { UpdateFromBase } from "./components/UpdateFromBase";
 import { UsageView } from "./components/UsageView";
 import { api } from "./lib/api";
+import { decisions } from "./lib/cards";
 import {
   CHAT_TASK_ID,
   needsYou,
@@ -83,7 +84,8 @@ function TopBar() {
   const raised = useLair((s) => s.lair?.needs.length ?? 0);
   const merged = useMerged((s) => s.merged);
   const landed = useStore((s) => mergedCount(merged, s.tasks));
-  const needed = useStore((s) => waitingCount(s.tasks, s.panes, s.prs)) + raised + landed;
+  const decided = useStore((s) => decisions(s.tasks, s.panes, s.waiting).length);
+  const needed = useStore((s) => waitingCount(s.tasks, s.panes, s.prs)) + decided + raised + landed;
   const scheming = useStore((s) =>
     s.panes.some((p) => isHenchman(p) && p.running && p.activity === "working"),
   );

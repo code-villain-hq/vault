@@ -288,3 +288,6 @@ button.lair-work {
   gap: 12px;
   padding: 8px 0;
 }
+.lair-answer {
+  margin-left: auto;
+}

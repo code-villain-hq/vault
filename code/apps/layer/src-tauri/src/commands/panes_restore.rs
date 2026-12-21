@@ -324,7 +324,7 @@ pub fn restore_panes(app: &AppHandle) {
         // keeps its entry, to be tried again at the next few launches.
         match replacing(&pane.id, || put_back(app, &state, pane, &mut resumed)) {
             Back::Opened(p) => {
-                super::hand_back::put_back_state(app, &state, &p, &pane);
+                super::hand_back::put_back_state(app, &state, &p, pane);
                 // The Henchman hears of it and tells it to go on (HEN-10).
                 if pane.mid_turn {
                     super::henchman_feed::interrupted(&p.id);

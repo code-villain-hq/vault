@@ -15,6 +15,7 @@ import type { EpicView, SubTaskView, TaskView, Ticket, TicketPage } from "../../
 import { useStore } from "../../store";
 import { typeMap } from "../IssueType";
 import { ItemColorBar, ItemDetailsIndicators } from "../ItemDetails";
+import { TaskMode } from "../TaskMode";
 import { StartWorkDialog } from "../tickets/StartWorkDialog";
 import { TicketReader } from "../tickets/TicketTab";
 import { Confirm, ErrorMessage, Spinner, useFailure } from "../ui";
@@ -318,6 +319,7 @@ function SubTaskRow({
       <span className="act">
         {(state === "ready" || state === "waits") && <StartSubTask sub={sub} waits={waits} />}
       </span>
+      {id && <TaskMode taskId={id} />}
     </div>
   );
 }

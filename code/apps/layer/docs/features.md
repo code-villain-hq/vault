@@ -5046,17 +5046,20 @@ Slack come later.
   of them changes shared state, so none needs `confirm`.
 - **HEN-5** The lair MUST show, beside the conversation, only what the
   user can act on, in parts set apart by space, not lines:
-  - **Needs you**: what only the user can do. The Henchman's needs
+  - **Needs you**: what only the user can do. Agents' decisions (HAND-1),
+    oldest first, a row each, with **Answer** (HAND-4) and Open, and
+    **Answer** beside the heading for all of it. Then the Henchman's needs
     (HEN-13), newest first, each with its task's key, when it was raised
     and what it needs, with Open (the task in Work, when it names one)
-    and Done, which closes it. Then a task whose agent asks ("its agent
-    asks") or is out of budget, and a chat that asks, each opening the
+    and Done, which closes it. Then a task whose agent asks or is out
+    of budget, in words (HAND-3), and a chat that asks, each opening the
     agent that waits; then an epic whose every PR and sub-task merged
     ("merged: finish the task"), with Finish (TASK-18); then a merged task
     Layer could not finish, with why (TASK-23), and one row for those that
     merged before it watched (TASK-24). While no Henchman runs, a task
     whose agent finished, or with changes requested or a failed check
-    while no agent works, is listed too: nobody else handles them. The
+    while no agent works, is listed too, unless an agent in it waits for a
+    decision: nobody else handles them. The
     first has its action as the primary button; the rest show theirs on
     hover, in the time's place. With none: "Nothing needs you."
   - **Done for you**: what the Henchman did (HEN-14).
@@ -5342,6 +5345,36 @@ to find out whether it needs them.
   routine's, and one in a task whose pull requests all merged. At most three
   are asked at a time. Until it has answered it makes no banner and no count,
   and the Henchman does not hear of it.
+- **HAND-3** Wherever a task or its agents are listed (the Work list, an
+  epic's sub-tasks, All agents, Needs you) each MUST say what it needs, as one
+  word and then the agent's own reason: **Decide** (a decision), **Allow** (a
+  permission question, or trust in its folder), **Stopped** (out of budget,
+  going in circles, or it hasn't said why), **Working**, **Waiting** (for
+  whom) or **Done** (what). A task with several agents shows the one that
+  needs the user most, in that order. The first three wait for the user and
+  are in the colour of what does; the last two are not counted, lit or listed
+  in Needs you. A decision stays the user's after its pane was looked at,
+  after its agent exited, and while its pane waits to be put back (PANE-7).
+  A line too long is cut, with the whole on hover. An agent at its prompt
+  with nothing said, a chat and a shell show none.
+- **HAND-4** **Answer** in Needs you MUST open what needs the user one card
+  at a time, in place of the Henchman's conversation, also with the Henchman
+  off: the same list as Needs you, in the same order. A decision's card has
+  its task, who asks and when, the question, its background, the options with
+  the suggested one marked and why, and a field for an answer in words. Keys
+  1 to 4 pick an option, S skips to the back of the list, O opens the task
+  and Esc closes; none does while text is typed. A card stays until it is
+  answered or skipped, however the list changes; a key held, or pressed as a
+  card comes up, answers nothing. A permission question of a conversation has
+  the agent's own options, clicked, never picked by a key; a terminal's opens
+  the terminal. The other cards have their row's actions.
+- **HAND-5** An answer MUST reach the agent that asked, with the question it
+  answers, or be refused with why. Refused: an empty one, and one to a
+  question the agent has moved on from or that was answered already. An agent
+  that runs as a conversation and is not running is picked up again first; a
+  closed terminal is not, and the card says to open it, since nothing tells
+  when it takes text. An answer that could not be sent leaves the question
+  asked. Refused, the card comes back with the reason and what was typed.
 
 ## 29. Routines
 
