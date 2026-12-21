@@ -2018,6 +2018,7 @@ never hold credentials themselves.
 | `order_remove` | the Henchman's: drop a standing order (HEN-7) | |
 | `leave_alone` | the Henchman's: hear nothing of a task or chat until handed back (HEN-8) | |
 | `need_you` | the Henchman's: reach the user, a banner and a count on the dock, for what really needs them (HEN-13) | |
+| `hand_back` | an agent's in a task: say why it stops: done, waiting for someone, or a decision for the user (HAND-1) | |
 | `task_tell` | a chat's: one message to a task's running agents, by ticket key, task id or name (CHAT-9) | |
 | `list_routines` | a chat's: the routines on this Mac, when each runs next, and its newest runs (ROUT-11) | |
 | `create_routine` | a chat's: make a routine, its prompt, what starts it, its agent and limits (ROUT-11, ROUT-12, ROUT-18); made off when it starts on a ticket or a signal | |
@@ -5132,12 +5133,12 @@ Slack come later.
   while it works waits, and goes as one message once its turn ends, the
   newest 12 by name and "and N more" for the rest. Each item names the
   task's key or the chat, the pane, what it last said over ACP (or that
-  `pane_read` shows a terminal's), its open question, and the error its
-  turn ended on, if any; then the pull requests that changed (HEN-12);
+  `pane_read` shows a terminal's) or handed back (HAND-1), its open
+  question, and the error its turn ended on, if any; then the pull requests that changed (HEN-12);
   then every standing order with its id; then what to do: answer what an
   order answers, and what the ticket, its pull request, the code, the
   user's earlier words or plain sense settle, never passing such a
-  question on; say "go on" to one that stopped with steps of its own
+  question on; say "go on" to a chat that stopped with steps of its own
   plan left (at most three times in a row, then it is stuck); put a
   task's agent on what its pull request needs with `task_work`, but not
   on a check that fails for a cause outside the task (the CI environment
@@ -5150,7 +5151,9 @@ Slack come later.
   names what stopped or the pull request that changed, since that is
   all the conversation shows of it (ACP-19). What had finished before
   the Henchman was woken is in its brief, not told again; with no
-  Henchman running nothing is kept.
+  Henchman running nothing is kept. An agent waiting for a decision
+  (HAND-1) is not told of: the answer is the user's. Nor is one that
+  stopped without a word until Layer has asked it (HAND-2).
 - **HEN-10** The Henchman MUST pick up what was interrupted. An agent in
   the middle of a turn (working, or at a permission question) when the
   app quits is marked so in its saved pane; put back at the next launch
@@ -5208,8 +5211,8 @@ Slack come later.
 - **HEN-13** While the Henchman runs, it MUST be the only one that pings
   the user about the agents it hears of (HEN-8, HEN-9): their finished
   turns and exits make no banner, no message and no count on the dock.
-  A permission question, a usage limit and a trust prompt still do: only
-  the user answers those. The Henchman reaches the user with `need_you`,
+  A permission question, a decision (HAND-1), a usage limit and a trust
+  prompt still do: only the user answers those. The Henchman reaches the user with `need_you`,
   only for what really needs them: a secret, access or an account only
   they have; a product or scope decision the ticket leaves open; a step
   others see that it may not take; a risk to production or data; an
@@ -5314,6 +5317,31 @@ Known gaps:
   at, not until it is answered.
 
 ---
+
+## 28a. Why an agent stopped
+
+An agent that stops says why, and Layer shows it, so nobody opens a task only
+to find out whether it needs them.
+
+- **HAND-1** An agent in a task MUST be able to say why it stops with
+  `hand_back`, called last in its turn: `done` (what was done), `waiting`
+  (for whom or what) or `decision` (the question, the background needed to
+  answer it, 2 to 4 options or none for an answer in words, and which it
+  suggests and why). A question nobody could answer (blank, one option, more
+  than four, a text over its limit) is refused, saying what to put right;
+  nothing is cut short. The tool is not offered to a chat, a routine's run
+  outside a task or a shell. The task's context file says when to use it. What
+  was handed back is kept with the pane, also across a restart of the app or
+  of the agent, and ends when the agent starts a new turn or its pane goes.
+- **HAND-2** Two minutes after an agent in a task finished without
+  `hand_back`, Layer MUST ask it once what is next: go on if steps of its plan
+  are left, otherwise hand back. The turn that answers is not followed by the
+  same question; one the user or the Henchman starts later may be. Not asked:
+  an agent the user has looked at since, one that had finished before Layer
+  started, one a loop handed back, an epic's chat, one left alone (HEN-8), a
+  routine's, and one in a task whose pull requests all merged. At most three
+  are asked at a time. Until it has answered it makes no banner and no count,
+  and the Henchman does not hear of it.
 
 ## 29. Routines
 

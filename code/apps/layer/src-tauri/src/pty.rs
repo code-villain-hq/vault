@@ -23,6 +23,7 @@ use crate::shellenv;
 pub mod acp;
 pub mod feed;
 mod flush;
+mod hand_back;
 pub(crate) mod load;
 mod output;
 mod pids;
@@ -110,6 +111,8 @@ pub struct PaneInfo {
     /// agent works again.
     #[serde(skip)]
     pub loop_said: Option<String>,
+    /// Why it stopped, in its own words (HAND-1), until it starts again.
+    pub hand_back: Option<crate::hand_back::HandBack>,
     /// What its launch was spared (ECON-2), for an agent that is.
     pub spared: Option<crate::economy::Spared>,
 }
@@ -255,6 +258,12 @@ impl PaneMeta {
         // or a title repainted, says done again about the same one.
         let ended = activity == Activity::Done && !matches!(self.reported, Some((Activity::Done, _)));
         let moved = self.reported.map(|r| r.0) != Some(activity);
+        // Its own turn goes on after `hand_back` returns: only a new one ends
+        // it, and a CLI put back that paints a spinner as it starts is none.
+        let between = matches!(self.reported, None | Some((Activity::Done | Activity::Idle, _)));
+        if activity == Activity::Working && self.prompted && between {
+            self.info.hand_back = None;
+        }
         self.reported = Some((activity, Timestamp::now()));
         if activity == Activity::Working {
             self.info.loop_said = None;
@@ -611,6 +620,7 @@ impl PtyManager {
             topic: None,
             acp: matches!(io, Io::Acp(_)),
             loop_said: None,
+            hand_back: None,
             spared: opts.spared.clone(),
         };
         let pane = Arc::new(Pane {
@@ -1377,6 +1387,7 @@ mod tests {
                 topic: None,
                 acp: false,
                 loop_said: None,
+                hand_back: None,
                 spared: None,
             },
             born: now - SignedDuration::from_secs(3600),
@@ -1438,6 +1449,41 @@ mod tests {
         assert!(m.info.loop_said.is_some());
         m.take_report(Activity::Working);
         assert!(m.info.loop_said.is_none());
+    }
+
+    fn handed_back() -> Option<crate::hand_back::HandBack> {
+        let args = serde_json::json!({ "state": "done", "text": "It is done." });
+        crate::hand_back::HandBack::from_args(&args, Timestamp::now()).ok()
+    }
+
+    #[test]
+    fn a_hand_back_outlives_the_rest_of_its_own_turn() {
+        let mut m = meta(true, 0);
+        m.take_report(Activity::Working);
+        m.info.hand_back = handed_back();
+        m.take_report(Activity::Working); // the hook after the tool call itself
+        m.take_report(Activity::Done);
+        assert!(m.info.hand_back.is_some());
+    }
+
+    #[test]
+    fn a_hand_back_outlives_a_cli_starting_up_again() {
+        let mut m = meta(false, 0);
+        m.info.hand_back = handed_back();
+        m.take_report(Activity::Working);
+        m.take_report(Activity::Idle);
+        assert!(m.info.hand_back.is_some());
+    }
+
+    #[test]
+    fn a_hand_back_goes_when_the_agent_starts_again() {
+        for stopped in [Some(Activity::Done), Some(Activity::Idle), None] {
+            let mut m = meta(true, 0);
+            m.reported = stopped.map(|a| (a, Timestamp::now()));
+            m.info.hand_back = handed_back();
+            m.take_report(Activity::Working);
+            assert!(m.info.hand_back.is_none(), "{stopped:?}");
+        }
     }
 
     #[test]

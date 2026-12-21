@@ -158,6 +158,7 @@ mod tests {
             acp: true,
             session: None,
             on_loop: None,
+            hand_back: None,
             mid_turn: false,
         };
         let config = ConfigStore::for_tests(

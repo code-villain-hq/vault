@@ -93,6 +93,9 @@ pub(crate) fn restart(app: &AppHandle, state: &AppState, id: &str) -> Result<Pan
     }
     let pane = started?;
     state.ptys.keep_place(&pane.id, old.started_at)?;
+    if old.hand_back.is_some() {
+        super::hand_back::keep(state, &pane.id, old.hand_back)?;
+    }
     state.ptys.info(&pane.id)
 }
 

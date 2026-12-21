@@ -143,6 +143,7 @@ mod flows;
 mod github;
 pub(crate) mod github_sources;
 mod grafana;
+mod hand_back;
 mod henchman;
 mod henchman_feed;
 mod henchman_lair;
@@ -234,6 +235,7 @@ mod ticket_link;
 mod tickets;
 pub(crate) mod tidy;
 mod tracker_tools;
+mod whats_next;
 mod workspace;
 mod worktree_status;
 
@@ -257,6 +259,7 @@ pub use flow_tools::*;
 pub use flows::*;
 pub use github::*;
 pub use grafana::*;
+pub use hand_back::*;
 pub use henchman::*;
 pub use henchman_feed::*;
 pub use henchman_lair::*;
@@ -327,6 +330,7 @@ pub use ticket_flow::*;
 pub use ticket_link::*;
 pub use tickets::*;
 pub use tracker_tools::*;
+pub use whats_next::WhatsNext;
 pub use workspace::*;
 
 #[cfg(test)]
@@ -516,6 +520,7 @@ mod tests {
             acp: false,
             session: None,
             on_loop: None,
+            hand_back: None,
             mid_turn: false,
         }
     }

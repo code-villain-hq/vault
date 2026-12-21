@@ -287,6 +287,7 @@ async fn dispatch(app: &AppHandle, method: &str, params: Value, caller: Option<&
                     .chain(commands::henchman_tools(app, caller))
                     .chain(commands::routine_tools(app, caller))
                     .chain(commands::chat_tell_tools(app, caller))
+                    .chain(commands::hand_back_tools(app, caller))
                     .chain(commands::tracker_tools(uses)),
             );
             Ok(json!({ "tools": all }))
@@ -791,6 +792,7 @@ async fn call(app: &AppHandle, name: &str, args: Value, caller: Option<&str>) ->
         n if commands::epic_owns(n) => commands::epic_call(app, n, args, caller).await,
         n if commands::henchman_owns(n) => commands::henchman_call(app, n, args, caller).await,
         n if commands::routine_owns(n) => commands::routine_call(app, n, args, caller).await,
+        n if commands::hand_back_owns(n) => commands::hand_back_call(app, args, caller).await,
         n if commands::chat_tell_owns(n) => commands::chat_tell_call(app, args, caller).await,
 
         "slack_delete" => {
@@ -1001,6 +1003,7 @@ mod tests {
                 .chain(commands::epic_tools())
                 .chain(commands::routine_listed())
                 .chain(commands::chat_tell_listed())
+                .chain(commands::hand_back_listed())
                 .chain(commands::routine_needs::needs_tools()),
         );
         all.extend(
