@@ -120,6 +120,11 @@ pub struct UiPrefs {
     /// most of what going round them was for.
     #[serde(default = "yes")]
     pub send_pr_news: bool,
+    /// Bots whose review threads and check reports may be sent that way
+    /// (NEWS-2), by login. None by default: that an account is a bot says
+    /// what it is, not that anyone here vouches for it.
+    #[serde(default)]
+    pub trusted_bots: Vec<String>,
     /// Have the reviewer draw how the change flows (REVW-27), the Review
     /// tab's Draw a diagram. Off by default: it lengthens every answer.
     #[serde(default)]
@@ -191,6 +196,7 @@ impl Default for UiPrefs {
             keep_awake: false,
             review_after_push: true,
             send_pr_news: true,
+            trusted_bots: Vec::new(),
             review_diagram: false,
             review_model: REVIEW_MODEL.into(),
             verify_model: VERIFY_MODEL.into(),

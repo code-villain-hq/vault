@@ -421,6 +421,7 @@ impl GitHub {
                 summary: clip_tail(&summary, SUMMARY_BUDGET),
                 log: None,
                 at: c.get("completed_at").and_then(|x| x.as_str()).map(str::to_string),
+                app: c.pointer("/app/slug").and_then(|x| x.as_str()).unwrap_or("").to_string(),
                 job_id: (c.pointer("/app/slug").and_then(|x| x.as_str()) == Some("github-actions"))
                     .then(|| c.get("id").and_then(|x| x.as_u64()))
                     .flatten(),
@@ -754,6 +755,9 @@ pub struct FailedCheck {
     /// When it failed.
     #[serde(skip)]
     pub at: Option<String>,
+    /// The app that reported it.
+    #[serde(skip)]
+    pub app: String,
     #[serde(skip)]
     pub job_id: Option<u64>,
 }

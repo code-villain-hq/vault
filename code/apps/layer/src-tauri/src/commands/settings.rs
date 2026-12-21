@@ -184,6 +184,7 @@ fn set_ui_prefs_inner(app: &AppHandle, state: &AppState, ui: UiPrefs) -> Result<
         keep_awake: ui.keep_awake,
         review_after_push: ui.review_after_push,
         send_pr_news: ui.send_pr_news,
+        trusted_bots: super::pr_choose::bot_names(ui.trusted_bots),
         review_diagram: ui.review_diagram,
         review_model: crate::config::model_or(&ui.review_model, crate::config::REVIEW_MODEL),
         verify_model: crate::config::model_or(&ui.verify_model, crate::config::VERIFY_MODEL),

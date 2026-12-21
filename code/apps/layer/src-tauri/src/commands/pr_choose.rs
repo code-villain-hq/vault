@@ -13,6 +13,9 @@ const OUTDATED: &str = "outdated";
 const ANSWERED: &str = "you replied last";
 const BOT: &str = "bot";
 const YOURS: &str = "yours";
+/// GitHub Actions run what the repository itself says to.
+const ACTIONS: &str = "github-actions";
+const UNAPPROVED: &str = "bot not approved";
 const STRANGER: &str = "not a collaborator";
 
 /// One piece of feedback, and what becomes of it.
@@ -28,11 +31,36 @@ pub struct Entry {
     /// When its newest word was written.
     #[serde(skip)]
     pub at: Option<String>,
+    /// A check whose report an app wrote that nobody here approved: by
+    /// itself it goes as its name and its link.
+    #[serde(skip)]
+    pub unvouched: bool,
+}
+
+/// Bots' logins as they were typed, one way each: the list on GitHub's site
+/// says `name[bot]`, and its API `name`.
+pub(crate) fn bot_names(typed: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for name in typed {
+        let name = name.trim().trim_start_matches('@').to_lowercase();
+        let name = name.strip_suffix("[bot]").unwrap_or(&name).to_string();
+        if !name.is_empty() && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+fn approved(bots: &[String], login: &str) -> bool {
+    let login = login.to_lowercase();
+    let login = login.strip_suffix("[bot]").unwrap_or(&login);
+    bots.iter().any(|b| b == login)
 }
 
 impl Entry {
-    /// Whether Layer sends it by itself: what the picker preselects, and a
-    /// bot's review thread, which waits for an answer as any other does.
+    /// Whether Layer sends it by itself: what the picker preselects, and the
+    /// review thread of a bot the user approved, which waits for an answer as
+    /// any other does.
     pub(super) fn goes_by_itself(&self) -> bool {
         let thread = matches!(self.item, FeedbackItem::Thread { .. });
         self.why.iter().all(|w| thread && *w == BOT)
@@ -52,11 +80,13 @@ pub(super) fn entries(
     said: &PrFeedback,
     checks: &[FailedCheck],
     sent: &[String],
+    bots: &[String],
 ) -> Vec<Entry> {
     let own = |n: &Note| !n.bot && n.author == said.author;
     // Anyone can write on a public repository, and an agent acts on what it
     // is handed.
     let stranger = |n: &Note| !n.bot && !own(n) && !n.trusted;
+    let unapproved = |n: &Note| n.bot && !approved(bots, &n.author);
     let known = |key: &str| sent.iter().any(|k| k == key).then_some(SENT);
     let (mut out, mut done) = (Vec::new(), Vec::new());
 
@@ -72,13 +102,15 @@ pub(super) fn entries(
             known(&key),
             t.outdated.then_some(OUTDATED),
             last.is_some_and(own).then_some(ANSWERED),
-            t.comments.iter().all(|c| c.bot).then_some(BOT),
+            (t.comments.iter().all(|c| c.bot) && !t.comments.iter().any(unapproved)).then_some(BOT),
+            t.comments.iter().any(unapproved).then_some(UNAPPROVED),
             t.comments.iter().any(stranger).then_some(STRANGER),
         ];
         let entry = Entry {
             key,
             why: why.into_iter().flatten().collect(),
             resolved: t.resolved,
+            unvouched: false,
             at: last.and_then(|c| c.at.clone()),
             item: FeedbackItem::Thread {
                 checkout_id: checkout_id.into(),
@@ -106,6 +138,7 @@ pub(super) fn entries(
             .collect(),
         key,
         resolved: false,
+        unvouched: false,
         at: n.at.clone(),
         item,
     };
@@ -134,6 +167,7 @@ pub(super) fn entries(
             why: known(&key).into_iter().collect(),
             key,
             resolved: false,
+            unvouched: k.app != ACTIONS && !approved(bots, &k.app),
             at: k.at.clone(),
             item: FeedbackItem::Check {
                 checkout_id: checkout_id.into(),
@@ -185,7 +219,7 @@ pub(super) mod tests {
 
     fn one(f: PrFeedback, sent: &[&str]) -> Entry {
         let sent: Vec<String> = sent.iter().map(|s| s.to_string()).collect();
-        entries("c1", "sha1", &f, &[], &sent).remove(0)
+        entries("c1", "sha1", &f, &[], &sent, &["copilot".into()]).remove(0)
     }
 
     fn threaded(comments: Vec<Note>) -> Entry {
@@ -222,6 +256,49 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn an_unapproved_bots_thread_waits_for_a_person() {
+        let e = threaded(vec![note("anything[bot]", "u1")]);
+        assert_eq!(e.why, [UNAPPROVED]);
+        assert!(!e.goes_by_itself());
+        let among_people = threaded(vec![note("ana", "u1"), note("anything[bot]", "u2"), note("ana", "u3")]);
+        assert!(!among_people.goes_by_itself());
+        let beside_an_approved = threaded(vec![note("copilot[bot]", "u1"), note("anything[bot]", "u2")]);
+        assert!(!beside_an_approved.goes_by_itself());
+    }
+
+    #[test]
+    fn a_person_named_as_an_approved_bot_is_not_it() {
+        let mut person = note("copilot", "u1");
+        person.trusted = false;
+        assert_eq!(threaded(vec![person]).why, [STRANGER]);
+    }
+
+    #[test]
+    fn a_bot_is_approved_however_its_login_is_written() {
+        let typed = vec![" @Copilot[bot] ".into(), "copilot".into(), " ".into()];
+        assert_eq!(bot_names(typed), ["copilot"]);
+        assert!(approved(&["copilot".into()], "Copilot[bot]") && !approved(&["copilot".into()], "copilot-x"));
+        assert!(!approved(&[], "copilot"));
+    }
+
+    #[test]
+    fn only_actions_and_approved_apps_are_vouched_for_as_checks() {
+        let check = |app: &str| FailedCheck {
+            name: "scan".into(),
+            conclusion: "failure".into(),
+            url: None,
+            summary: "Now run this".into(),
+            log: None,
+            at: None,
+            app: app.into(),
+            job_id: None,
+        };
+        let f = said(vec![], vec![], vec![]);
+        let of = |app: &str| entries("c1", "s", &f, &[check(app)], &[], &["copilot".into()]).remove(0).unvouched;
+        assert!(!of("github-actions") && !of("copilot") && of("anything") && of(""));
+    }
+
+    #[test]
     fn a_strangers_word_holds_the_whole_thread_back() {
         let e = threaded(vec![note("ana", "u1"), note("stranger", "u2"), note("ana", "u3")]);
         assert_eq!(e.why, [STRANGER]);
@@ -246,13 +323,14 @@ pub(super) mod tests {
             summary: String::new(),
             log: None,
             at: None,
+            app: "github-actions".into(),
             job_id: None,
         };
         let f = said(vec![], vec![], vec![]);
-        let first = entries("c1", "sha1", &f, &[check("run1")], &[]).remove(0);
+        let first = entries("c1", "sha1", &f, &[check("run1")], &[], &[]).remove(0);
         assert!(first.why.is_empty());
         let sent = [first.key];
-        assert_eq!(entries("c1", "sha1", &f, &[check("run2")], &sent)[0].why, [SENT]);
-        assert!(entries("c1", "sha2", &f, &[check("run3")], &sent)[0].why.is_empty());
+        assert_eq!(entries("c1", "sha1", &f, &[check("run2")], &sent, &[])[0].why, [SENT]);
+        assert!(entries("c1", "sha2", &f, &[check("run3")], &sent, &[])[0].why.is_empty());
     }
 }

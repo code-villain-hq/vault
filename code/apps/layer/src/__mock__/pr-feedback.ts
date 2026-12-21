@@ -176,7 +176,7 @@ export function picked({
         t.resolved && "resolved",
         t.outdated && "outdated",
         t.comments[t.comments.length - 1]?.author === author && "you replied last",
-        t.comments.every((c) => c.bot) && "bot",
+        t.comments.some((c) => c.bot) && "bot not approved",
       ]),
     ),
     ...reviews.map((r) => entry(`r:${r.url}`, { kind: "review", checkout_id, ...r }, whole(r))),

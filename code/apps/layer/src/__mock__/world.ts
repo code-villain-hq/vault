@@ -97,6 +97,7 @@ const ui: UiPrefs = {
   keep_awake: false,
   review_after_push: true,
   send_pr_news: true,
+  trusted_bots: [],
   review_diagram: false,
   review_model: "opus",
   verify_model: "sonnet",

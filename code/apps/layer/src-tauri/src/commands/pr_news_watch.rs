@@ -109,7 +109,7 @@ async fn look(app: &AppHandle, since: Timestamp, waiting: &mut HashMap<String, W
         if !rules::eligible(&state, &task_id) {
             continue;
         }
-        let mut kept = state.config.with(|c| c.pr_news.of(&task_id));
+        let (mut kept, bots) = state.config.with(|c| (c.pr_news.of(&task_id), c.ui.trusted_bots.clone()));
         let before = kept.clone();
         rules::learn(&mut kept, &rows);
         if kept != before {
@@ -119,7 +119,7 @@ async fn look(app: &AppHandle, since: Timestamp, waiting: &mut HashMap<String, W
                 eprintln!("villain-layer: what a pull request showed could not be kept: {e}");
             }
         }
-        let found = rules::candidates(&kept, since, &rows);
+        let found = rules::candidates(&kept, &bots, since, &rows);
         if found.is_empty() {
             continue;
         }
@@ -183,8 +183,8 @@ async fn send(
     waited: SignedDuration,
 ) -> Result<Outcome> {
     let rows = super::github::task_prs(state, task_id).await?;
-    let kept = state.config.with(|c| c.pr_news.of(task_id));
-    let found = rules::candidates(&kept, since, &rows);
+    let (kept, bots) = state.config.with(|c| (c.pr_news.of(task_id), c.ui.trusted_bots.clone()));
+    let found = rules::candidates(&kept, &bots, since, &rows);
     if found.is_empty() {
         return Ok(Outcome::Nothing);
     }
