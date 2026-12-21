@@ -137,7 +137,8 @@ pub(super) fn jira_key<'a>(state: &AppState, task: &'a crate::config::Task) -> O
 }
 
 pub(super) struct Closing {
-    /// The ticket is in a done status already: it is left there.
+    /// The status it is in, when that is a done one or the one chosen for
+    /// merged work: it is left there.
     pub already: Option<String>,
     pub chosen: Option<Transition>,
     pub options: Vec<String>,
@@ -164,7 +165,11 @@ pub(super) async fn closing(state: &AppState, key: &str, wanted: Option<&str>) -
             if options.is_empty() { "none from where it is".to_string() } else { options.join(", ") }
         ))
     })?;
-    Ok(Closing { already: None, chosen, options })
+    // In the status chosen for merged work, which need not be a done one:
+    // it is where it belongs. "Stays where it is: more than one done
+    // status" read as a failure for every ticket the sweep had moved (TKT-8).
+    let already = (chosen.is_none() && merged == Some(issue.status_id.as_str())).then_some(issue.status);
+    Ok(Closing { already, chosen, options })
 }
 
 /// The one named, by transition or status, or else the one into the

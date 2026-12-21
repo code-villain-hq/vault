@@ -345,20 +345,32 @@ count, running agents, uncommitted changes and the review verdict.
   but the task stayed in the sidebar with its worktrees until someone
   opened the dialog.)
 - **TASK-23** A task MUST finish on its own, as Finish task does (TASK-8),
-  when a read of its pull requests sees the last of them merge: every
-  pull request it has is merged, no checkout has work its merged pull
-  request lacks, and every row was read (as TKT-8's merged stage). It
+  once every pull request it has is merged, no checkout has work its merged
+  pull request lacks, and every row was read (as TKT-8's merged stage). It
   happens in the backend, whether the window is open or not, and whoever
   merged (Merge, PR-20, or GitHub). The ticket goes where TASK-9 would
-  pre-select; when that would be a guess it stays where it is. It is not
-  finished, and the message center says why, while an agent in it is
-  working or waiting on you, a checkout has uncommitted changes, or a pull
-  request can't be read again; then Finish task is
-  offered as before. Only the change to merged starts it: a task already
-  merged when Layer starts, or merged while it was closed, is finished
-  with Finish task. Epics and review tasks are never finished this way.
-  What it did, or why it did not, is one message in the message center,
-  linked to the task while it is still there.
+  pre-select; when that would be a guess it stays where it is, and one
+  already in the project's after-merge status is said to be there.
+  Every read of its pull requests asks again, so a task that could not be
+  finished is once what stood in the way is gone: an agent in it was working
+  or waiting on you (it must then have been still for 30 minutes, since you
+  may be reading what it said), a checkout had uncommitted changes, or
+  commits its merged pull request lacks, or the finish failed. The message
+  center says why, once per reason, naming the commits; what is not an
+  agent's is listed in the lair too (HEN-5), with Open and **Keep**. A kept
+  task is neither finished nor asked about, until another pull request
+  opens in it. That Layer has read one of its pull requests open is kept
+  across launches (`landings` in the config), so one that merged while Layer
+  was closed is finished too. Epics and review tasks are never finished this
+  way. Before, only the read that saw the merge started it: a task passed
+  over once was never tried again, and leftover commits were not mentioned.
+- **TASK-24** A task that merged before Layer watched it (no pull request of
+  it was ever read open) MUST NOT be finished without asking. The lair lists
+  them all as one row, "N tasks merged before Layer could finish them",
+  whose Review opens the list: those with nothing left in them, ticked, and
+  below them those with work left or an agent at work, with why. Finish
+  finishes the ticked ones one at a time, each read again first; one that
+  can't be stays, with why. Each has Open and Keep (TASK-23).
 
 - **TASK-19** A field at the top of the sidebar MUST find a task by its
   ticket's key (`ACME-4826`, or part of it), its title, its branch, its
@@ -402,7 +414,7 @@ count, running agents, uncommitted changes and the review verdict.
   One with changes or its own commits is kept, and named in a message
   (Messages), so its work can go to the ticket it belongs to.
 
-Code: `commands/tasks.rs`, `commands/task_repos.rs`, `commands/tidy.rs` (TASK-22), `commands/worktree_status.rs` (TASK-10), `sidebar/`, `FinishTask.tsx`, `commands/finish_tool.rs` (TASK-18), `commands/auto_finish.rs` (TASK-23), `lib/drag.ts` (TASK-16), `lib/grouping.ts`, `lib/epics.ts` (TASK-17), `lib/task-search.ts` (TASK-19), `App.tsx`, `tickets/LinkTaskTicket.tsx`, `commands/ticket_link.rs` (TASK-21).
+Code: `commands/tasks.rs`, `commands/task_repos.rs`, `commands/tidy.rs` (TASK-22), `commands/worktree_status.rs` (TASK-10), `sidebar/`, `FinishTask.tsx`, `commands/finish_tool.rs` (TASK-18), `commands/auto_finish.rs` and `commands/merged_tasks.rs` (TASK-23, TASK-24), `lib/merged.ts`, `henchman/Merged.tsx`, `lib/drag.ts` (TASK-16), `lib/grouping.ts`, `lib/epics.ts` (TASK-17), `lib/task-search.ts` (TASK-19), `App.tsx`, `tickets/LinkTaskTicket.tsx`, `commands/ticket_link.rs` (TASK-21).
 
 Known gaps:
 - A folder cut off before its last commit was recorded, or whose last
@@ -5030,8 +5042,10 @@ Slack come later.
     and what it needs, with Open (the task in Work, when it names one)
     and Done, which closes it. Then a task whose agent asks ("its agent
     asks") or is out of budget, and a chat that asks, each opening the
-    agent that waits; then a task whose every PR merged ("merged: finish
-    the task"), with Finish (TASK-18). While no Henchman runs, a task
+    agent that waits; then an epic whose every PR and sub-task merged
+    ("merged: finish the task"), with Finish (TASK-18); then a merged task
+    Layer could not finish, with why (TASK-23), and one row for those that
+    merged before it watched (TASK-24). While no Henchman runs, a task
     whose agent finished, or with changes requested or a failed check
     while no agent works, is listed too: nobody else handles them. The
     first has its action as the primary button; the rest show theirs on
