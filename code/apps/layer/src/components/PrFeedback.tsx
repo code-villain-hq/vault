@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { read, write } from "../lib/persist";
 import { prPermalinkIdentity } from "../lib/pr-permalink";
-import type { FeedbackItem, FeedbackNote, RepoFeedback, TaskView } from "../lib/types";
+import type { FeedbackEntry, RepoFeedback, TaskView } from "../lib/types";
 import { useStore } from "../store";
 import { AgentTargetFields, useAgentTarget } from "./AgentTarget";
 import { ChevronIcon, ExternalIcon } from "./icons";
@@ -16,126 +16,17 @@ import { ErrorMessage, Modal, useFailure } from "./ui";
 /** An icon button has no room for a failure of its own: the top bar says it. */
 const NO_BROWSER = "Couldn't open the browser. Try again.";
 
-/** One row in the picker, and what it becomes if it is sent. */
-interface Entry {
-  key: string;
-  item: FeedbackItem;
-  /** Picked when the list opens. */
-  preset: boolean;
-  /** Why it was not picked, when that is not obvious. */
-  why: string[];
-  /** A thread the reviewer accepted: listed last, shut, and never picked for you. */
-  resolved: boolean;
-}
-
 /**
- * What was sent before, per task, so reopening the picker after the agent has
- * worked through a round does not pick the same comments again.
- *
- * Keyed by URL: a comment's link is its identity, and a check run's link is
- * that run's, so the same check failing again after a push is new.
+ * What was sent before was this window's to remember, per task. The backend
+ * keeps it now, for what Layer sends by itself (NEWS-4), and takes this over.
  */
-const SENT_LIMIT = 500;
 const sentKey = (taskId: string) => `feedbackSent.${taskId}`;
 
-/** `open` is `list` without its resolved threads: what "All" picks. */
-function entries(
-  row: RepoFeedback,
-  sent: Set<string>,
-): { list: Entry[]; open: Entry[]; resolved: number } {
-  const out: Entry[] = [];
-  const done: Entry[] = [];
-  const checkout_id = row.checkout_id;
-  const person = (n: FeedbackNote) => !n.bot && n.author !== row.author;
-
-  for (const t of row.threads) {
-    const last = t.comments[t.comments.length - 1];
-    // By its newest comment, not its first: a thread keyed on where it began
-    // stayed "sent before" when the reviewer answered the fix with "still
-    // wrong" — the one reply most worth sending.
-    const key = `t:${last?.url || t.url}`;
-    const why: string[] = [];
-    if (sent.has(key)) why.push("sent before");
-    if (t.outdated) why.push("outdated");
-    if (last && last.author === row.author) why.push("you replied last");
-    if (t.comments.every((c) => c.bot)) why.push("bot");
-    // A resolved thread is one the reviewer accepted, and sending it invites
-    // the agent to redo work already signed off. It stays in sight, though:
-    // hidden, it left no way to check what had been settled, or to send one
-    // back on purpose.
-    if (t.resolved) why.unshift("resolved");
-    (t.resolved ? done : out).push({
-      key,
-      preset: why.length === 0,
-      why,
-      resolved: t.resolved,
-      item: {
-        kind: "thread",
-        checkout_id,
-        path: t.path,
-        line: t.line,
-        start_line: t.start_line,
-        code: t.code,
-        outdated: t.outdated,
-        resolved: t.resolved,
-        url: t.url,
-        comments: t.comments.map((c) => ({ author: c.author, body: c.body })),
-      },
-    });
-  }
-  for (const r of row.reviews) {
-    const key = `r:${r.url}`;
-    const why: string[] = [];
-    if (sent.has(key)) why.push("sent before");
-    if (!person(r)) why.push(r.bot ? "bot" : "yours");
-    out.push({
-      key,
-      preset: why.length === 0,
-      why,
-      resolved: false,
-      item: {
-        kind: "review",
-        checkout_id,
-        author: r.author,
-        state: r.state,
-        body: r.body,
-        url: r.url,
-      },
-    });
-  }
-  for (const c of row.comments) {
-    const key = `c:${c.url}`;
-    const why: string[] = [];
-    if (sent.has(key)) why.push("sent before");
-    if (!person(c)) why.push(c.bot ? "bot" : "yours");
-    out.push({
-      key,
-      preset: why.length === 0,
-      why,
-      resolved: false,
-      item: { kind: "comment", checkout_id, author: c.author, body: c.body, url: c.url },
-    });
-  }
-  for (const k of row.checks) {
-    const key = `k:${k.url ?? `${checkout_id}:${k.name}`}`;
-    const why = sent.has(key) ? ["sent before"] : [];
-    out.push({
-      key,
-      preset: why.length === 0,
-      why,
-      resolved: false,
-      item: {
-        kind: "check",
-        checkout_id,
-        name: k.name,
-        conclusion: k.conclusion,
-        url: k.url,
-        summary: k.summary,
-        log: k.log,
-      },
-    });
-  }
-  return { list: [...out, ...done], open: out, resolved: done.length };
+async function handOverSent(taskId: string) {
+  const old = read<string[]>(sentKey(taskId), []);
+  if (old.length === 0) return;
+  await api.feedbackSent(taskId, null, [], old);
+  write(sentKey(taskId), []);
 }
 
 const REVIEW_VERB: Record<string, string> = {
@@ -144,7 +35,15 @@ const REVIEW_VERB: Record<string, string> = {
   COMMENTED: "reviewed",
 };
 
-function EntryRow({ entry, on, onToggle }: { entry: Entry; on: boolean; onToggle: () => void }) {
+function EntryRow({
+  entry,
+  on,
+  onToggle,
+}: {
+  entry: FeedbackEntry;
+  on: boolean;
+  onToggle: () => void;
+}) {
   const item = entry.item;
   const [open, setOpen] = useState(!entry.resolved);
   let head: string;
@@ -283,18 +182,22 @@ export function PrFeedback({
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState(checkoutId);
 
-  const sent = useMemo(() => new Set(read<string[]>(sentKey(task.id), [])), [task.id]);
   const built = useMemo(
-    () => (rows ?? []).map((row) => ({ row, ...entries(row, sent) })),
-    [rows, sent],
+    () =>
+      (rows ?? []).map((row) => {
+        // `open` leaves out the resolved threads: what "All" picks.
+        const open = row.items.filter((e) => !e.resolved);
+        return { row, list: row.items, open, resolved: row.items.length - open.length };
+      }),
+    [rows],
   );
 
   useEffect(() => {
     let stop = false;
     setRows(null);
     clearReading();
-    api
-      .githubPrFeedback(task.id)
+    handOverSent(task.id)
+      .then(() => api.githubPrFeedback(task.id))
       .then((r) => {
         if (stop) return;
         // This read can discover a replacement before the task listing does.
@@ -315,7 +218,7 @@ export function PrFeedback({
         }
         setRows(r);
         const next = new Set<string>();
-        for (const row of r) for (const e of entries(row, sent).list) if (e.preset) next.add(e.key);
+        for (const row of r) for (const e of row.items) if (e.why.length === 0) next.add(e.key);
         setPicked(next);
       })
       .catch((e) => {
@@ -324,7 +227,7 @@ export function PrFeedback({
     return () => {
       stop = true;
     };
-  }, [task.id, checkoutId, number, permalink, sent, clearReading, failReading]);
+  }, [task.id, checkoutId, number, permalink, clearReading, failReading]);
 
   const chosen = built.flatMap((b) => b.list.filter((e) => picked.has(e.key)));
   const current = built.find((b) => b.row.checkout_id === shown);
@@ -346,11 +249,11 @@ export function PrFeedback({
     sending.clear();
     try {
       const items = chosen.map((e) => e.item);
-      await at.send((paneId, scope) => api.sendPrFeedback(task.id, paneId, scope, items));
-      const keep = [
-        ...new Set([...read<string[]>(sentKey(task.id), []), ...chosen.map((e) => e.key)]),
-      ];
-      write(sentKey(task.id), keep.slice(-SENT_LIMIT));
+      const pane = await at.send((paneId, scope) =>
+        api.sendPrFeedback(task.id, paneId, scope, items),
+      );
+      const keys = chosen.map((e) => e.key);
+      await api.feedbackSent(task.id, pane.id, items, keys);
       onClose();
     } catch (e) {
       sending.fail(e);
@@ -466,8 +369,8 @@ function PrItems({
   onAll,
 }: {
   row: RepoFeedback;
-  list: Entry[];
-  open: Entry[];
+  list: FeedbackEntry[];
+  open: FeedbackEntry[];
   resolved: number;
   picked: Set<string>;
   onToggle: (key: string) => void;

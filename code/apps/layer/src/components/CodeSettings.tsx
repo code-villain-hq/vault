@@ -82,6 +82,12 @@ function ReviewSettings() {
           checked={ui.review_after_push}
           onChange={(v) => void saveUi({ review_after_push: v }, "review")}
         />
+        <Switch
+          label="Send pull request feedback to agents"
+          detail="New review comments, failed checks and conflicts on your pull requests go to the task's agent once it has stopped. Comments by people outside the repository wait in Feedback → agent."
+          checked={ui.send_pr_news}
+          onChange={(v) => void saveUi({ send_pr_news: v }, "review")}
+        />
       </div>
       <div className="row" style={{ marginTop: 12 }}>
         <ReviewModel

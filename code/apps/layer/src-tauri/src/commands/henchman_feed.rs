@@ -433,6 +433,8 @@ const WHAT_TO_DO: &str = concat!(
     "stuck.\n",
     "- It exited by itself: restart it with pane_restart, then tell it to go on. If it exits ",
     "again, it is stuck.\n",
+    "- Layer sends a task's agent new comments, failed checks and conflicts itself, unless I ",
+    "turned that off. What you are told of a pull request, no agent was told.\n",
     "- Its pull request's checks failed, or it has comments to answer, changes asked for or a ",
     "conflict: put the task's agent on it with task_work, saying what to fix, unless its agent ",
     "works already. A check that fails for a cause outside the task (the CI environment down, ",

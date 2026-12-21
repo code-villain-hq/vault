@@ -249,6 +249,7 @@ pub(crate) mod tests {
             base: "main".into(),
             changed: 0,
             to_reply: 0,
+            said: Default::default(),
             error: None,
         }
     }

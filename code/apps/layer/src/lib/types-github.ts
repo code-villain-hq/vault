@@ -135,15 +135,6 @@ export interface ReviewPrDetails extends PrComments, PrChecks {
   head_sha: string;
 }
 
-export interface FailedCheck {
-  name: string;
-  conclusion: string;
-  url: string | null;
-  summary: string;
-  /** The end of the job's log, for a GitHub Actions job. */
-  log: string | null;
-}
-
 /** What reviewers and CI have said on one repository's open PR. */
 export interface RepoFeedback {
   source?: string | null;
@@ -152,13 +143,29 @@ export interface RepoFeedback {
   number: number;
   title: string;
   url: string;
-  /** Who opened the PR. */
-  author: string;
-  threads: ReviewThread[];
-  reviews: FeedbackNote[];
-  comments: FeedbackNote[];
-  checks: FailedCheck[];
+  /** Everything said and failed, what is resolved last. */
+  items: FeedbackEntry[];
   error: string | null;
+}
+
+/** One piece of feedback, and what becomes of it (`pr_choose.rs`). */
+export interface FeedbackEntry {
+  /** Its name among what was sent before. */
+  key: string;
+  item: FeedbackItem;
+  /** Why it is not preselected, in words; empty when it is new. */
+  why: string[];
+  /** A thread the reviewer accepted: listed last, shut, and never picked for you. */
+  resolved: boolean;
+}
+
+/** The last feedback an agent got on one checkout's pull request (NEWS-6). */
+export interface LastSent {
+  number: number;
+  at: string;
+  agent: string;
+  /** "3 review threads and 1 failing check". */
+  what: string;
 }
 
 /** A piece of feedback chosen to go to an agent. */

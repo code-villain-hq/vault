@@ -45,6 +45,7 @@ import type {
   ProjectStatus,
   RepoBranchFacts,
   RepoCommits,
+  LastSent,
   RepoFeedback,
   RepoHealth,
   RepoResult,
@@ -464,6 +465,11 @@ export const api = {
     scope: string | null,
     items: FeedbackItem[],
   ) => invoke<string>("send_pr_feedback", { taskId, paneId, scope, items }),
+  /** It reached `paneId`; without one, only the keys are kept. */
+  feedbackSent: (taskId: string, paneId: string | null, items: FeedbackItem[], keys: string[]) =>
+    invoke<void>("feedback_sent", { taskId, paneId, items, keys }),
+  lastFeedbackSent: (taskId: string) =>
+    invoke<Record<string, LastSent>>("last_feedback_sent", { taskId }),
 
   // slack
   setSlackChannel: (channel: string) => invoke<void>("set_slack_channel", { channel }),

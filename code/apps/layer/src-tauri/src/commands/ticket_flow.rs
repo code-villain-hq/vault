@@ -329,6 +329,7 @@ mod tests {
             base: "main".into(),
             changed,
             to_reply: 0,
+            said: Default::default(),
             error: None,
         }
     }

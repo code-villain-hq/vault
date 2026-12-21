@@ -1204,7 +1204,8 @@ send feedback to an agent, and finish a merged task.
   are picked. Everything picked, on any of them, is sent in one go, and the
   send button says from how many PRs.
   It MUST pre-select only what is new: not
-  resolved, not sent before, not from a bot, not your own, not outdated.
+  resolved, not sent before, not from a bot, not your own, not outdated,
+  not from someone outside the repository (NEWS-2).
   The feedback is written to `PR_FEEDBACK.md` in the task folder, never in
   a worktree, and a pointer is typed into the agent. It is not told to keep
   off GitHub: whether it replies or resolves threads is the user's call,
@@ -5201,9 +5202,11 @@ Slack come later.
   clean on GitHub, no changes asked for), or that it was merged or
   closed. Each read of a task's pull requests (the PR tab, the sweep,
   `work_overview`) is compared with the read before; a pull request new
-  since then, and the first read of a task, are not news. A failed check
+  since then, and the first read of a task, are not news. What Layer sends
+  to the task's agent itself is not told (NEWS-7). A failed check
   is told once per commit and name, a conflict and "can merge" once per
-  commit, whatever GitHub reports in between. While the Henchman runs and
+  commit, whatever GitHub reports in between. While the Henchman runs, or
+  NEWS-1 is on, and
   the window's sweep (PR-8) hasn't read every task for 5 minutes, the
   backend reads them (settled tasks every 15 minutes, as the sweep does).
   Changes to one pull request make one line in the next message (HEN-9),
@@ -5378,6 +5381,46 @@ to find out whether it needs them.
   when it takes text. An answer that could not be sent leaves the question
   asked. Refused, the card comes next with the reason
   and what was typed; the one on screen stays.
+
+## 28b. Pull request news goes to the agent
+
+What reviewers and CI say on a pull request reaches the agent that made it
+without anyone pressing **Feedback → agent** (PR-6).
+
+- **NEWS-1** With **Send pull request feedback to agents** on (Settings, on by
+  default), Layer MUST send a task's agent what is new on its open pull
+  requests: a review thread, a review, a comment, a failed check, a conflict
+  with the base. All of it, from every pull request of the task, goes as one
+  message, the one Feedback → agent sends. Nothing is sent in an epic, a review
+  task or a task left alone (HEN-8), nor for a pull request opened by another
+  account than the one Layer reads GitHub with.
+- **NEWS-2** New is what the picker preselects (PR-6), and a bot's review
+  threads, which wait for an answer as a person's do; a bot's comment on the
+  whole pull request is not. What someone writes who is no owner, member or
+  collaborator of the repository MUST NOT be sent, nor a thread with a word of
+  theirs in it: an agent acts on what it is told, and anyone can write on a
+  public repository. It waits in the picker, marked "not a collaborator". What
+  was said or failed before the switch was turned on is not sent, nor a
+  conflict the pull request had when Layer first read it.
+- **NEWS-3** It goes to the agent that worked last in the pull request's
+  checkout, or else in the task, once it has stopped. It MUST NOT be sent to one
+  at work, asking permission, waiting for a decision (HAND-1), out of budget, on
+  a loop, or with text typed at its prompt and not entered. With no agent
+  running none is started.
+- **NEWS-4** Just before it is sent the pull requests are read again, and only
+  what is still new and open goes; after a push in between, Layer looks again.
+  While checks run it waits for them, at most 10 minutes when something was
+  said or conflicts, and an hour for a failed check alone. Each thing is sent
+  once, by hand or by Layer: a thread is new again when someone answers in it, a
+  check or conflict on a new commit.
+- **NEWS-5** A check sent for three commits in a row MUST NOT be sent a fourth
+  time until it has passed. The message center says so.
+- **NEWS-6** A pull request's card MUST say what was last sent to an agent
+  about it, to which and when.
+- **NEWS-7** What Layer sends is not told to the Henchman (HEN-12), which would
+  send its own version. It is told what Layer would have sent and could not: no
+  agent runs, a check keeps failing (NEWS-5), or a failed check has no account
+  to send, as a commit status has not.
 
 ## 29. Routines
 

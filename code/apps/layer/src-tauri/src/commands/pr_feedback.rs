@@ -6,9 +6,10 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use super::panes::agent_file_dir;
+use super::pr_choose::{entries, Entry};
 use super::AppState;
 use crate::error::{Error, Result};
-use crate::integrations::github::{self, CodeLine};
+use crate::integrations::github::CodeLine;
 
 /// What reviewers and CI have said on one repository's open pull request.
 #[derive(Debug, Serialize)]
@@ -19,9 +20,11 @@ pub struct RepoFeedback {
     pub number: u64,
     pub title: String,
     pub url: String,
-    #[serde(flatten)]
-    pub feedback: github::PrFeedback,
-    pub checks: Vec<github::FailedCheck>,
+    /// What was said and failed, and which of it is new.
+    pub items: Vec<Entry>,
+    /// The commit its checks ran on, as GitHub had it.
+    #[serde(skip)]
+    pub head: String,
     pub error: Option<String>,
 }
 
@@ -33,11 +36,16 @@ const LOGS_PER_REPO: usize = 6;
 /// hand the agent.
 #[tauri::command]
 pub async fn github_pr_feedback(state: State<'_, AppState>, task_id: String) -> Result<Vec<RepoFeedback>> {
-    let task = state.config.task(&task_id)?;
-    let checkouts = state.config.checkouts_of(&task_id);
+    read_feedback(&state, &task_id).await
+}
+
+pub(super) async fn read_feedback(state: &AppState, task_id: &str) -> Result<Vec<RepoFeedback>> {
+    let task = state.config.task(task_id)?;
+    let checkouts = state.config.checkouts_of(task_id);
+    let sent = state.config.with(|c| c.pr_news.of(task_id).sent);
 
     let rows = checkouts.into_iter().map(|checkout| {
-        let (task, state) = (&task, &*state);
+        let (task, sent) = (&task, &sent);
         async move {
             let repo =
                 state.config.project(&checkout.project_id).map(|p| p.name).unwrap_or_else(|_| "(unknown)".into());
@@ -79,8 +87,8 @@ pub async fn github_pr_feedback(state: State<'_, AppState>, task_id: String) -> 
                     number: pr.number,
                     title: pr.title,
                     url: pr.url,
-                    feedback: feedback?,
-                    checks,
+                    items: entries(&checkout.id, &pr.head_sha, &feedback?, &checks, sent),
+                    head: pr.head_sha,
                     error: None,
                 }))
             }
@@ -96,8 +104,8 @@ pub async fn github_pr_feedback(state: State<'_, AppState>, task_id: String) -> 
                     number: 0,
                     title: String::new(),
                     url: String::new(),
-                    feedback: Default::default(),
-                    checks: Vec::new(),
+                    items: Vec::new(),
+                    head: String::new(),
                     error: Some(e.to_string()),
                 }),
             }
@@ -107,7 +115,7 @@ pub async fn github_pr_feedback(state: State<'_, AppState>, task_id: String) -> 
 }
 
 /// One piece of feedback chosen to hand to the agent, sent back as shown.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FeedbackItem {
     Thread {
@@ -147,20 +155,28 @@ pub enum FeedbackItem {
         summary: String,
         log: Option<String>,
     },
+    /// It conflicts with its base. Only Layer sends one: the pull request's
+    /// card has a button of its own for it.
+    Conflict {
+        checkout_id: String,
+        base: String,
+        url: String,
+    },
 }
 
 impl FeedbackItem {
-    fn checkout_id(&self) -> &str {
+    pub(super) fn checkout_id(&self) -> &str {
         match self {
             Self::Thread { checkout_id, .. }
             | Self::Review { checkout_id, .. }
             | Self::Comment { checkout_id, .. }
-            | Self::Check { checkout_id, .. } => checkout_id,
+            | Self::Check { checkout_id, .. }
+            | Self::Conflict { checkout_id, .. } => checkout_id,
         }
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FeedbackNote {
     pub author: String,
     pub body: String,
@@ -266,6 +282,14 @@ pub(crate) fn feedback_markdown(
             }
         }
 
+        for item in &mine {
+            let FeedbackItem::Conflict { base, url, .. } = item else { continue };
+            md.push_str(&format!(
+                "\n### Conflicts\n\nThe branch conflicts with `{base}`. Bring the latest `{base}` in, resolve the \
+                 conflicts keeping what both sides meant, and run the tests.\n\n{url}\n"
+            ));
+        }
+
         let checks: Vec<_> = mine.iter().filter(|i| matches!(i, FeedbackItem::Check { .. })).collect();
         if !checks.is_empty() {
             md.push_str("\n### Failing checks\n");
@@ -295,12 +319,13 @@ pub(crate) fn feedback_markdown(
 }
 
 /// "3 review threads, 1 comment and 2 failing checks".
-fn feedback_summary(items: &[FeedbackItem]) -> String {
+pub(super) fn feedback_summary(items: &[FeedbackItem]) -> String {
     let count = |f: fn(&FeedbackItem) -> bool| items.iter().filter(|i| f(i)).count();
     let parts: Vec<String> = [
         (count(|i| matches!(i, FeedbackItem::Thread { .. })), "review thread"),
         (count(|i| matches!(i, FeedbackItem::Review { .. } | FeedbackItem::Comment { .. })), "comment"),
         (count(|i| matches!(i, FeedbackItem::Check { .. })), "failing check"),
+        (count(|i| matches!(i, FeedbackItem::Conflict { .. })), "conflict"),
     ]
     .into_iter()
     .filter(|(n, _)| *n > 0)
@@ -330,15 +355,25 @@ pub fn send_pr_feedback(
     scope: Option<String>,
     items: Vec<FeedbackItem>,
 ) -> Result<String> {
+    hand_feedback(&state, &task_id, pane_id, scope, &items)
+}
+
+pub(super) fn hand_feedback(
+    state: &AppState,
+    task_id: &str,
+    pane_id: Option<String>,
+    scope: Option<String>,
+    items: &[FeedbackItem],
+) -> Result<String> {
     if items.is_empty() {
         return Err(Error::Other("nothing chosen to send".into()));
     }
-    let task = state.config.task(&task_id)?;
+    let task = state.config.task(task_id)?;
     let scope = match &pane_id {
         Some(id) => state.ptys.info(id)?.checkout_id,
         None => scope,
     };
-    let md = feedback_markdown(&task.branch, &items, scope.as_deref(), |id| {
+    let md = feedback_markdown(&task.branch, items, scope.as_deref(), |id| {
         state
             .config
             .checkout(id)
@@ -355,9 +390,9 @@ pub fn send_pr_feedback(
     let head = format!(
         "Reviewers and CI have come back on the pull requests for `{}`: {}.",
         task.branch,
-        feedback_summary(&items),
+        feedback_summary(items),
     );
-    let prompt = match agent_file_dir(&state, &task) {
+    let prompt = match agent_file_dir(state, &task) {
         Some(dir) => {
             let path = dir.join(FEEDBACK_FILE);
             // What to do goes in the file with the points: typed, the two
@@ -371,7 +406,7 @@ pub fn send_pr_feedback(
     };
 
     if let Some(id) = &pane_id {
-        super::hand_over(&state, &task, id, FEEDBACK_FILE, &prompt)?;
+        super::hand_over(state, &task, id, FEEDBACK_FILE, &prompt)?;
     }
     Ok(prompt)
 }

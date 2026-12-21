@@ -705,7 +705,8 @@ const CEILINGS: Record<string, number> = {
   "src-tauri/src/commands/jira.rs": 1400,
   // The pane counts the loop guard's redirects for its run (ECON-9); what its
   // agent handed back is a field, ended where its reports are read (HAND-1).
-  "src-tauri/src/pty.rs": 1370,
+  // What stands typed at its prompt is a field too, kept by pty/unsent.rs (NEWS-3).
+  "src-tauri/src/pty.rs": 1385,
   "src-tauri/src/commands/github.rs": 1100,
   "src-tauri/src/integrations/github.rs": 1050,
   "src-tauri/src/commands/tasks.rs": 1060,
@@ -746,8 +747,9 @@ const CEILINGS: Record<string, number> = {
   // belongs beside the lock it borrows. `SubTaskOf` (EPIC-9) sits beside the
   // `Task` that holds it, at 669. The workspace's tracker (TKT-15), beside
   // the connections it chooses between, at 674. What an agent handed back
-  // (HAND-1) is a field of the saved pane, to 677.
-  "src-tauri/src/config.rs": 680,
+  // (HAND-1) is a field of the saved pane, to 677. What was sent of a pull
+  // request (NEWS-4) is a field, its types in config/pr_news.rs.
+  "src-tauri/src/config.rs": 685,
   // rustfmt, once it checked the app's code too, set the one-line choice of
   // how a conversation opens over seven lines: 601.
   "src-tauri/src/acp/conn.rs": 620,
@@ -762,8 +764,8 @@ const CEILINGS: Record<string, number> = {
   // request (REV-15) added its two, to 630.
   "src/Watchers.tsx": 640,
   // Every command's wrapper must live here (api-only); the routines' six
-  // (§29) took it to 607.
-  "src/lib/api.ts": 640,
+  // (§29) took it to 607, the two for feedback sent (NEWS-4) to 644.
+  "src/lib/api.ts": 650,
   // generate_handler! names every command, one a line; Layer's review of
   // someone else's pull request (REV-15) added four, to 602. Rebase onto
   // origin (REPO-10), to 616. A repository's review lessons (REVW-29), five
