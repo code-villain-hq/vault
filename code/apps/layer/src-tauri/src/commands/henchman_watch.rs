@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use tauri::{AppHandle, Manager};
 
-use crate::integrations::github::PullRequest;
+use crate::integrations::github::{self, PullRequest};
 
 use super::github::{CheckoutPr, GitHubGate};
 use super::henchman_tools::failed;
@@ -67,8 +67,10 @@ pub(crate) fn seen(state: &AppState, task_id: &str, before: &[CheckoutPr], now: 
     for (checkout, repo, number, list) in found {
         let what: Vec<String> = list
             .into_iter()
-            .filter(|c| !c.kind.is_some_and(|k| sending.contains(&(checkout.clone(), k))))
+            // Told or not, it is known from here: once sent, it would read as
+            // something no agent had.
             .filter(|c| fresh(&mut said, c.once.as_deref()))
+            .filter(|c| !c.kind.is_some_and(|k| sending.contains(&(checkout.clone(), k))))
             .map(|c| c.what)
             .collect();
         if !what.is_empty() {
@@ -203,8 +205,10 @@ fn changes(before: &[CheckoutPr], now: &[CheckoutPr]) -> Vec<(String, String, u6
                     kind: Some(Kind::Check),
                 });
             }
-            if row.to_reply > was_row.to_reply {
-                let n = row.to_reply;
+            // An agent acts on what it is pointed at: not at a stranger's.
+            let to_reply = |r: &CheckoutPr| r.to_reply.saturating_sub(github::strangers_to_reply(&r.said));
+            let n = to_reply(row);
+            if n > to_reply(was_row) {
                 let what = if n == 1 { "1 comment to answer".to_string() } else { format!("{n} comments to answer") };
                 list.push(Change { what, once: None, kind: Some(Kind::Said) });
             }
@@ -273,6 +277,7 @@ mod tests {
             status: "completed".into(),
             conclusion: conclusion.map(str::to_string),
             url: None,
+            at: None,
         }
     }
 
@@ -281,6 +286,19 @@ mod tests {
             .into_iter()
             .flat_map(|(_, _, _, list)| list.into_iter().map(|c| c.what))
             .collect()
+    }
+
+    #[test]
+    fn a_strangers_comment_is_not_one_for_an_agent_to_answer() {
+        use crate::commands::pr_choose::tests::{note, said as feedback, thread};
+        let before = row("open", "a1", "clean");
+        let mut now = before.clone();
+        now.said = feedback(vec![thread(vec![note("stranger", "u1")])], vec![], vec![note("stranger", "c1")]);
+        now.to_reply = 2;
+        assert!(said(&before, &now).is_empty());
+        now.said.comments.push(note("ana", "c2"));
+        now.to_reply = 3;
+        assert_eq!(said(&before, &now), ["1 comment to answer"]);
     }
 
     #[test]

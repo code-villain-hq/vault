@@ -12,7 +12,7 @@ use crate::error::{Error, Result};
 pub(crate) const START: &str = "<!-- layer-review:start -->";
 pub(crate) const END: &str = "<!-- layer-review:end -->";
 /// The status's name on GitHub, what a team names in branch protection.
-const CONTEXT: &str = "Layer review";
+pub const CONTEXT: &str = "Layer review";
 /// GitHub refuses a longer description.
 const DESCRIPTION_MAX: usize = 140;
 

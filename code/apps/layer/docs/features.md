@@ -5405,12 +5405,14 @@ without anyone pressing **Feedback → agent** (PR-6).
 - **NEWS-3** It goes to the agent that worked last in the pull request's
   checkout, or else in the task, once it has stopped. It MUST NOT be sent to one
   at work, asking permission, waiting for a decision (HAND-1), out of budget, on
-  a loop, or with text typed at its prompt and not entered. With no agent
-  running none is started.
+  a loop, or with text typed at its prompt, or called back there, and not
+  entered. With no agent running none is started.
 - **NEWS-4** Just before it is sent the pull requests are read again, and only
   what is still new and open goes; after a push in between, Layer looks again.
   While checks run it waits for them, at most 10 minutes when something was
-  said or conflicts, and an hour for a failed check alone. Each thing is sent
+  said or conflicts, and an hour for a failed check alone; Layer's own review
+  (REVW-16) is no check here. A repository GitHub does not answer for is tried
+  again, and holds up no other. Each thing is sent
   once, by hand or by Layer: a thread is new again when someone answers in it, a
   check or conflict on a new commit.
 - **NEWS-5** A check sent for three commits in a row MUST NOT be sent a fourth
@@ -5419,8 +5421,8 @@ without anyone pressing **Feedback → agent** (PR-6).
   about it, to which and when.
 - **NEWS-7** What Layer sends is not told to the Henchman (HEN-12), which would
   send its own version. It is told what Layer would have sent and could not: no
-  agent runs, a check keeps failing (NEWS-5), or a failed check has no account
-  to send, as a commit status has not.
+  agent runs, or a check keeps failing (NEWS-5). A stranger's comment (NEWS-2)
+  is not told to it either.
 
 ## 29. Routines
 

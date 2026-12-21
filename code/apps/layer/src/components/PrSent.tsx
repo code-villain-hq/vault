@@ -1,7 +1,7 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { LastSent } from "../lib/types";
+import type { FeedbackSent, LastSent } from "../lib/types";
 import { Ago } from "./Ago";
 
 /** What was last sent to an agent about one pull request, and when (NEWS-6). */
@@ -24,7 +24,7 @@ export function PrSent({
         .then((all) => !stop && setLast(all[checkoutId]))
         .catch(() => {});
     load();
-    const p = listen<string>("prs:sent", (e) => e.payload === taskId && load());
+    const p = listen<FeedbackSent>("prs:sent", (e) => e.payload.task_id === taskId && load());
     return () => {
       stop = true;
       void p.then((un) => un());

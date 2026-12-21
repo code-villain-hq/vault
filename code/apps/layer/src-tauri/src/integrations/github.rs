@@ -18,7 +18,7 @@ mod pr_checks;
 mod pr_comments;
 mod ready;
 mod requested;
-mod review;
+pub mod review;
 mod siblings;
 mod their_review;
 pub use authored::AuthoredPr;
@@ -79,6 +79,9 @@ pub struct CheckRun {
     pub status: String,
     pub conclusion: Option<String>,
     pub url: Option<String>,
+    /// When it completed.
+    #[serde(skip)]
+    pub at: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
@@ -946,7 +949,17 @@ pub(crate) fn parse_reviews(v: &Value) -> Vec<Review> {
 /// and what people said in the conversation since the author last did.
 /// A bot is not waiting on anyone.
 pub fn to_reply(f: &PrFeedback) -> u32 {
-    let person = |n: &Note| !n.bot && n.author != f.author;
+    waiting(f, |_| true)
+}
+
+/// Those of [`to_reply`] by someone outside the repository: the user's to
+/// read, not an agent's (NEWS-2).
+pub fn strangers_to_reply(f: &PrFeedback) -> u32 {
+    waiting(f, |n| !n.trusted)
+}
+
+fn waiting(f: &PrFeedback, whose: impl Fn(&Note) -> bool) -> u32 {
+    let person = |n: &Note| !n.bot && n.author != f.author && whose(n);
     let threads = f.threads.iter().filter(|t| !t.resolved && t.comments.last().is_some_and(person)).count();
     let talk = || f.reviews.iter().chain(&f.comments);
     // ISO times in UTC, so they order as text.
