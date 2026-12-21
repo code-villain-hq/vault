@@ -11,8 +11,6 @@ use crate::pty::PtyManager;
 use super::pane_tell::tell_from;
 use super::AppState;
 
-/// Where an answer too long to type is left for a terminal agent.
-const FILE: &str = "ANSWER.md";
 const MOVED_ON: &str = "It has moved on since it asked. Nothing was sent.";
 /// Nothing says when a terminal put back is ready for text, so an answer
 /// typed into one could be lost as it starts.
@@ -30,12 +28,12 @@ pub async fn answer_decision(app: AppHandle, pane_id: String, hand_id: String, a
         }
         let id = running(&handle, state, &pane_id, &hand_id)?;
         let asked = take(&state.ptys, &id, &hand_id)?;
-        if let Err(e) = tell_from(state, &id, &message(&asked, answer), "the user", FILE) {
+        if let Err(e) = tell_from(state, &id, &message(&asked, answer), "the user", &file(&asked)) {
             // Still to be answered.
-            state.ptys.set_hand_back(&id, Some(asked))?;
+            super::hand_back::keep(state, &id, Some(asked))?;
             return Err(e);
         }
-        super::hand_back::keep(state, &id, None)?;
+        super::hand_back::answered(state, &id, &asked.id)?;
         Ok(id)
     })
     .await?;
@@ -76,6 +74,21 @@ fn running(app: &AppHandle, state: &AppState, pane_id: &str, hand_id: &str) -> R
 /// Taken before it is sent, so a second click finds nothing to answer.
 fn take(ptys: &PtyManager, id: &str, hand_id: &str) -> Result<HandBack> {
     ptys.take_hand_back(id, hand_id)?.ok_or_else(|| Error::Other(MOVED_ON.into()))
+}
+
+/// Where an answer too long to type is left for a terminal agent: a file for
+/// each question, as two agents in one task may both be answered before
+/// either has read its own.
+fn file(asked: &HandBack) -> String {
+    let id: String = asked.id.chars().take(8).collect();
+    format!("{ANSWERS}{id}.md")
+}
+
+const ANSWERS: &str = "ANSWER-";
+
+/// Whether a file in a task folder, by its path there, is such an answer.
+pub(super) fn is_answer(rel: &str) -> bool {
+    rel.strip_prefix(ANSWERS).and_then(|r| r.strip_suffix(".md")).is_some_and(|id| id.len() == 8 && !id.contains('/'))
 }
 
 /// The question goes with the answer: the agent may have been told other
@@ -119,6 +132,21 @@ mod tests {
     #[test]
     fn an_answer_carries_the_question_it_answers() {
         assert_eq!(message(&decision(), "Only new ones"), "You asked: \"Old emails too?\" The answer: Only new ones");
+    }
+
+    #[test]
+    fn two_long_answers_in_one_task_are_left_in_two_files_that_go_with_it() {
+        let (one, two) = (file(&decision()), file(&decision()));
+        assert_ne!(one, two);
+        assert!(is_answer(&one) && is_answer(&two) && !is_answer("ANSWER-to-everything.md"));
+        let dir = std::env::temp_dir().join(format!("answers-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in [one.as_str(), "ANSWER-to-everything.md"] {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        crate::commands::panes::remove_generated(&dir);
+        assert!(!dir.join(&one).exists() && dir.join("ANSWER-to-everything.md").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

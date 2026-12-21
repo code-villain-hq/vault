@@ -62,7 +62,7 @@ export function paneState(pane: PaneInfo): { label: string; dot: string } {
     // A chat that has answered is waiting as a chat does, not for you.
     case "done":
       // It said it is done, or who is next: not you (HAND-3).
-      if (settled(pane)) return { label: "finished", dot: "" };
+      if (settled(pane) || pane.held) return { label: "finished", dot: "" };
       return pane.task_id === CHAT_TASK_ID
         ? { label: "your turn", dot: "" }
         : { label: "finished — your turn", dot: "idle" };
@@ -94,7 +94,7 @@ export function needsYou(pane: PaneInfo): boolean {
     pane.running &&
     (pane.activity === "asking" ||
       decides(pane) ||
-      (pane.activity === "done" && pane.task_id !== CHAT_TASK_ID && !settled(pane)))
+      (pane.activity === "done" && pane.task_id !== CHAT_TASK_ID && !settled(pane) && !pane.held))
   );
 }
 

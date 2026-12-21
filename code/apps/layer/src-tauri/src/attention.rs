@@ -13,7 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::awake::{self, Awake};
 use crate::commands::{banner, henchman_needs, henchman_quiet, AppState, Need, CHAT_TASK_ID};
@@ -190,6 +190,9 @@ pub fn spawn(app: AppHandle) -> std::io::Result<()> {
                 // One that stopped without a word is asked first (HAND-2);
                 // until it has answered it is nobody's news.
                 let held = whats_next.pass(&state, &panes, &hidden);
+                for id in state.ptys.set_held(&held) {
+                    let _ = app.emit("pty:activity", &id);
+                }
                 let heard: Vec<_> = panes
                     .iter()
                     .filter(|(p, _)| !hidden.from_henchman.contains(&p.id) && !held.contains(&p.id))
@@ -309,6 +312,7 @@ mod tests {
             acp: false,
             loop_said: None,
             hand_back: None,
+            held: false,
             spared: None,
         }
     }

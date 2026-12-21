@@ -83,7 +83,11 @@
   text-align: left;
   cursor: pointer;
 }
-.card-one .option:hover {
+.card-one .option:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.card-one .option:hover:enabled {
   background: var(--selected);
 }
 .card-one .option kbd {

@@ -140,6 +140,7 @@ mod tests {
             acp: false,
             loop_said: None,
             hand_back: None,
+            held: false,
             spared: None,
         }
     }

@@ -144,6 +144,23 @@ export function current(all: Card[], id: string | null, skipped: string[]): Card
   );
 }
 
+/**
+ * What is drawn: `current`, or the question that was on screen and has gone
+ * from the list unanswered, as its agent moved on. That one stays until it
+ * is skipped: another in its place would take the keys meant for it.
+ */
+export function onScreen(
+  left: Card[],
+  at: { shown: string | null; last: Card | null; skipped: string[]; sent: ReadonlySet<string> },
+): { card: Card | null; gone: boolean } {
+  const { shown, last } = at;
+  const asked = last?.kind === "decision" || last?.kind === "permission";
+  if (last && asked && last.id === shown && !at.sent.has(last.id)) {
+    if (!left.some((c) => c.id === shown)) return { card: last, gone: true };
+  }
+  return { card: current(left, shown, at.skipped), gone: false };
+}
+
 export type Shortcut = { pick: number } | "skip" | "open" | "close";
 
 /** What a key does on a card (HAND-4); while typing, it is only text. */

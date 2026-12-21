@@ -4,7 +4,7 @@ import { cards, type Card } from "../../lib/cards";
 import { goTo } from "../../lib/goto";
 import { useLair } from "../../lib/henchman-lair";
 import { mergedRows, useMerged, type MergedRow } from "../../lib/merged";
-import { paneMode, type Mode } from "../../lib/modes";
+import { modeNeedsYou, paneMode, type Mode } from "../../lib/modes";
 import { useRoutines } from "../../lib/routines";
 import type { TaskView } from "../../lib/types";
 import type { RoutineRun } from "../../lib/types-routines";
@@ -22,7 +22,8 @@ export interface Act {
 /** What the agent that waits needs, as its task's row says it. */
 function agentMode(card: Card): Mode | null {
   if (card.kind !== "wait" && card.kind !== "permission") return null;
-  return card.wait.pane && !card.wait.finish ? paneMode(card.wait.pane) : null;
+  const mode = card.wait.pane && !card.wait.finish ? paneMode(card.wait.pane) : null;
+  return mode && modeNeedsYou(mode.kind) ? mode : null;
 }
 
 /**
