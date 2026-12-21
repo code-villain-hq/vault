@@ -513,7 +513,7 @@ const GENERATED_FILES: &[&str] = &[
     super::spec_old::LEGACY_FILE,
     ".mcp.json",
     "PR_DESCRIPTION.md",
-    super::github::FEEDBACK_FILE,
+    super::pr_feedback::FEEDBACK_FILE,
     ".gemini/settings.json",
     "CONFLICTS.md",
     "REVIEW_COMMENTS.md",
