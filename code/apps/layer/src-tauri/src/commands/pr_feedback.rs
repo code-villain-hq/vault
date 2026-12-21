@@ -25,6 +25,9 @@ pub struct RepoFeedback {
     /// The commit its checks ran on, as GitHub had it.
     #[serde(skip)]
     pub head: String,
+    /// GitHub did not say which checks failed, which is not that none did.
+    #[serde(skip)]
+    pub checks_unread: bool,
     pub error: Option<String>,
 }
 
@@ -63,6 +66,7 @@ pub(super) async fn read_feedback(state: &AppState, task_id: &str) -> Result<Vec
                 let at = if pr.head_sha.is_empty() { task.branch.clone() } else { pr.head_sha.clone() };
                 let (feedback, checks) =
                     tokio::join!(client.pr_feedback(owner, name, pr.number), client.failed_checks(owner, name, &at),);
+                let checks_unread = checks.is_err();
                 let mut checks = checks.unwrap_or_default();
                 // Counted among the checks that have a log to read: six failing
                 // external checks listed first left the Actions job without one.
@@ -89,6 +93,7 @@ pub(super) async fn read_feedback(state: &AppState, task_id: &str) -> Result<Vec
                     url: pr.url,
                     items: entries(&checkout.id, &pr.head_sha, &feedback?, &checks, sent),
                     head: pr.head_sha,
+                    checks_unread,
                     error: None,
                 }))
             }
@@ -106,6 +111,7 @@ pub(super) async fn read_feedback(state: &AppState, task_id: &str) -> Result<Vec
                     url: String::new(),
                     items: Vec::new(),
                     head: String::new(),
+                    checks_unread: true,
                     error: Some(e.to_string()),
                 }),
             }

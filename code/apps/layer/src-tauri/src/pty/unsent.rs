@@ -1,56 +1,74 @@
 //! What someone has typed at an agent's prompt and not entered, as far as
 //! the keys say: Layer sends nothing into the middle of it (NEWS-3).
 
+use code_villain_time::{SignedDuration, Timestamp};
+
 use crate::error::Result;
 
 use super::PtyManager;
 
+/// A CLI just started, or put back, takes no text yet.
+const STARTED: SignedDuration = SignedDuration::from_secs(30);
+
 #[derive(Default)]
-pub(super) struct Unsent(String);
+pub(super) struct Unsent {
+    text: String,
+    /// How far back in its history: an earlier prompt stands there.
+    back: u32,
+    /// The last key was Esc: a second one clears the prompt.
+    esc: bool,
+}
 
 impl Unsent {
     pub(super) fn typed(&mut self, data: &str) {
         // A paste comes between two marks, and its line breaks enter nothing.
         if let Some(rest) = data.strip_prefix("\u{1b}[200~") {
-            self.0.push_str(rest.trim_end_matches("\u{1b}[201~"));
+            self.text.push_str(rest.trim_end_matches("\u{1b}[201~"));
             return;
         }
         match data {
             // ⌥⌫ takes a word; the other sequences move, scroll or report.
             "\u{1b}\u{7f}" => return self.word(),
+            "\u{1b}" if self.esc => return *self = Self::default(),
+            "\u{1b}" => return self.esc = true,
+            "\u{1b}[A" | "\u{1b}OA" => return self.back += 1,
+            "\u{1b}[B" | "\u{1b}OB" => return self.back = self.back.saturating_sub(1),
             d if d.starts_with('\u{1b}') => return,
-            _ => {}
+            _ => self.esc = false,
         }
         for c in data.chars() {
             match c {
-                '\r' | '\n' | '\u{3}' | '\u{15}' => self.0.clear(),
+                '\r' | '\n' | '\u{3}' | '\u{15}' => *self = Self::default(),
                 '\u{17}' => self.word(),
                 '\u{7f}' | '\u{8}' => {
-                    self.0.pop();
+                    self.text.pop();
                 }
                 c if c.is_control() => {}
-                c => self.0.push(c),
+                c => self.text.push(c),
             }
         }
     }
 
-    pub(super) fn text(&self) -> &str {
-        self.0.trim()
+    pub(super) fn stands(&self) -> bool {
+        self.back > 0 || !self.text.trim().is_empty()
     }
 
     fn word(&mut self) {
-        let kept = self.0.trim_end();
+        let kept = self.text.trim_end();
         let at = kept.rfind(char::is_whitespace).map_or(0, |i| i + 1);
-        self.0.truncate(at);
+        self.text.truncate(at);
     }
 }
 
 impl PtyManager {
-    /// Whether text stands typed at its prompt, not yet entered. Never for a
-    /// conversation: its box is the window's, and a message sent to it
-    /// leaves the box as it is.
-    pub fn half_typed(&self, id: &str) -> Result<bool> {
-        Ok(!self.get(id)?.meta.lock().unsent.text().is_empty())
+    /// Whether a line typed into it now would be its own: its process has had
+    /// a moment to start, which one put back needs too, and nothing stands
+    /// typed at its prompt. That never holds back a conversation: its box is
+    /// the window's, and a message sent to it leaves the box as it is.
+    pub fn takes_a_line(&self, id: &str) -> Result<bool> {
+        let pane = self.get(id)?;
+        let meta = pane.meta.lock();
+        Ok(Timestamp::now() - meta.born >= STARTED && !meta.unsent.stands())
     }
 }
 
@@ -63,7 +81,7 @@ mod tests {
         for k in keys {
             u.typed(k);
         }
-        u.0
+        u.text
     }
 
     #[test]
@@ -82,8 +100,25 @@ mod tests {
     }
 
     #[test]
-    fn arrows_and_focus_type_nothing_and_a_paste_does() {
-        assert_eq!(left(&["\u{1b}[A", "\u{1b}[I", "\u{1b}"]), "");
+    fn a_prompt_called_back_with_the_arrows_stands_as_typed_text_does() {
+        let stands = |keys: &[&str]| {
+            let mut u = Unsent::default();
+            keys.iter().for_each(|k| u.typed(k));
+            u.stands()
+        };
+        assert!(stands(&["\u{1b}[A"]) && stands(&["\u{1b}OA"]));
+        assert!(!stands(&["\u{1b}[A", "\u{1b}[B"]) && !stands(&["\u{1b}[A", "\r"]));
+    }
+
+    #[test]
+    fn esc_twice_clears_and_once_does_not() {
+        assert_eq!(left(&["fix", "\u{1b}"]), "fix");
+        assert_eq!(left(&["fix", "\u{1b}", "\u{1b}"]), "");
+    }
+
+    #[test]
+    fn focus_types_nothing_and_a_paste_does() {
+        assert_eq!(left(&["\u{1b}[I", "\u{1b}"]), "");
         assert_eq!(left(&["\u{1b}[200~two\rlines\u{1b}[201~"]), "two\rlines");
     }
 }

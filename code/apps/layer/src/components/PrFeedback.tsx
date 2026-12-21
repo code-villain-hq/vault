@@ -1,9 +1,10 @@
+import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { read, write } from "../lib/persist";
 import { prPermalinkIdentity } from "../lib/pr-permalink";
-import type { FeedbackEntry, RepoFeedback, TaskView } from "../lib/types";
+import type { FeedbackEntry, FeedbackSent, RepoFeedback, TaskView } from "../lib/types";
 import { useStore } from "../store";
 import { AgentTargetFields, useAgentTarget } from "./AgentTarget";
 import { ChevronIcon, ExternalIcon } from "./icons";
@@ -228,6 +229,29 @@ export function PrFeedback({
       stop = true;
     };
   }, [task.id, checkoutId, number, permalink, clearReading, failReading]);
+
+  // Layer may send some of it by itself while this is open (NEWS-4).
+  useEffect(() => {
+    const p = listen<FeedbackSent>("prs:sent", ({ payload }) => {
+      if (payload.task_id !== task.id) return;
+      const sent = new Set(payload.keys);
+      setPicked((was) => new Set([...was].filter((key) => !sent.has(key))));
+      setRows(
+        (was) =>
+          was?.map((row) => ({
+            ...row,
+            items: row.items.map((e) =>
+              sent.has(e.key) && !e.why.includes("sent before")
+                ? { ...e, why: [...e.why, "sent before"] }
+                : e,
+            ),
+          })) ?? null,
+      );
+    });
+    return () => {
+      void p.then((un) => un());
+    };
+  }, [task.id]);
 
   const chosen = built.flatMap((b) => b.list.filter((e) => picked.has(e.key)));
   const current = built.find((b) => b.row.checkout_id === shown);

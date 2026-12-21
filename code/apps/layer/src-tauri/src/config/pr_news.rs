@@ -21,6 +21,8 @@ pub struct PrNews {
 pub struct Handed {
     /// The keys of what was sent, by hand or by Layer, oldest first.
     pub sent: Vec<String>,
+    /// Of what no agent ran to be sent, what the Henchman heard of (NEWS-7).
+    pub told: Vec<String>,
     /// The commits on which Layer sent a check's failure, by checkout and
     /// name, since it last passed (NEWS-5).
     pub failing: HashMap<String, Vec<String>>,

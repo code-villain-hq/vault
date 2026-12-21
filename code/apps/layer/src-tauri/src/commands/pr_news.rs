@@ -5,11 +5,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use code_villain_time::{SignedDuration, Timestamp};
+use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
 use crate::config::pr_news::{Handed, LastSent};
 use crate::error::Result;
-use crate::integrations::github::PullRequest;
+use crate::integrations::github::{review::CONTEXT as LAYERS_REVIEW, CheckRun, PullRequest};
 use crate::pty::{Activity, PaneInfo, PaneKind};
 
 use super::github::CheckoutPr;
@@ -27,8 +28,6 @@ const CHECKS_WAIT: SignedDuration = SignedDuration::from_hours(1);
 const ROUNDS: usize = 3;
 /// A turn that ended this moment may be about to go on.
 const STILL: SignedDuration = SignedDuration::from_secs(5);
-/// A CLI put back needs a while before it takes text.
-const STARTED: SignedDuration = SignedDuration::from_secs(30);
 /// Keys remembered per task.
 const KEEP: usize = 1000;
 
@@ -67,6 +66,12 @@ fn conflict_key(row: &CheckoutPr, pr: &PullRequest) -> String {
     format!("x:{}#{}@{}", row.checkout_id, pr.number, pr.head_sha)
 }
 
+/// Its checks but for Layer's own review, which stands as pending until
+/// someone asks for one and has its own way to an agent (REVW-16).
+fn ci(row: &CheckoutPr) -> impl Iterator<Item = &CheckRun> {
+    row.checks.iter().filter(|c| c.name != LAYERS_REVIEW)
+}
+
 /// In conflict, having been seen without one.
 fn conflict<'a>(kept: &Handed, row: &CheckoutPr, pr: &'a PullRequest) -> Option<&'a PullRequest> {
     let was_clean = kept.merged_cleanly.get(&row.checkout_id) == Some(&pr.number);
@@ -86,9 +91,9 @@ pub(super) fn candidates(kept: &Handed, since: Timestamp, rows: &[CheckoutPr]) -
                 add(Kind::Said, e.key, "");
             }
         }
-        for c in row.checks.iter().filter(|c| failed(c.conclusion.as_deref())) {
+        for c in ci(row).filter(|c| failed(c.conclusion.as_deref())) {
             let key = check_key(&row.checkout_id, &pr.head_sha, &c.name);
-            if !kept.sent.contains(&key) {
+            if !kept.sent.contains(&key) && after(c.at.as_deref(), since) {
                 add(Kind::Check, key, &c.name);
             }
         }
@@ -104,9 +109,9 @@ pub(super) fn candidates(kept: &Handed, since: Timestamp, rows: &[CheckoutPr]) -
 pub(super) fn wait_for_checks(rows: &[CheckoutPr], found: &[Candidate], waited: SignedDuration) -> bool {
     let limit = if found.iter().any(|c| c.kind != Kind::Check) { SAID_WAITS } else { CHECKS_WAIT };
     waited < limit
-        && rows.iter().any(|r| {
-            found.iter().any(|c| c.checkout_id == r.checkout_id) && r.checks.iter().any(|c| c.status != "completed")
-        })
+        && rows
+            .iter()
+            .any(|r| found.iter().any(|c| c.checkout_id == r.checkout_id) && ci(r).any(|c| c.status != "completed"))
 }
 
 /// The agent that worked last in one of these checkouts, or in the task.
@@ -123,7 +128,7 @@ fn busy(p: &PaneInfo) -> bool {
 }
 
 /// Whether it can be told now: stopped, and neither asking, waiting for the
-/// user's decision, out of budget nor only just started. A loop between two
+/// user's decision, nor out of budget. A loop between two
 /// turns reads as working.
 pub(super) fn ready(p: &PaneInfo, now: Timestamp) -> bool {
     p.running
@@ -131,7 +136,6 @@ pub(super) fn ready(p: &PaneInfo, now: Timestamp) -> bool {
         && p.notice.is_none()
         && !crate::hand_back::decides(p)
         && now - p.activity_since >= STILL
-        && now - p.started_at >= STARTED
 }
 
 /// What a full read says to send.
@@ -140,89 +144,107 @@ pub(super) struct Found {
     pub send: Vec<Entry>,
     /// Checks sent `ROUNDS` times in a row that failed again.
     pub stuck: Vec<Candidate>,
-    /// Failed checks the read had no account of, such as a commit status.
-    pub unread: Vec<Candidate>,
+    /// Something could not be read, or was read of another commit than the
+    /// rows: to be looked at again.
+    pub again: bool,
 }
 
-/// What to send of `found`, from a full read. None when the read could not be
-/// done or is of another commit than `rows`: look again.
+/// What to send of `found`, from a full read.
 pub(super) fn choose(
     kept: &Handed,
     since: Timestamp,
     rows: &[CheckoutPr],
     found: &[Candidate],
     read: Vec<RepoFeedback>,
-) -> Option<Found> {
+) -> Found {
     let mut out = Found::default();
     let mut read: HashMap<String, RepoFeedback> = read.into_iter().map(|r| (r.checkout_id.clone(), r)).collect();
     for row in rows {
         let mine: Vec<&Candidate> = found.iter().filter(|c| c.checkout_id == row.checkout_id).collect();
         let (Some(pr), false) = (own_open(row), mine.is_empty()) else { continue };
-        let full = read
+        let Some(full) = read
             .remove(&row.checkout_id)
-            .filter(|f| f.error.is_none() && f.number == pr.number && f.head == pr.head_sha)?;
+            .filter(|f| f.error.is_none() && f.number == pr.number && f.head == pr.head_sha)
+        else {
+            // The others' news does not wait for this one.
+            out.again = true;
+            continue;
+        };
         let checks: Vec<&Candidate> = mine.into_iter().filter(|c| c.kind == Kind::Check).collect();
-        out.unread.extend(checks.iter().filter(|c| !full.items.iter().any(|e| e.key == c.key)).map(|c| (*c).clone()));
-        for e in full.items {
-            if !e.goes_by_itself() || !after(e.at.as_deref(), since) {
-                continue;
-            }
-            let rounds = match &e.item {
-                FeedbackItem::Check { name, .. } => {
-                    kept.failing.get(&failing_key(&row.checkout_id, name)).map_or(0, Vec::len)
+        let (failures, said): (Vec<Entry>, Vec<Entry>) =
+            full.items.into_iter().partition(|e| matches!(e.item, FeedbackItem::Check { .. }));
+        out.send.extend(said.into_iter().filter(|e| e.goes_by_itself() && after(e.at.as_deref(), since)));
+        if full.checks_unread {
+            out.again |= !checks.is_empty();
+        } else {
+            for c in checks {
+                if kept.failing.get(&failing_key(&row.checkout_id, &c.name)).map_or(0, Vec::len) >= ROUNDS {
+                    out.stuck.push(c.clone());
+                } else if let Some(e) = failures.iter().find(|e| e.key == c.key) {
+                    out.send.push(e.clone());
+                } else {
+                    out.send.extend(bare_check(row, c));
                 }
-                _ => 0,
-            };
-            if rounds < ROUNDS {
-                out.send.push(e);
-            } else if let Some(c) = checks.iter().find(|c| c.key == e.key) {
-                out.stuck.push((*c).clone());
             }
         }
         if let Some(pr) = conflict(kept, row, pr) {
-            out.send.push(Entry {
-                key: conflict_key(row, pr),
-                item: FeedbackItem::Conflict {
-                    checkout_id: row.checkout_id.clone(),
-                    base: pr.base.clone(),
-                    url: pr.url.clone(),
-                },
-                why: Vec::new(),
-                resolved: false,
-                at: None,
-            });
+            let item = FeedbackItem::Conflict {
+                checkout_id: row.checkout_id.clone(),
+                base: pr.base.clone(),
+                url: pr.url.clone(),
+            };
+            out.send.push(entry(conflict_key(row, pr), item));
         }
     }
-    Some(out)
+    out
+}
+
+fn entry(key: String, item: FeedbackItem) -> Entry {
+    Entry { key, item, why: Vec::new(), resolved: false, at: None }
+}
+
+/// A failure GitHub keeps no account of: a commit status, which is a name and
+/// a link.
+fn bare_check(row: &CheckoutPr, c: &Candidate) -> Option<Entry> {
+    let run = row.checks.iter().find(|r| r.name == c.name && failed(r.conclusion.as_deref()))?;
+    let item = FeedbackItem::Check {
+        checkout_id: row.checkout_id.clone(),
+        name: run.name.clone(),
+        conclusion: run.conclusion.clone().unwrap_or_default(),
+        url: run.url.clone(),
+        summary: String::new(),
+        log: None,
+    };
+    Some(entry(c.key.clone(), item))
 }
 
 /// Remember what a read shows: a pull request without a conflict, and checks
-/// that no longer fail.
+/// that pass.
 pub(super) fn learn(kept: &mut Handed, rows: &[CheckoutPr]) {
     for row in rows {
         let Some(pr) = own_open(row) else { continue };
         if !matches!(pr.mergeable_state.as_deref(), None | Some("dirty" | "unknown")) {
             kept.merged_cleanly.insert(row.checkout_id.clone(), pr.number);
         }
-        if row.checks.is_empty() || row.checks.iter().any(|c| c.status != "completed") {
-            continue;
-        }
+        // Not merely gone: a check that waits for another has no run yet.
+        let passed = |name: &str| {
+            row.checks.iter().filter(|c| c.name == name).all(|c| c.conclusion.as_deref() == Some("success"))
+                && row.checks.iter().any(|c| c.name == name)
+        };
         let of = format!("{}:", row.checkout_id);
-        kept.failing.retain(|key, _| {
-            key.strip_prefix(&of)
-                .is_none_or(|name| row.checks.iter().any(|c| c.name == name && failed(c.conclusion.as_deref())))
-        });
+        kept.failing.retain(|key, _| key.strip_prefix(&of).is_none_or(|name| !passed(name)));
     }
 }
 
-pub(super) fn remember_sent(kept: &mut Handed, keys: impl IntoIterator<Item = String>) {
+/// Add keys to a list of them, letting the oldest go.
+pub(super) fn remember_keys(list: &mut Vec<String>, keys: impl IntoIterator<Item = String>) {
     for key in keys {
-        if !kept.sent.contains(&key) {
-            kept.sent.push(key);
+        if !list.contains(&key) {
+            list.push(key);
         }
     }
-    let over = kept.sent.len().saturating_sub(KEEP);
-    kept.sent.drain(..over);
+    let over = list.len().saturating_sub(KEEP);
+    list.drain(..over);
 }
 
 /// Count the commits a check was sent for.
@@ -255,22 +277,22 @@ fn note_last(kept: &mut Handed, items: &[&FeedbackItem], rows: &[CheckoutPr], ag
     }
 }
 
-/// Change what is remembered of a task, writing only when it did change and
-/// dropping tasks that are gone.
+/// Change what is remembered of a task, dropping tasks that are gone.
 pub(super) fn remember(state: &AppState, task_id: &str, f: impl FnOnce(&mut Handed)) -> Result<()> {
-    let before = state.config.with(|c| c.pr_news.of(task_id));
-    let mut now = before.clone();
-    f(&mut now);
-    if now == before {
-        return Ok(());
-    }
     state.config.update(|c| {
         let ids: HashSet<&str> = c.tasks.iter().map(|t| t.id.as_str()).collect();
         c.pr_news.tasks.retain(|id, _| ids.contains(id.as_str()));
         if ids.contains(task_id) {
-            c.pr_news.tasks.insert(task_id.to_string(), now);
+            f(c.pr_news.tasks.entry(task_id.to_string()).or_default());
         }
     })
+}
+
+/// What reached an agent, for the window (`prs:sent`).
+#[derive(Clone, Serialize)]
+struct Sent<'a> {
+    task_id: &'a str,
+    keys: &'a [String],
 }
 
 /// Remember a message that reached an agent, and tell the window.
@@ -280,14 +302,16 @@ pub(super) fn handed(
     task_id: &str,
     agent: &str,
     items: &[&FeedbackItem],
+    keys: Vec<String>,
     f: impl FnOnce(&mut Handed),
 ) -> Result<()> {
     let rows = state.prs_seen.lock().get(task_id).cloned().unwrap_or_default();
     remember(state, task_id, |kept| {
-        f(kept);
+        remember_keys(&mut kept.sent, keys.iter().cloned());
         note_last(kept, items, &rows, agent);
+        f(kept);
     })?;
-    let _ = app.emit("prs:sent", task_id);
+    let _ = app.emit("prs:sent", Sent { task_id, keys: &keys });
     Ok(())
 }
 
@@ -304,11 +328,11 @@ pub async fn feedback_sent(
     let handle = app.clone();
     super::blocking(app, move |state| {
         let Some(id) = pane_id else {
-            return remember(state, &task_id, |kept| remember_sent(kept, keys));
+            return remember(state, &task_id, |kept| remember_keys(&mut kept.sent, keys));
         };
         let agent = state.ptys.info(&id)?.title;
         let items: Vec<&FeedbackItem> = items.iter().collect();
-        handed(&handle, state, &task_id, &agent, &items, |kept| remember_sent(kept, keys))
+        handed(&handle, state, &task_id, &agent, &items, keys, |_| {})
     })
     .await
 }
@@ -392,6 +416,7 @@ mod tests {
             status: if conclusion.is_some() { "completed" } else { "in_progress" }.into(),
             conclusion: conclusion.map(str::to_string),
             url: None,
+            at: Some(LATER.into()),
         }
     }
 
@@ -430,6 +455,7 @@ mod tests {
             url: String::new(),
             items: entries(&r.checkout_id, &pr.head_sha, &r.said, checks, &kept.sent),
             head: pr.head_sha.clone(),
+            checks_unread: false,
             error: None,
         }
     }
@@ -438,7 +464,7 @@ mod tests {
         candidates(kept, since(), std::slice::from_ref(r)).into_iter().map(|c| c.kind).collect()
     }
 
-    fn chosen(kept: &Handed, r: &CheckoutPr, checks: &[FailedCheck]) -> Option<Found> {
+    fn chosen(kept: &Handed, r: &CheckoutPr, checks: &[FailedCheck]) -> Found {
         let rows = std::slice::from_ref(r);
         choose(kept, since(), rows, &candidates(kept, since(), rows), vec![full(r, checks, kept)])
     }
@@ -450,10 +476,10 @@ mod tests {
         let mut kept = Handed::default();
         learn(&mut kept, &[row("s0", quiet())]);
         let r = dirty(CheckoutPr { checks: vec![check("test", Some("failure"))], ..row("s1", reviewed()) });
-        let found = chosen(&kept, &r, &[failure("test", LATER)]).unwrap();
+        let found = chosen(&kept, &r, &[failure("test", LATER)]);
         let items: Vec<FeedbackItem> = found.send.iter().map(|e| e.item.clone()).collect();
         assert_eq!(feedback_summary(&items), "1 review thread, 1 failing check and 1 conflict");
-        remember_sent(&mut kept, found.send.into_iter().map(|e| e.key));
+        remember_keys(&mut kept.sent, found.send.into_iter().map(|e| e.key));
         assert!(kinds(&kept, &r).is_empty(), "sent once");
     }
 
@@ -462,9 +488,9 @@ mod tests {
         let old = Note { at: Some("2026-12-21T09:00:00Z".into()), ..note("ana", "u1") };
         let r = row("s1", said(vec![thread(vec![old])], vec![], vec![]));
         assert!(kinds(&Handed::default(), &r).is_empty());
-        let r = failed_on("s1", "test");
-        let found = chosen(&Handed::default(), &r, &[failure("test", "2026-12-21T09:00:00Z")]).unwrap();
-        assert!(found.send.is_empty() && found.unread.is_empty());
+        let mut r = failed_on("s1", "test");
+        r.checks[0].at = Some("2026-12-21T09:00:00Z".into());
+        assert!(kinds(&Handed::default(), &r).is_empty());
     }
 
     #[test]
@@ -475,7 +501,7 @@ mod tests {
         assert!(kinds(&kept, &r).is_empty());
         learn(&mut kept, &[row("s1", quiet())]);
         assert_eq!(kinds(&kept, &r), [Kind::Conflict]);
-        remember_sent(&mut kept, [conflict_key(&r, r.pr.as_ref().unwrap())]);
+        remember_keys(&mut kept.sent, [conflict_key(&r, r.pr.as_ref().unwrap())]);
         assert!(kinds(&kept, &r).is_empty());
         assert_eq!(kinds(&kept, &dirty(row("s2", quiet()))), [Kind::Conflict]);
     }
@@ -496,7 +522,7 @@ mod tests {
         read.items[0].why = vec!["resolved"];
         let rows = [r];
         let found = candidates(&Handed::default(), since(), &rows);
-        assert!(choose(&Handed::default(), since(), &rows, &found, vec![read]).unwrap().send.is_empty());
+        assert!(choose(&Handed::default(), since(), &rows, &found, vec![read]).send.is_empty());
     }
 
     #[test]
@@ -505,7 +531,8 @@ mod tests {
         let read = full(&failed_on("s2", "test"), &[failure("test", LATER)], &Handed::default());
         let rows = [r];
         let found = candidates(&Handed::default(), since(), &rows);
-        assert!(choose(&Handed::default(), since(), &rows, &found, vec![read]).is_none());
+        let got = choose(&Handed::default(), since(), &rows, &found, vec![read]);
+        assert!(got.again && got.send.is_empty());
     }
 
     #[test]
@@ -516,14 +543,58 @@ mod tests {
         let rows = [light];
         let found = candidates(&Handed::default(), since(), &rows);
         assert_eq!(found.len(), 1);
-        assert!(choose(&Handed::default(), since(), &rows, &found, vec![read]).unwrap().send.is_empty());
+        assert!(choose(&Handed::default(), since(), &rows, &found, vec![read]).send.is_empty());
     }
 
     #[test]
-    fn a_failure_the_read_has_no_account_of_is_told_of_instead() {
-        let found = chosen(&Handed::default(), &failed_on("s1", "ci/status"), &[]).unwrap();
-        assert!(found.send.is_empty());
-        assert_eq!(found.unread[0].name, "ci/status");
+    fn a_commit_status_goes_as_a_check_without_an_account() {
+        let found = chosen(&Handed::default(), &failed_on("s1", "ci/status"), &[]);
+        let [e] = &found.send[..] else { panic!("one") };
+        assert!(matches!(&e.item, FeedbackItem::Check { name, .. } if name == "ci/status"));
+    }
+
+    #[test]
+    fn checks_that_could_not_be_read_are_looked_at_again_and_not_taken_for_none() {
+        let r = failed_on("s1", "test");
+        let read = RepoFeedback { checks_unread: true, ..full(&r, &[], &Handed::default()) };
+        let rows = [r];
+        let found = candidates(&Handed::default(), since(), &rows);
+        let got = choose(&Handed::default(), since(), &rows, &found, vec![read]);
+        assert!(got.again && got.send.is_empty());
+    }
+
+    #[test]
+    fn one_repository_that_cannot_be_read_holds_up_no_other() {
+        let good = row("s1", reviewed());
+        let bad = CheckoutPr { checkout_id: "other".into(), ..row("s2", reviewed()) };
+        let read = vec![full(&good, &[], &Handed::default())];
+        let rows = [bad, good];
+        let found = candidates(&Handed::default(), since(), &rows);
+        let got = choose(&Handed::default(), since(), &rows, &found, read);
+        assert!(got.again);
+        assert_eq!(got.send.len(), 1);
+    }
+
+    #[test]
+    fn layers_own_review_status_is_neither_waited_for_nor_sent() {
+        let own = crate::integrations::github::review::CONTEXT;
+        let r = CheckoutPr { checks: vec![check(own, None)], ..row("s1", reviewed()) };
+        let rows = std::slice::from_ref(&r);
+        let found = candidates(&Handed::default(), since(), rows);
+        assert!(!wait_for_checks(rows, &found, SignedDuration::ZERO));
+        assert!(kinds(&Handed::default(), &failed_on("s1", own)).is_empty());
+    }
+
+    #[test]
+    fn only_a_pass_ends_a_row_of_failures() {
+        let mut kept = Handed::default();
+        kept.failing.insert(failing_key(&row("s1", quiet()).checkout_id, "test"), vec!["s1".into()]);
+        let with = |checks| CheckoutPr { checks, ..row("s2", quiet()) };
+        learn(&mut kept, &[with(vec![check("lint", Some("success"))])]);
+        learn(&mut kept, &[with(vec![check("test", Some("cancelled"))])]);
+        assert_eq!(kept.failing.len(), 1);
+        learn(&mut kept, &[with(vec![check("test", Some("success")), check("jenkins", None)])]);
+        assert!(kept.failing.is_empty());
     }
 
     #[test]
@@ -532,19 +603,19 @@ mod tests {
         for head in ["s1", "s2", "s3"] {
             let r = failed_on(head, "test");
             learn(&mut kept, std::slice::from_ref(&r));
-            let sent = chosen(&kept, &r, &[failure("test", LATER)]).unwrap().send;
+            let sent = chosen(&kept, &r, &[failure("test", LATER)]).send;
             assert_eq!(sent.len(), 1, "{head}");
             count_rounds(&mut kept, &sent, std::slice::from_ref(&r));
-            remember_sent(&mut kept, sent.into_iter().map(|e| e.key));
+            remember_keys(&mut kept.sent, sent.into_iter().map(|e| e.key));
         }
         let r = failed_on("s4", "test");
         // Its run on the new commit under way: it has not passed.
         learn(&mut kept, &[CheckoutPr { checks: vec![check("test", None)], ..row("s4", quiet()) }]);
-        let found = chosen(&kept, &r, &[failure("test", LATER)]).unwrap();
+        let found = chosen(&kept, &r, &[failure("test", LATER)]);
         assert!(found.send.is_empty());
         assert_eq!(found.stuck[0].name, "test");
         learn(&mut kept, &[CheckoutPr { checks: vec![check("test", Some("success"))], ..row("s4", quiet()) }]);
-        assert_eq!(chosen(&kept, &failed_on("s5", "test"), &[failure("test", LATER)]).unwrap().send.len(), 1);
+        assert_eq!(chosen(&kept, &failed_on("s5", "test"), &[failure("test", LATER)]).send.len(), 1);
     }
 
     #[test]
@@ -592,6 +663,5 @@ mod tests {
         let args = serde_json::json!({ "state": "decision", "text": "Which one?" });
         let asks = crate::hand_back::HandBack::from_args(&args, at(0)).ok();
         assert!(!ready(&PaneInfo { hand_back: asks, ..p(Activity::Done) }, at(900)));
-        assert!(!ready(&PaneInfo { started_at: at(0), ..p(Activity::Idle) }, at(29)));
     }
 }

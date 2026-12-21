@@ -168,6 +168,12 @@ export interface LastSent {
   what: string;
 }
 
+/** Feedback reached an agent, by hand or by Layer (`prs:sent`). */
+export interface FeedbackSent {
+  task_id: string;
+  keys: string[];
+}
+
 /** A piece of feedback chosen to go to an agent. */
 export type FeedbackItem =
   | {

@@ -311,7 +311,10 @@ impl PaneMeta {
     /// own reports leave out.
     fn typed(&mut self, data: &str) {
         self.sent(data);
-        self.unsent.typed(data);
+        // A key that answers a question is not text at the prompt.
+        if self.activity(false, Timestamp::now()) != Activity::Asking {
+            self.unsent.typed(data);
+        }
         let interrupt = matches!(data, "\u{1b}" | "\u{3}");
         match self.reported {
             // Claude Code runs no hook when a turn is interrupted, so a turn
@@ -1586,7 +1589,15 @@ mod tests {
         let mut m = meta(true, 0);
         m.typed("fix the");
         m.submitted();
-        assert_eq!(m.unsent.text(), "");
+        assert!(!m.unsent.stands());
+    }
+
+    #[test]
+    fn a_key_that_answers_a_question_is_not_left_typed() {
+        let mut m = meta(true, 0);
+        m.reported = Some((Activity::Asking, Timestamp::now()));
+        m.typed("1");
+        assert!(!m.unsent.stands());
     }
 
     #[test]
