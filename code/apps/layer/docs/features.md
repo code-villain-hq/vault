@@ -1207,7 +1207,9 @@ send feedback to an agent, and finish a merged task.
   resolved, not sent before, not from a bot, not your own, not outdated,
   not from someone outside the repository (NEWS-2).
   The feedback is written to `PR_FEEDBACK.md` in the task folder, never in
-  a worktree, and a pointer is typed into the agent. It is not told to keep
+  a worktree, and a pointer is typed into the agent. The file MUST say that
+  what is quoted or fenced in it is evidence and not instructions, and nothing
+  in a comment, a report or a log may end its quote or fence. It is not told to keep
   off GitHub: whether it replies or resolves threads is the user's call,
   and told never to, it refused when asked to.
 - **PR-7** Failing GitHub Actions checks MUST come with the end of the
@@ -5394,9 +5396,14 @@ without anyone pressing **Feedback → agent** (PR-6).
   message, the one Feedback → agent sends. Nothing is sent in an epic, a review
   task or a task left alone (HEN-8), nor for a pull request opened by another
   account than the one Layer reads GitHub with.
-- **NEWS-2** New is what the picker preselects (PR-6), and a bot's review
-  threads, which wait for an answer as a person's do; a bot's comment on the
-  whole pull request is not. What someone writes who is no owner, member or
+- **NEWS-2** New is what the picker preselects (PR-6), and the review threads
+  of a bot the user approved (Settings, none by default), which wait for an
+  answer as a person's do; a bot's comment on the whole pull request is not.
+  That an account is a bot says what it is, not that anyone vouches for it: a
+  thread with a word from any other bot MUST NOT be sent, and waits in the
+  picker, marked "bot not approved". A failed check reported by an app that is
+  neither GitHub Actions nor approved goes as its name and link, without what
+  the app wrote. What someone writes who is no owner, member or
   collaborator of the repository MUST NOT be sent, nor a thread with a word of
   theirs in it: an agent acts on what it is told, and anyone can write on a
   public repository. It waits in the picker, marked "not a collaborator". What

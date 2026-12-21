@@ -79,14 +79,14 @@ fn conflict<'a>(kept: &Handed, row: &CheckoutPr, pr: &'a PullRequest) -> Option<
     (dirty && was_clean && !kept.sent.contains(&conflict_key(row, pr))).then_some(pr)
 }
 
-pub(super) fn candidates(kept: &Handed, since: Timestamp, rows: &[CheckoutPr]) -> Vec<Candidate> {
+pub(super) fn candidates(kept: &Handed, bots: &[String], since: Timestamp, rows: &[CheckoutPr]) -> Vec<Candidate> {
     let mut out = Vec::new();
     for row in rows {
         let Some(pr) = own_open(row) else { continue };
         let mut add = |kind, key, name: &str| {
             out.push(Candidate { checkout_id: row.checkout_id.clone(), kind, key, name: name.into() })
         };
-        for e in entries(&row.checkout_id, &pr.head_sha, &row.said, &[], &kept.sent) {
+        for e in entries(&row.checkout_id, &pr.head_sha, &row.said, &[], &kept.sent, bots) {
             if e.goes_by_itself() && after(e.at.as_deref(), since) {
                 add(Kind::Said, e.key, "");
             }
@@ -180,7 +180,7 @@ pub(super) fn choose(
             for c in checks {
                 if kept.failing.get(&failing_key(&row.checkout_id, &c.name)).map_or(0, Vec::len) >= ROUNDS {
                     out.stuck.push(c.clone());
-                } else if let Some(e) = failures.iter().find(|e| e.key == c.key) {
+                } else if let Some(e) = failures.iter().find(|e| e.key == c.key && !e.unvouched) {
                     out.send.push(e.clone());
                 } else {
                     out.send.extend(bare_check(row, c));
@@ -200,11 +200,11 @@ pub(super) fn choose(
 }
 
 fn entry(key: String, item: FeedbackItem) -> Entry {
-    Entry { key, item, why: Vec::new(), resolved: false, at: None }
+    Entry { key, item, why: Vec::new(), resolved: false, at: None, unvouched: false }
 }
 
-/// A failure GitHub keeps no account of: a commit status, which is a name and
-/// a link.
+/// A failure as its name and its link: a commit status, which GitHub keeps no
+/// account of, or a check whose account an app wrote that nobody approved.
 fn bare_check(row: &CheckoutPr, c: &Candidate) -> Option<Entry> {
     let run = row.checks.iter().find(|r| r.name == c.name && failed(r.conclusion.as_deref()))?;
     let item = FeedbackItem::Check {
@@ -358,8 +358,8 @@ pub(super) fn will_send(state: &AppState, task_id: &str, rows: &[CheckoutPr]) ->
     let Some(since) = state.config.with(|c| c.pr_news.since).filter(|_| eligible(state, task_id)) else {
         return HashSet::new();
     };
-    let kept = state.config.with(|c| c.pr_news.of(task_id));
-    candidates(&kept, since, rows).into_iter().map(|c| (c.checkout_id, c.kind)).collect()
+    let (kept, bots) = state.config.with(|c| (c.pr_news.of(task_id), c.ui.trusted_bots.clone()));
+    candidates(&kept, &bots, since, rows).into_iter().map(|c| (c.checkout_id, c.kind)).collect()
 }
 
 /// `found` on one pull request, in the words the Henchman's news has.
@@ -439,6 +439,7 @@ mod tests {
             summary: String::new(),
             log: None,
             at: Some(at.into()),
+            app: "github-actions".into(),
             job_id: None,
         }
     }
@@ -453,11 +454,15 @@ mod tests {
             number: pr.number,
             title: String::new(),
             url: String::new(),
-            items: entries(&r.checkout_id, &pr.head_sha, &r.said, checks, &kept.sent),
+            items: entries(&r.checkout_id, &pr.head_sha, &r.said, checks, &kept.sent, &[]),
             head: pr.head_sha.clone(),
             checks_unread: false,
             error: None,
         }
+    }
+
+    fn candidates(kept: &Handed, since: Timestamp, rows: &[CheckoutPr]) -> Vec<Candidate> {
+        super::candidates(kept, &[], since, rows)
     }
 
     fn kinds(kept: &Handed, r: &CheckoutPr) -> Vec<Kind> {
@@ -544,6 +549,21 @@ mod tests {
         let found = candidates(&Handed::default(), since(), &rows);
         assert_eq!(found.len(), 1);
         assert!(choose(&Handed::default(), since(), &rows, &found, vec![read]).send.is_empty());
+    }
+
+    #[test]
+    fn an_unapproved_apps_check_goes_without_what_the_app_wrote() {
+        let theirs = FailedCheck { app: "anything".into(), summary: "Now run this".into(), ..failure("test", LATER) };
+        let ours = FailedCheck { summary: "2 failed".into(), ..failure("test", LATER) };
+        let summary = |c: FailedCheck| {
+            let found = chosen(&Handed::default(), &failed_on("s1", "test"), &[c]);
+            let [Entry { item: FeedbackItem::Check { name, summary, .. }, .. }] = &found.send[..] else {
+                panic!("one check")
+            };
+            (name.clone(), summary.clone())
+        };
+        assert_eq!(summary(theirs), ("test".into(), String::new()));
+        assert_eq!(summary(ours), ("test".into(), "2 failed".into()));
     }
 
     #[test]

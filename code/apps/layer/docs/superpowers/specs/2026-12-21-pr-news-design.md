@@ -28,9 +28,12 @@ failing check". The button stays, for picking by hand.
    changes, a comment, a failed check, a conflict with the base. As the picker
    preselects (PR-6): not resolved, outdated, your own or sent before. Conflicts
    are new to that message.
-2. **Bots:** unlike the picker, a review thread by a bot is sent, since those
-   have to be answered too. A bot's comment on the pull request as a whole
-   (coverage, deploy links) is not.
+2. **Bots:** a review thread by a bot the user approved in Settings is sent,
+   since those have to be answered too. None is approved by default, and a
+   thread with a word from any other bot waits in the picker: being a bot
+   account does not mean anyone vouches for it. A bot's comment on the pull
+   request as a whole is not sent. A failed check from an app that is neither
+   GitHub Actions nor approved goes as its name and link only.
 3. **Strangers:** only what is written by an owner, member or collaborator of
    the repository, or by a review app, is sent. Anyone can comment on a public
    repository, and an agent acts on what it is told. The rest waits in the picker,
