@@ -3,7 +3,7 @@
 Second of three (see `2026-12-21-decisions-design.md`). Builds on it: a pending
 decision is only known from `hand_back`. Slack replies are the third.
 
-**Status:** awaiting approval.
+**Status:** approved 2026-12-21.
 
 ## Why
 
