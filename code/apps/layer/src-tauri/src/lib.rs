@@ -347,6 +347,7 @@ pub fn run() {
             commands::loop_view,
             commands::sync_repos,
             commands::rebase_repo,
+            commands::recheck_default_branch,
             commands::cleanup_plan,
             commands::cleanup_apply,
             commands::list_tasks,

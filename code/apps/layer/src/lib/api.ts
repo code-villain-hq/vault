@@ -1,6 +1,7 @@
 import type { Operation, TrackerKind } from "@layer/types";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { flowsApi } from "./api-flows";
+import { reposApi } from "./api-repos";
 import { reviewApi } from "./api-review";
 import { routinesApi } from "./api-routines";
 import { signalsApi } from "./api-signals";
@@ -61,7 +62,6 @@ import type {
   GrafanaDatasource,
   StartTo,
   Started,
-  Synced,
   TaskPrs,
   TaskView,
   UiPrefs,
@@ -100,6 +100,7 @@ export const api = {
   ...signalsApi,
   ...routinesApi,
   ...flowsApi,
+  ...reposApi,
   ...ticketsApi,
   // projects
   listProjects: () => invoke<Project[]>("list_projects"),
@@ -124,9 +125,6 @@ export const api = {
   /** The command a loop runs in a repository (LOOP-1); null clears it. */
   setProjectCheck: (projectId: string, command: string | null) =>
     invoke<void>("set_project_check", { projectId, command }),
-  syncRepos: (projectIds: string[]) => invoke<Synced[]>("sync_repos", { projectIds }),
-  /** Rebase a repo's default branch in the clone onto origin's (REPO-10). */
-  rebaseRepo: (projectId: string) => invoke<Synced>("rebase_repo", { projectId }),
   cleanupPlan: () => invoke<CleanupItem[]>("cleanup_plan"),
   cleanupApply: (ids: string[]) => invoke<Cleaned[]>("cleanup_apply", { ids }),
   listRepoNotes: () => invoke<ProjectNotes[]>("list_repo_notes"),

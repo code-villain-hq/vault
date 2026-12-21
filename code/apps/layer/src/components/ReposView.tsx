@@ -6,19 +6,20 @@ import { groupProjects, ownCommits, repoTrouble } from "../lib/derive";
 import { pressKeys } from "../lib/press";
 import { syncSummary } from "../lib/report";
 import { ago } from "../lib/time";
-import type { Project, ProjectNotes, RepoHealth, SpecCommit, Synced, UpdateBy } from "../lib/types";
+import type { Project, ProjectNotes, SpecCommit, Synced, UpdateBy } from "../lib/types";
 import type { Elsewhere } from "../lib/types-profiles";
 import type { SignalSource } from "../lib/types-signals";
 import { useNow, useStore } from "../store";
 import { AddRepos } from "./AddRepos";
 import { CleanUp } from "./CleanUp";
-import { ChevronIcon } from "./icons";
+import { ChevronIcon, ReloadIcon } from "./icons";
 import { LessonsButton, RepoLessons, useRepoLessons } from "./RepoLessons";
 import { notesLabel, RepoNotes } from "./RepoNotes";
 import { ReposElsewhere } from "./ReposElsewhere";
 import { CheckCommand, RepoSpecs, UpdateByPicker } from "./RepoSettings";
 import { RepoSignals } from "./RepoSignals";
-import { BusyLabel, Combo, Confirm, ErrorMessage, useFailure } from "./ui";
+import { CopyState, Standing } from "./RepoStanding";
+import { BusyLabel, Combo, Confirm, ErrorMessage, Spinner, useFailure } from "./ui";
 
 export function ReposView() {
   const projects = useStore((s) => s.projects);
@@ -41,6 +42,7 @@ export function ReposView() {
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const [syncing, setSyncing] = useState<Set<string>>(new Set());
   const [synced, setSynced] = useState<Record<string, Synced>>({});
+  const [checking, setChecking] = useState<Set<string>>(new Set());
   const [notes, setNotes] = useState<Record<string, ProjectNotes>>({});
   const [notesOpen, setNotesOpen] = useState<Set<string>>(new Set());
   const [lessons, setLessons] = useRepoLessons(projects);
@@ -180,6 +182,22 @@ export function ReposView() {
       (all ? head : row).fail(e);
     } finally {
       setSyncing((s) => new Set([...s].filter((id) => !ids.includes(id))));
+    }
+  }
+
+  async function recheck(p: Project) {
+    setChecking((s) => new Set([...s, p.id]));
+    tryAt(p.id);
+    try {
+      const r = await api.recheckDefaultBranch(p.id);
+      setSynced((s) => ({ ...s, [p.id]: r }));
+      // A change can clear the trouble that held its group open.
+      setShut((c) => ({ ...c, [p.group ?? ""]: false }));
+      await Promise.all([refreshRepos(), refreshRepoHealth()]);
+    } catch (e) {
+      row.fail(e);
+    } finally {
+      setChecking((s) => new Set([...s].filter((id) => id !== p.id)));
     }
   }
 
@@ -387,6 +405,15 @@ export function ReposView() {
                       <span className="ui-chip" title="Default branch">
                         {p.default_branch}
                       </span>
+                      <button
+                        className="ui-button ui-icon-button"
+                        disabled={busy || checking.has(p.id)}
+                        title="Recheck: ask origin which branch is its default now, and use that"
+                        aria-label={`Recheck ${p.name}'s default branch`}
+                        onClick={() => void recheck(p)}
+                      >
+                        {checking.has(p.id) ? <Spinner /> : <ReloadIcon />}
+                      </button>
                       <Standing h={h} branch={p.default_branch} />
                       {inUse > 0 && (
                         <span className="ui-status">
@@ -429,7 +456,7 @@ export function ReposView() {
                       />
                       <button
                         className="ui-button"
-                        disabled={busy}
+                        disabled={busy || checking.has(p.id)}
                         onClick={() => void sync([p.id])}
                       >
                         <BusyLabel busy={busy} idle="Sync" working="Syncing…" />
@@ -551,49 +578,5 @@ export function ReposView() {
         />
       )}
     </div>
-  );
-}
-
-/** The clone's default branch against origin's, when it is not level. */
-function Standing({ h, branch }: { h: RepoHealth | undefined; branch: string }) {
-  if (!h || h.behind === null || h.ahead === null) return null;
-  if (h.ahead > 0) {
-    return (
-      <span
-        className="ui-status ui-status-warn"
-        title={`Your clone's ${branch} has ${h.ahead} commit${h.ahead === 1 ? "" : "s"} origin does not${h.behind ? `, and is ${h.behind} behind` : ""}. Sync leaves it alone; Rebase onto origin brings it level.`}
-      >
-        {h.ahead} own commit{h.ahead === 1 ? "" : "s"}
-        {h.behind > 0 && ` · ${h.behind} behind`}
-      </span>
-    );
-  }
-  if (h.behind > 0) {
-    return (
-      <span
-        className="ui-chip"
-        title={`Your clone's ${branch} is ${h.behind} commit${h.behind === 1 ? "" : "s"} behind origin. Sync fast-forwards it.`}
-      >
-        ↓{h.behind}
-      </span>
-    );
-  }
-  return null;
-}
-
-/** Whether the app's copy exists, and when a Sync last reached origin. */
-function CopyState({ h, now }: { h: RepoHealth | undefined; now: number }) {
-  if (!h) return null;
-  if (!h.store) {
-    return (
-      <span className="rstore warn" title="Sync makes it, if the clone is there">
-        no copy yet
-      </span>
-    );
-  }
-  return (
-    <span className="rstore" title={`The app's copy: ${h.store}`}>
-      {h.synced_at ? `synced ${ago(h.synced_at * 1000, now)}` : "not synced yet"}
-    </span>
   );
 }

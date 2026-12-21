@@ -161,8 +161,16 @@ a loop runs (LOOP-1).
   apply aborts the rebase, leaves the branch as it was, and names the
   files. Nothing is pushed. A branch only ahead of origin is work not yet
   pushed: it is shown, not a problem.
+- **REPO-11** Each repo's row MUST offer **Recheck**, a reload button beside its
+  default branch: it fetches into the app's copy, asks origin which branch its HEAD
+  names, saves that as the default, and says on the row what it was and is.
+  Nothing in the clone moves. A repo with no remote, or an origin that
+  names none, keeps its default and says so. Sync follows origin's default
+  too (REPO-7), but only as part of fetching and fast-forwarding, and only
+  when the copy already has that branch.
 
-Code: `commands/projects.rs`, `commands/repos.rs`, `commands/repo_rebase.rs`, `commands/cleanup.rs`,
+Code: `commands/projects.rs`, `commands/repos.rs`, `commands/repo_rebase.rs`,
+`commands/repo_default.rs`, `commands/cleanup.rs`,
 `commands/cleanup_folders.rs`, `commands/cleanup_remote.rs`, `git/store.rs`,
 `git/upkeep.rs`, `integrations/github/branches.rs`, `ReposView.tsx`,
 `AddRepos.tsx`, `CleanUp.tsx`; not on this Mac: `commands/elsewhere.rs`,

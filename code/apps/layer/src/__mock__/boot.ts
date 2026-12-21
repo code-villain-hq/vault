@@ -1373,6 +1373,22 @@ const answer: Record<string, Answer> = {
       detail: `Rebased. ${p.default_branch} has origin's ${brought} commits and its own ${own} on top, ready to push.`,
     };
   },
+  recheck_default_branch: async (a): Promise<Synced> => {
+    await new Promise((done) => setTimeout(done, 600));
+    const p = world.projects.find((x) => x.id === a.projectId);
+    if (!p) throw "no such repository";
+    const was = p.default_branch;
+    p.default_branch = "develop";
+    return {
+      project_id: p.id,
+      repo: p.name,
+      ok: true,
+      detail:
+        was === "develop"
+          ? "The default branch is still develop."
+          : `The default branch is develop now, not ${was}.`,
+    };
+  },
   // billing is the workspace's, added by Ada, with no clone here (REPO-9).
   list_elsewhere: () => world.notHere,
   locate_elsewhere: (a) => placeElsewhere(String(a.repositoryId), String(a.path)),
