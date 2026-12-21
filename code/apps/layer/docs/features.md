@@ -5344,7 +5344,8 @@ to find out whether it needs them.
   started, one a loop handed back, an epic's chat, one left alone (HEN-8), a
   routine's, and one in a task whose pull requests all merged. At most three
   are asked at a time. Until it has answered it makes no banner and no count,
-  and the Henchman does not hear of it.
+  in the window or on the Dock, its task reads as **Waiting** (HAND-3), and
+  the Henchman does not hear of it.
 - **HAND-3** Wherever a task or its agents are listed (the Work list, an
   epic's sub-tasks, All agents, Needs you) each MUST say what it needs, as one
   word and then the agent's own reason: **Decide** (a decision), **Allow** (a
@@ -5364,8 +5365,9 @@ to find out whether it needs them.
   the suggested one marked and why, and a field for an answer in words. Keys
   1 to 4 pick an option, S skips to the back of the list, O opens the task
   and Esc closes; none does while text is typed. A card stays until it is
-  answered or skipped, however the list changes; a key held, or pressed as a
-  card comes up, answers nothing. A permission question of a conversation has
+  answered or skipped, however the list changes: when its agent moves on
+  first, it says so and keeps what was typed. A key held, or a key or click
+  made as a card comes up, answers nothing. A permission question of a conversation has
   the agent's own options, clicked, never picked by a key; a terminal's opens
   the terminal. The other cards have their row's actions.
 - **HAND-5** An answer MUST reach the agent that asked, with the question it
@@ -5374,7 +5376,8 @@ to find out whether it needs them.
   that runs as a conversation and is not running is picked up again first; a
   closed terminal is not, and the card says to open it, since nothing tells
   when it takes text. An answer that could not be sent leaves the question
-  asked. Refused, the card comes back with the reason and what was typed.
+  asked. Refused, the card comes next with the reason
+  and what was typed; the one on screen stays.
 
 ## 29. Routines
 

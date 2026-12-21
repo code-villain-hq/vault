@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { needsYou, taskAgents } from "../src/lib/derive";
 import type { HandBack } from "../src/lib/hand-back";
+import { facts, sortTask, waiting } from "../src/lib/lair";
 import { modeNeedsYou, paneMode, taskMode } from "../src/lib/modes";
-import type { PaneInfo } from "../src/lib/types";
+import type { PaneInfo, TaskView } from "../src/lib/types";
 
 const hand = (state: HandBack["state"], text: string): HandBack => ({
   id: text,
@@ -35,6 +36,8 @@ const pane = (over: Partial<PaneInfo> = {}): PaneInfo => ({
   spared: null,
   ...over,
 });
+
+const task = { id: "t", name: "t", issue_key: "T-1", checkouts: [] } as unknown as TaskView;
 
 const says = (over: Partial<PaneInfo>) => {
   const m = paneMode(pane(over));
@@ -69,6 +72,20 @@ describe("what an agent needs, in words (HAND-3)", () => {
     expect(says({ task_id: "chat", activity: "asking" })).toBeNull();
     expect(says({ kind: "shell" })).toBeNull();
     expect(says({})).toBeNull();
+  });
+
+  test("one Layer is about to ask why it stopped is not yours yet (HAND-2)", () => {
+    const held = pane({ activity: "done", held: true });
+    expect(needsYou(held)).toBe(false);
+    expect(paneMode(held)?.kind).toBe("waiting");
+    expect(sortTask(facts([held], [], 0)).group).not.toBe("needs_you");
+    expect(waiting([task], [held], {})).toEqual([]);
+  });
+
+  test("a task's row in Needs you opens the agent that needs you, not one that is done", () => {
+    const done = pane({ id: "a", activity: "done", hand_back: hand("done", "the fix") });
+    const silent = pane({ id: "b", activity: "done" });
+    expect(waiting([task], [done, silent], {})[0]?.pane?.id).toBe("b");
   });
 
   test("a task reads as the agent in it that needs you most", () => {

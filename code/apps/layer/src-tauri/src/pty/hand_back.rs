@@ -1,14 +1,48 @@
 //! An agent's word on why it stopped, on its pane (HAND-1).
 
+use std::collections::HashSet;
+
 use crate::error::Result;
 use crate::hand_back::HandBack;
 
-use super::PtyManager;
+use super::{PaneInfo, PaneKind, PaneMeta, PtyManager};
+
+impl PaneInfo {
+    /// An agent in a task that has not said why it stopped, nor a loop for it.
+    pub(crate) fn stopped_without_a_word(&self) -> bool {
+        self.kind == PaneKind::Agent
+            && self.task_id != crate::commands::CHAT_TASK_ID
+            && self.hand_back.is_none()
+            && self.loop_said.is_none()
+    }
+}
+
+impl PaneMeta {
+    /// Held from the moment it stops, until the attention pass has looked.
+    /// Said again about the same turn, done changes nothing.
+    pub(super) fn hold(&mut self, moved: bool, ended: bool) {
+        if moved {
+            self.info.held = ended && self.info.stopped_without_a_word();
+        }
+    }
+}
 
 impl PtyManager {
     pub fn set_hand_back(&self, id: &str, hand_back: Option<HandBack>) -> Result<()> {
         self.get(id)?.meta.lock().info.hand_back = hand_back;
         Ok(())
+    }
+
+    /// Hold exactly these agents (HAND-2). Returns those that changed.
+    pub fn set_held(&self, held: &HashSet<String>) -> Vec<String> {
+        let mut changed = Vec::new();
+        for (id, pane) in self.panes.lock().iter() {
+            let hold = held.contains(id);
+            if std::mem::replace(&mut pane.meta.lock().info.held, hold) != hold {
+                changed.push(id.clone());
+            }
+        }
+        changed
     }
 
     /// Take the hand-back named `hand`, so it is answered once; None when

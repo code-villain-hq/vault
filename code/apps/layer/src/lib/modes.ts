@@ -36,6 +36,8 @@ export function paneMode(p: PaneInfo): Mode | null {
     return p.hand_back?.state === "done"
       ? { kind: "done", word: "Done:", text: said }
       : { kind: "waiting", word: "Waiting:", text: said };
+  if (p.activity === "done" && p.held)
+    return { kind: "waiting", word: "Waiting:", text: "Layer is asking it why it stopped" };
   if (p.activity === "done")
     return { kind: "stopped", word: "Stopped:", text: "it hasn't said why" };
   return null;

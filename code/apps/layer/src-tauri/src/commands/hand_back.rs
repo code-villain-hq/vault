@@ -127,6 +127,20 @@ fn save(state: &AppState, pane_id: &str, hand_back: Option<HandBack>) -> Result<
     })
 }
 
+/// The question `hand_id` was answered: its saved record goes, and one the
+/// agent has asked since stays.
+pub(super) fn answered(state: &AppState, pane_id: &str, hand_id: &str) -> Result<()> {
+    let named = |p: &SavedPane| p.id == pane_id && p.hand_back.as_ref().is_some_and(|h| h.id == hand_id);
+    if !state.config.with(|c| c.saved_panes.iter().any(named)) {
+        return Ok(());
+    }
+    state.config.update(|c| {
+        for p in c.saved_panes.iter_mut().filter(|p| named(p)) {
+            p.hand_back = None;
+        }
+    })
+}
+
 /// Drop from the saved records what agents have since moved on from: that
 /// is seen under the pane's lock, where the config is not written.
 pub(crate) fn sync_saved(state: &AppState, panes: &[(PaneInfo, bool)]) {

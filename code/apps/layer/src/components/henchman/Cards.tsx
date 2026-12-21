@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errMessage } from "../../lib/api";
-import { current, shortcut, type Card } from "../../lib/cards";
+import { onScreen, shortcut, type Card } from "../../lib/cards";
 import type { PaneInfo } from "../../lib/types";
 import type { AcpChoice } from "../../lib/types-acp";
 import { useStore } from "../../store";
@@ -8,7 +8,7 @@ import { Ago } from "../Ago";
 import { ErrorMessage } from "../ui";
 import { useNeeds } from "./useNeeds";
 
-/** A key pressed twice must not answer the card that has just come up. */
+/** A key or a click made twice must not answer the card that has just come up. */
 const SETTLE_MS = 400;
 
 /**
@@ -24,14 +24,18 @@ export function CardsView({ start, onClose }: { start: string | null; onClose: (
   // Answered, and on its way: off the list until the pane list says the same.
   const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
   const [typed, setTyped] = useState<Record<string, string>>({});
-  // Said above whatever card is next: the one refused may be gone by then.
-  const [refused, setRefused] = useState<string | null>(null);
+  // Why an answer was refused, on its own card; and said once above another,
+  // which may be on screen by then.
+  const [refusals, setRefusals] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const [last, setLast] = useState<Card | null>(null);
 
   const left = list.filter((c) => !sent.has(c.id));
-  const card = current(left, shown, skipped);
+  const { card, gone } = onScreen(left, { shown, last, skipped, sent });
   // Held from the moment it is drawn: an older question arriving would
   // otherwise take the place of one being answered.
   if (card && card.id !== shown) setShown(card.id);
+  if (card && card !== last) setLast(card);
 
   // A task is often named after its ticket, whose key is beside it already.
   const title = card?.title?.split("\n")[0] ?? "";
@@ -48,23 +52,26 @@ export function CardsView({ start, onClose }: { start: string | null; onClose: (
   }, [card?.id]);
 
   const skip = useCallback((c: Card) => {
-    setRefused(null);
+    setNotice(null);
     setSkipped((was) => [...was.filter((id) => id !== c.id), c.id]);
     setShown(null);
   }, []);
 
   const settle = useCallback(
     async (c: Card, send: () => Promise<unknown>) => {
-      setRefused(null);
+      if (performance.now() - since.current < SETTLE_MS) return;
+      setNotice(null);
       setSent((was) => new Set(was).add(c.id));
       setShown(null);
       try {
         await send();
       } catch (e) {
-        setRefused(`${c.key ?? "It"}: ${errMessage(e)}`);
+        const why = errMessage(e);
+        setRefusals((was) => ({ ...was, [c.id]: why }));
+        setNotice(`${c.key ?? "It"}: ${why}`);
+        // Back in the list, and next in it: not in place of the card on
+        // screen, whose answer may be half typed.
         setSent((was) => new Set([...was].filter((id) => id !== c.id)));
-        // Back to it, when it is still there to be answered.
-        setShown(c.id);
       }
       await Promise.all([refreshPanes(), refreshWaiting()]).catch(() => {});
     },
@@ -86,7 +93,7 @@ export function CardsView({ start, onClose }: { start: string | null; onClose: (
       if (!card || e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
       const at = e.target instanceof HTMLElement ? e.target : null;
       const typing = !!at?.closest("input, textarea, select, [contenteditable]");
-      const options = card.kind === "decision" ? card.decision.hand.options : [];
+      const options = card.kind === "decision" && !gone ? card.decision.hand.options : [];
       const mod = e.metaKey || e.ctrlKey || e.altKey;
       const does = shortcut({ key: e.key, typing, mod }, options.length);
       if (does === null || e.repeat) return;
@@ -99,7 +106,7 @@ export function CardsView({ start, onClose }: { start: string | null; onClose: (
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [card, answer, open, skip, onClose]);
+  }, [card, gone, answer, open, skip, onClose]);
 
   return (
     <div className="cards">
@@ -107,13 +114,13 @@ export function CardsView({ start, onClose }: { start: string | null; onClose: (
         <button className="ui-link" title="Back to the conversation (Esc)" onClick={onClose}>
           Close
         </button>
-        {card && (
+        {card && !gone && (
           <span className="muted">
             {left.indexOf(card) + 1} of {left.length}
           </span>
         )}
       </div>
-      <ErrorMessage>{refused ?? failure.error}</ErrorMessage>
+      <ErrorMessage>{failure.error ?? (card && refusals[card.id] ? null : notice)}</ErrorMessage>
       {!card && <p className="cards-none">Nothing needs you.</p>}
       {card && (
         <article className="card-one" key={card.id} aria-label={card.key ?? undefined}>
@@ -127,7 +134,12 @@ export function CardsView({ start, onClose }: { start: string | null; onClose: (
               <Ago since={card.at} />
             </div>
           )}
-          {card.kind === "permission" ? (
+          <ErrorMessage>
+            {gone
+              ? "It has moved on since it asked. Nothing was sent."
+              : (refusals[card.id] ?? null)}
+          </ErrorMessage>
+          {card.kind === "permission" && !gone ? (
             <Permission pane={card.pane} settle={(send) => settle(card, send)} />
           ) : (
             <p className="ask">{asks}</p>
@@ -135,6 +147,7 @@ export function CardsView({ start, onClose }: { start: string | null; onClose: (
           {card.kind === "decision" && (
             <Decide
               card={card}
+              gone={gone}
               typed={typed[card.id] ?? ""}
               onType={(words) => setTyped((was) => ({ ...was, [card.id]: words }))}
               onAnswer={(words) => answer(card, words)}
@@ -175,11 +188,14 @@ export function CardsView({ start, onClose }: { start: string | null; onClose: (
 
 function Decide({
   card,
+  gone,
   typed,
   onType,
   onAnswer,
 }: {
   card: Extract<Card, { kind: "decision" }>;
+  /** Its agent moved on: what was typed is still there to read and copy. */
+  gone: boolean;
   typed: string;
   onType: (words: string) => void;
   onAnswer: (words: string) => void;
@@ -191,7 +207,12 @@ function Decide({
       {options.length > 0 && (
         <div className="options">
           {options.map((o, i) => (
-            <button key={o.label} className="option" onClick={() => onAnswer(o.label)}>
+            <button
+              key={o.label}
+              className="option"
+              disabled={gone}
+              onClick={() => onAnswer(o.label)}
+            >
               <kbd>{i + 1}</kbd>
               <span className="label">
                 {o.label}
@@ -215,9 +236,10 @@ function Decide({
           aria-label="Your answer"
           placeholder="Type an answer…"
           value={typed}
+          readOnly={gone}
           onChange={(e) => onType(e.target.value)}
         />
-        <button className="ui-button" disabled={!typed.trim()}>
+        <button className="ui-button" disabled={gone || !typed.trim()}>
           Send
         </button>
       </form>

@@ -113,6 +113,9 @@ pub struct PaneInfo {
     pub loop_said: Option<String>,
     /// Why it stopped, in its own words (HAND-1), until it starts again.
     pub hand_back: Option<crate::hand_back::HandBack>,
+    /// Stopped without a word, and Layer has yet to ask it why (HAND-2):
+    /// until then it is nobody's news.
+    pub held: bool,
     /// What its launch was spared (ECON-2), for an agent that is.
     pub spared: Option<crate::economy::Spared>,
 }
@@ -278,6 +281,7 @@ impl PaneMeta {
         if over {
             self.cleared_notice = self.info.notice.take();
         }
+        self.hold(moved, ended);
         if ended {
             self.turns.send_modify(|n| *n += 1);
         }
@@ -621,6 +625,7 @@ impl PtyManager {
             acp: matches!(io, Io::Acp(_)),
             loop_said: None,
             hand_back: None,
+            held: false,
             spared: opts.spared.clone(),
         };
         let pane = Arc::new(Pane {
@@ -1388,6 +1393,7 @@ mod tests {
                 acp: false,
                 loop_said: None,
                 hand_back: None,
+                held: false,
                 spared: None,
             },
             born: now - SignedDuration::from_secs(3600),
@@ -1454,6 +1460,20 @@ mod tests {
     fn handed_back() -> Option<crate::hand_back::HandBack> {
         let args = serde_json::json!({ "state": "done", "text": "It is done." });
         crate::hand_back::HandBack::from_args(&args, Timestamp::now()).ok()
+    }
+
+    #[test]
+    fn a_silent_stop_is_held_from_the_moment_it_ends_and_one_that_said_why_is_not() {
+        let mut m = meta(true, 0);
+        m.take_report(Activity::Working);
+        m.take_report(Activity::Done);
+        m.take_report(Activity::Done);
+        assert!(m.info.held);
+        m.take_report(Activity::Working);
+        assert!(!m.info.held);
+        m.info.hand_back = handed_back();
+        m.take_report(Activity::Done);
+        assert!(!m.info.held);
     }
 
     #[test]

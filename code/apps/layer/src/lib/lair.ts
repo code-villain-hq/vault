@@ -1,4 +1,4 @@
-import { CHAT_TASK_ID, isFlowChat, paneName, taskTotals } from "./derive";
+import { CHAT_TASK_ID, isFlowChat, paneName, taskTotals, needsYou } from "./derive";
 import { decides, settled } from "./hand-back";
 import { isRoutineRun } from "./routines";
 import type { CheckoutPr, PaneInfo, TaskView } from "./types";
@@ -71,7 +71,7 @@ export function facts(
     asking: live.some((p) => p.activity === "asking" && !budget(p)),
     outOfBudget: live.some(budget),
     deciding: live.some(decides),
-    finished: live.some((p) => p.activity === "done" && !decides(p) && !settled(p)),
+    finished: live.some((p) => p.activity === "done" && !decides(p) && !settled(p) && !p.held),
     working: live.some((p) => p.activity === "working"),
     changesRequested: open.some((r) => r.verdict === "changes_requested"),
     checksFailed: open.some((r) => r.checks.some((c) => FAILED.has(c.conclusion ?? ""))),
@@ -157,7 +157,9 @@ export function waiting(
     if (!finish && !(s.group === "needs_you" && (!henchman || s.rank <= 1))) continue;
     // What its pull request needs waits for the answer.
     if (!finish && s.rank > 2 && all.length > own.length) continue;
-    const live = own.filter((p) => p.kind === "agent" && p.running);
+    // Not one that is done, or waits for someone else: beside an agent that
+    // stopped without a word, it would give the row its own words.
+    const live = own.filter((p) => p.kind === "agent" && p.running && (p.notice || needsYou(p)));
     const pane =
       WAITS.map((w) =>
         live.find((p) => (w === "usage_limit" ? p.notice === w : p.activity === w)),

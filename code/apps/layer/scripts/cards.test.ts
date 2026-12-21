@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cards, current, shortcut, type Card, type CardSources } from "../src/lib/cards";
+import { cards, current, onScreen, shortcut, type Card, type CardSources } from "../src/lib/cards";
 import type { HandBack } from "../src/lib/hand-back";
 import type { PaneInfo, TaskView } from "../src/lib/types";
 
@@ -110,6 +110,27 @@ describe("the card on screen", () => {
     expect(current(list("a", "b", "c"), null, ["a"])?.id).toBe("b");
     expect(current(list("a", "b"), null, ["b", "a"])?.id).toBe("b");
     expect(current([], null, ["a"])).toBeNull();
+  });
+});
+
+describe("a card whose agent moved on", () => {
+  const card = (id: string, kind = "decision") => ({ id, kind }) as Card;
+  const none = { skipped: [], sent: new Set<string>() };
+
+  test("stays, with nothing to send, until it is skipped", () => {
+    const a = card("a");
+    const b = card("b");
+    expect(onScreen([a, b], { ...none, shown: "a", last: a })).toEqual({ card: a, gone: false });
+    expect(onScreen([b], { ...none, shown: "a", last: a })).toEqual({ card: a, gone: true });
+    expect(onScreen([b], { ...none, shown: null, last: a })).toEqual({ card: b, gone: false });
+  });
+
+  test("one that was answered goes, and so does a row its own action settled", () => {
+    const b = card("b");
+    const sent = new Set(["a"]);
+    expect(onScreen([b], { skipped: [], sent, shown: "a", last: card("a") }).card).toBe(b);
+    const plan = card("p", "plan");
+    expect(onScreen([b], { ...none, shown: "p", last: plan }).card).toBe(b);
   });
 });
 

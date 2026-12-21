@@ -6,10 +6,10 @@ use std::collections::{HashMap, HashSet};
 
 use code_villain_time::{SignedDuration, Timestamp};
 
-use crate::pty::{Activity, PaneInfo, PaneKind};
+use crate::pty::{Activity, PaneInfo};
 
 use super::henchman_orders::driven_by_epic_chats;
-use super::panes::{hand_over, CHAT_TASK_ID};
+use super::panes::hand_over;
 use super::routine_watch::Hidden;
 use super::AppState;
 
@@ -125,13 +125,7 @@ impl Asked {
 
 /// An agent in a task that finished, not yet looked at, with no word why.
 fn silent(p: &PaneInfo) -> bool {
-    p.kind == PaneKind::Agent
-        && p.task_id != CHAT_TASK_ID
-        && p.running
-        && p.activity == Activity::Done
-        && p.notice.is_none()
-        && p.hand_back.is_none()
-        && p.loop_said.is_none()
+    p.stopped_without_a_word() && p.running && p.activity == Activity::Done && p.notice.is_none()
 }
 
 /// The agents that are somebody else's to ask: left alone, an epic's chat, a
@@ -161,7 +155,9 @@ fn skipped(state: &AppState, panes: &[(&PaneInfo, u64)], hidden: &Hidden) -> Has
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::CHAT_TASK_ID;
     use crate::hand_back::HandBack;
+    use crate::pty::PaneKind;
 
     fn at(secs: i64) -> Timestamp {
         Timestamp::UNIX_EPOCH + SignedDuration::from_secs(1_000_000 + secs)
@@ -184,6 +180,7 @@ mod tests {
             stuck: None,
             loop_said: None,
             hand_back: None,
+            held: false,
             activity,
             activity_since: at(since),
             topic: None,

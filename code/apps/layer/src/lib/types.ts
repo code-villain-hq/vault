@@ -227,6 +227,8 @@ export interface WaitingPane {
 }
 
 export interface PaneInfo {
+  /** Stopped without a word, and Layer is about to ask why (HAND-2). */
+  held?: boolean;
   details?: ItemDetails;
   id: string;
   task_id: string;
