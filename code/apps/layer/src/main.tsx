@@ -11,6 +11,7 @@ import "./styles-profiles.css";
 import "./styles-observability.css";
 import "./styles-settings.css";
 import "./styles-henchman.css";
+import "./styles-cards.css";
 import "./styles-routines.css";
 import "./styles-browser.css";
 import App from "./App";

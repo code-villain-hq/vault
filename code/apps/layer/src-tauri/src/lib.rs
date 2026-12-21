@@ -384,6 +384,7 @@ pub fn run() {
             commands::merged_tasks,
             commands::keep_merged_task,
             commands::finish_merged_task,
+            commands::answer_decision,
             commands::routines_list,
             commands::routine_create,
             commands::routine_update,

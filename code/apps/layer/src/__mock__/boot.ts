@@ -60,6 +60,7 @@ import type {
 import type { Process } from "../lib/types-henchman";
 import { acpAnswers, seedAcp, seedHenchman } from "./acp";
 import { approvalAnswers } from "./approvals";
+import { cardsAnswers } from "./cards";
 import { epicAnswers, seedEpic } from "./epic";
 import { flowAnswers } from "./flows";
 import { henchmanAnswers } from "./henchman";
@@ -814,6 +815,7 @@ const answer: Record<string, Answer> = {
   // The Henchman's standing orders (§28).
   ...henchmanAnswers(world.tasks.length > 0),
   ...mergedAnswers(world),
+  ...cardsAnswers(world),
   // Routines (§29): each run a chat in its own room.
   ...routineAnswers(world.tasks.length > 0, (r, room, ask) => {
     const p = newPane({ agentId: r.agent.agent_id, acp: true }, "agent", "chat");

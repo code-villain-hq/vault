@@ -7,6 +7,7 @@ import { useStore } from "../../store";
 import { PaneView } from "../AcpPane";
 import { PaneExited, useRestart } from "../Restart";
 import { ErrorMessage, useFailure } from "../ui";
+import { CardsView } from "./Cards";
 import { LairColumn } from "./Lair";
 
 /**
@@ -20,6 +21,8 @@ export function HenchmanView() {
   const refreshPanes = useStore((s) => s.refreshPanes);
   const failure = useFailure();
   const [waking, setWaking] = useState(false);
+  // The cards (HAND-4), in place of the conversation, and which comes first.
+  const [answering, setAnswering] = useState<{ start: string | null; at: number } | null>(null);
   const { restart, restarting } = useRestart(() => {});
   // The one running, else the last: an exited one says so and offers Resume.
   const pane = panes.find((p) => p.running) ?? panes[panes.length - 1];
@@ -79,7 +82,13 @@ export function HenchmanView() {
   return (
     <div className="hench">
       <div className="hench-talk">
-        {off ? (
+        {answering ? (
+          <CardsView
+            key={answering.at}
+            start={answering.start}
+            onClose={() => setAnswering(null)}
+          />
+        ) : off ? (
           <div className="hench-empty">
             {hello}
             <p className="muted">
@@ -131,7 +140,10 @@ export function HenchmanView() {
           </div>
         )}
       </div>
-      <LairColumn />
+      <LairColumn
+        answering={!!answering}
+        onAnswer={(start) => setAnswering((was) => ({ start, at: (was?.at ?? 0) + 1 }))}
+      />
     </div>
   );
 }
