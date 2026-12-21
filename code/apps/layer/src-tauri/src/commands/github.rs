@@ -59,6 +59,10 @@ pub struct CheckoutPr {
     pub changed: usize,
     /// Threads and comments on the open `pr` waiting on its author (PR-6).
     pub to_reply: u32,
+    /// What was said on it, each thread by its last comment, for telling
+    /// whether there is news (NEWS-1).
+    #[serde(skip)]
+    pub said: github::PrFeedback,
     pub error: Option<String>,
 }
 
@@ -563,6 +567,7 @@ pub(super) async fn read_task_prs(state: &AppState, task_id: &str, finish_prefli
                 base: checkout.base.clone(),
                 changed,
                 to_reply: 0,
+                said: Default::default(),
                 error: None,
             };
 
@@ -620,9 +625,12 @@ pub(super) async fn read_task_prs(state: &AppState, task_id: &str, finish_prefli
                                 // that query failed.
                                 let ((pr, checks), replies) =
                                     tokio::join!(details, client.pr_to_reply(owner, name, number));
-                                let (to_reply, reviews) = match replies {
-                                    Ok((n, reviews)) => (n, reviews),
-                                    Err(_) => (0, client.reviews(owner, name, number).await.unwrap_or_default()),
+                                let (to_reply, reviews, said) = match replies {
+                                    Ok(found) => found,
+                                    Err(_) => {
+                                        let reviews = client.reviews(owner, name, number).await.unwrap_or_default();
+                                        (0, reviews, Default::default())
+                                    }
                                 };
 
                                 row.checks = checks.checks;
@@ -630,6 +638,7 @@ pub(super) async fn read_task_prs(state: &AppState, task_id: &str, finish_prefli
                                 row.reviews = reviews;
                                 row.verdict = github::verdict(&row.reviews).to_string();
                                 row.to_reply = to_reply;
+                                row.said = said;
                                 row.pr = Some(pr);
                             } else {
                                 // Closed is final: its checks and reviews will not
@@ -720,6 +729,7 @@ mod tests {
             base: "main".into(),
             changed,
             to_reply: 0,
+            said: Default::default(),
             error: None,
         }
     }

@@ -153,7 +153,7 @@ fn skipped(state: &AppState, panes: &[(&PaneInfo, u64)], hidden: &Hidden) -> Has
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::commands::CHAT_TASK_ID;
     use crate::hand_back::HandBack;
@@ -163,7 +163,7 @@ mod tests {
         Timestamp::UNIX_EPOCH + SignedDuration::from_secs(1_000_000 + secs)
     }
 
-    fn pane(id: &str, activity: Activity, since: i64) -> PaneInfo {
+    pub(crate) fn pane(id: &str, activity: Activity, since: i64) -> PaneInfo {
         PaneInfo {
             id: id.into(),
             task_id: "t1".into(),

@@ -25,6 +25,7 @@ import { PrFeedback } from "./PrFeedback";
 import { PrImageOffer } from "./PrImageOffer";
 import { PrMerge } from "./PrMerge";
 import { PrReadErrors } from "./PrReadErrors";
+import { PrSent } from "./PrSent";
 import { useReadyGate } from "./review/ReadyGate";
 import { TaskPrComments } from "./TaskPrComments";
 import { BusyLabel, Combo, ErrorMessage, Field, Modal, useFailure } from "./ui";
@@ -703,6 +704,8 @@ function ConnectedPrPanel({ task, onUpdateFromBase }: PrPanelProps) {
                     )}
                   </div>
                 )}
+
+                {pr && <PrSent taskId={task.id} checkoutId={key} number={pr.number} />}
 
                 {pr && pr.base !== row.base && (
                   <div className="row" style={{ marginTop: 10 }}>

@@ -301,17 +301,18 @@ impl GitHub {
         const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!, $after: String, $first: Boolean!) {
           repository(owner: $owner, name: $name) {
             pullRequest(number: $number) {
+              viewerDidAuthor @include(if: $first)
               author @include(if: $first) { login }
               reviewThreads(first: 100, after: $after) {
                 pageInfo { hasNextPage endCursor }
                 nodes {
                   isResolved isOutdated path line originalLine startLine originalStartLine diffSide
-                  comments(first: 100) { nodes { author { login __typename } body url createdAt } }
+                  comments(first: 100) { nodes { author { login __typename } authorAssociation body url createdAt } }
                   hunk: comments(first: 1) { nodes { diffHunk } }
                 }
               }
-              reviews(last: 100) @include(if: $first) { nodes { author { login __typename } state body url submittedAt } }
-              comments(last: 100) @include(if: $first) { nodes { author { login __typename } body url createdAt } }
+              reviews(last: 100) @include(if: $first) { nodes { author { login __typename } authorAssociation state body url submittedAt } }
+              comments(last: 100) @include(if: $first) { nodes { author { login __typename } authorAssociation body url createdAt } }
             }
           }
         }";
@@ -358,24 +359,26 @@ impl GitHub {
     /// its card's Feedback button (PR-6).
     ///
     /// Lighter than [`Self::pr_feedback`], since the sweep asks this of every
-    /// open PR: one page, and each thread's last comment only. The same answer
+    /// open PR: the newest hundred threads, and each one's last comment only. The same answer
     /// carries the newest hundred reviews, which is all the verdict needs, so
     /// the sweep does not page through REST's `reviews` as well.
-    pub async fn pr_to_reply(&self, owner: &str, repo: &str, number: u64) -> Result<(u32, Vec<Review>)> {
+    pub async fn pr_to_reply(&self, owner: &str, repo: &str, number: u64) -> Result<(u32, Vec<Review>, PrFeedback)> {
         const QUERY: &str = "query($owner: String!, $name: String!, $number: Int!) {
           repository(owner: $owner, name: $name) {
             pullRequest(number: $number) {
+              viewerDidAuthor
               author { login }
-              reviewThreads(first: 100) {
-                nodes { isResolved comments(last: 1) { nodes { author { login __typename } body url createdAt } } }
+              reviewThreads(last: 100) {
+                nodes { isResolved isOutdated comments(last: 1) { nodes { author { login __typename } authorAssociation body url createdAt } } }
               }
-              reviews(last: 100) { nodes { author { login __typename } state body url submittedAt } }
-              comments(last: 100) { nodes { author { login __typename } body url createdAt } }
+              reviews(last: 100) { nodes { author { login __typename } authorAssociation state body url submittedAt } }
+              comments(last: 100) { nodes { author { login __typename } authorAssociation body url createdAt } }
             }
           }
         }";
         let v = self.graphql(QUERY, json!({ "owner": owner, "name": repo, "number": number })).await?;
-        Ok((to_reply(&parse_feedback(&v)?), parse_reviews(&v)))
+        let said = parse_feedback(&v)?;
+        Ok((to_reply(&said), parse_reviews(&v), said))
     }
 
     /// Check runs on a ref that failed, with what they said about it.
@@ -414,6 +417,7 @@ impl GitHub {
                 url: c.get("html_url").and_then(|x| x.as_str()).map(str::to_string),
                 summary: clip_tail(&summary, SUMMARY_BUDGET),
                 log: None,
+                at: c.get("completed_at").and_then(|x| x.as_str()).map(str::to_string),
                 job_id: (c.pointer("/app/slug").and_then(|x| x.as_str()) == Some("github-actions"))
                     .then(|| c.get("id").and_then(|x| x.as_u64()))
                     .flatten(),
@@ -692,6 +696,9 @@ fn n(v: &Value, key: &str) -> u64 {
 pub struct PrFeedback {
     /// Who opened it — their own replies are not feedback.
     pub author: String,
+    /// Opened by the account Layer reads GitHub as.
+    #[serde(skip)]
+    pub mine: bool,
     pub threads: Vec<ReviewThread>,
     /// Submitted reviews that say something. A bare approval has no body and
     /// nothing to act on, so it is left out.
@@ -721,6 +728,9 @@ pub struct Note {
     pub author: String,
     /// Written by an app — a coverage bot, a linter — not a person.
     pub bot: bool,
+    /// By an owner, member or collaborator of the repository.
+    #[serde(skip)]
+    pub trusted: bool,
     /// For a review: APPROVED, CHANGES_REQUESTED or COMMENTED.
     pub state: Option<String>,
     pub body: String,
@@ -738,6 +748,9 @@ pub struct FailedCheck {
     pub summary: String,
     /// The end of the job's log, when it ran on GitHub Actions.
     pub log: Option<String>,
+    /// When it failed.
+    #[serde(skip)]
+    pub at: Option<String>,
     #[serde(skip)]
     pub job_id: Option<u64>,
 }
@@ -830,6 +843,10 @@ fn parse_note(v: &Value) -> Note {
     Note {
         author: v.pointer("/author/login").and_then(|x| x.as_str()).unwrap_or("ghost").to_string(),
         bot: v.pointer("/author/__typename").and_then(|x| x.as_str()) == Some("Bot"),
+        trusted: v
+            .get("authorAssociation")
+            .and_then(|x| x.as_str())
+            .is_some_and(|a| matches!(a, "OWNER" | "MEMBER" | "COLLABORATOR")),
         state: v.get("state").and_then(|x| x.as_str()).map(str::to_string),
         body: str_at(v, "body").trim().to_string(),
         url: str_at(v, "url"),
@@ -900,6 +917,7 @@ pub(crate) fn parse_feedback(v: &Value) -> Result<PrFeedback> {
 
     Ok(PrFeedback {
         author: pr.pointer("/author/login").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        mine: pr.get("viewerDidAuthor").and_then(|x| x.as_bool()).unwrap_or(false),
         threads,
         reviews: nodes("/reviews/nodes").iter().map(parse_note).filter(|r| !r.body.is_empty()).collect(),
         comments: nodes("/comments/nodes").iter().map(parse_note).filter(|c| !c.body.is_empty()).collect(),
@@ -943,7 +961,15 @@ mod tests {
     use serde_json::json;
 
     fn note(author: &str, bot: bool, at: &str) -> Note {
-        Note { author: author.into(), bot, state: None, body: "x".into(), url: String::new(), at: Some(at.into()) }
+        Note {
+            author: author.into(),
+            bot,
+            trusted: true,
+            state: None,
+            body: "x".into(),
+            url: String::new(),
+            at: Some(at.into()),
+        }
     }
 
     fn thread(resolved: bool, last: Note) -> ReviewThread {
@@ -963,6 +989,7 @@ mod tests {
     fn to_reply_counts_what_waits_on_the_author() {
         let f = PrFeedback {
             author: "me".into(),
+            mine: true,
             threads: vec![
                 thread(false, note("ada", false, "2026-11-01T10:00:00Z")),
                 // Answered, accepted, or only a bot's.
@@ -986,6 +1013,7 @@ mod tests {
     fn to_reply_counts_the_whole_conversation_before_the_author_speaks() {
         let f = PrFeedback {
             author: "me".into(),
+            mine: true,
             threads: Vec::new(),
             reviews: vec![note("ada", false, "2026-11-01T09:00:00Z")],
             comments: vec![note("bob", false, "2026-11-01T08:00:00Z")],

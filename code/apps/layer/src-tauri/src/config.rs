@@ -22,6 +22,7 @@ pub mod item_details;
 mod item_details_store;
 mod landing;
 mod phone;
+pub mod pr_news;
 mod project;
 pub mod shared;
 mod ui;
@@ -267,6 +268,9 @@ pub struct AppConfig {
     /// What is known of each task's merge, by task id (TASK-23).
     #[serde(default)]
     pub landings: HashMap<String, Landing>,
+    /// The pull request feedback handed to agents (NEWS-1).
+    #[serde(default)]
+    pub pr_news: pr_news::PrNews,
     /// Read-only remnant of v1; drained by `migrate`.
     #[serde(default, skip_serializing)]
     pub workspaces: Vec<LegacyWorkspace>,

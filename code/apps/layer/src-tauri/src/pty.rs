@@ -30,6 +30,7 @@ mod pids;
 pub(crate) mod sandbox;
 mod screen;
 mod text;
+mod unsent;
 
 use output::Output;
 use screen::{last_title, notice_in, NOTICE_TAIL, TITLE_TAIL};
@@ -196,6 +197,8 @@ struct PaneMeta {
     conversations: Vec<String>,
     /// What its run needed of you and did, as it goes (RUN-7).
     tally: crate::runs::Tally,
+    /// Typed at its prompt and not entered (NEWS-3).
+    unsent: unsent::Unsent,
     /// On a loop that is running (LOOP-8). Between turns the app is still at
     /// work on it, checking what the turn did, so the end of one is not your
     /// turn: counted as done, every round woke the dock and a banner.
@@ -308,6 +311,7 @@ impl PaneMeta {
     /// own reports leave out.
     fn typed(&mut self, data: &str) {
         self.sent(data);
+        self.unsent.typed(data);
         let interrupt = matches!(data, "\u{1b}" | "\u{3}");
         match self.reported {
             // Claude Code runs no hook when a turn is interrupted, so a turn
@@ -327,6 +331,12 @@ impl PaneMeta {
             _ => {}
         }
         self.settle();
+    }
+
+    /// Something was sent to it whole, with Enter.
+    fn submitted(&mut self) {
+        self.sent("\r");
+        self.unsent = Default::default();
     }
 
     fn sent(&mut self, data: &str) {
@@ -644,6 +654,7 @@ impl PtyManager {
                 session: None,
                 conversations: Vec::new(),
                 tally: Default::default(),
+                unsent: Default::default(),
                 looping: false,
                 turns: tokio::sync::watch::Sender::new(0),
             }),
@@ -927,7 +938,7 @@ impl PtyManager {
             Io::Acp(conn) => return conn.prompt(text),
         };
         too_long_to_type(text)?;
-        pane.meta.lock().sent("\r");
+        pane.meta.lock().submitted();
         let payload = text.as_bytes().to_vec();
         std::thread::spawn(move || {
             if keys.send(payload).is_ok() {
@@ -1409,6 +1420,7 @@ mod tests {
             session: None,
             conversations: Vec::new(),
             tally: Default::default(),
+            unsent: Default::default(),
             looping: false,
             turns: tokio::sync::watch::Sender::new(0),
         }
@@ -1567,6 +1579,14 @@ mod tests {
         m.prompted = true;
         m.take_report(Activity::Done);
         assert_eq!(m.reported.map(|r| r.0), Some(Activity::Done));
+    }
+
+    #[test]
+    fn what_layer_sends_takes_the_half_typed_words_along() {
+        let mut m = meta(true, 0);
+        m.typed("fix the");
+        m.submitted();
+        assert_eq!(m.unsent.text(), "");
     }
 
     #[test]
