@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { MergedTask } from "./merged";
 import type { Task, Ticket } from "./types";
 import type { JiraPerson, TicketDetail } from "./types-ticket";
 
@@ -17,6 +18,11 @@ export interface NewTicketReq {
  * REV-20), split from `api.ts` along their own seam and spread into `api`.
  */
 export const ticketsApi = {
+  /** Tasks whose every pull request merged, not finished yet (TASK-24). */
+  mergedTasks: () => invoke<MergedTask[]>("merged_tasks"),
+  /** Finish one of them; what comes back is why it was not. */
+  finishMergedTask: (taskId: string) => invoke<string | null>("finish_merged_task", { taskId }),
+  keepMergedTask: (taskId: string) => invoke<void>("keep_merged_task", { taskId }),
   /** The task's Ticket tab (TKT-25, TKT-26). */
   jiraTicket: (key: string) => invoke<TicketDetail>("jira_ticket", { key }),
   jiraAssignable: (key: string, query: string) =>

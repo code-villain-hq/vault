@@ -671,9 +671,9 @@ pub(super) async fn read_task_prs(state: &AppState, task_id: &str, finish_prefli
     // The Henchman hears what changed since the read before (HEN-12).
     if let Some(before) = before {
         super::henchman_watch::seen(state, task_id, &before, &rows);
-        // And the read that sees the last merge finishes the task (TASK-23).
-        super::auto_finish::seen(task_id, &before, &rows);
     }
+    // And a task whose last one merged is finished (TASK-23).
+    super::auto_finish::seen(state, task_id, &rows);
     Ok(rows)
 }
 

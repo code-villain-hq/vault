@@ -67,6 +67,7 @@ import { detailsAnswers } from "./item-details";
 import { lessonsAnswers } from "./lessons";
 import { limitAnswers } from "./limits";
 import { loopAnswers, seedLoop } from "./loop";
+import { mergedAnswers } from "./merged";
 import { profileAnswers } from "./profiles";
 import { reviewAnswers } from "./review";
 import { routineAnswers } from "./routines";
@@ -812,6 +813,7 @@ const answer: Record<string, Answer> = {
   ...limitAnswers(world.tasks.length > 0),
   // The Henchman's standing orders (§28).
   ...henchmanAnswers(world.tasks.length > 0),
+  ...mergedAnswers(world),
   // Routines (§29): each run a chat in its own room.
   ...routineAnswers(world.tasks.length > 0, (r, room, ask) => {
     const p = newPane({ agentId: r.agent.agent_id, acp: true }, "agent", "chat");

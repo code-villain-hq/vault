@@ -120,7 +120,7 @@ const WAITS = ["asking", "usage_limit", "done"] as const;
 
 /**
  * What waits for the user, the most pressing first: an agent's or a chat's
- * question, an agent out of budget, a task whose pull requests all merged.
+ * question, an agent out of budget, an epic whose sub-tasks all merged.
  * While the Henchman runs, the rest of Needs you in `sortTask` (a finished
  * turn, changes asked for, checks failed) is its to handle; with none,
  * nobody else will, so they are the user's too.
@@ -144,7 +144,9 @@ export function waiting(
     const changed = t.changed + t.ahead + t.staged + t.dirty;
     const subs = task.epic ? (subTasks.get(task.id) ?? []) : [];
     const s = sortTask(facts(own, prs[task.id] ?? [], changed, subs));
-    const finish = s.group === "to_finish";
+    // Any other merged task is finished by Layer, or listed with why not
+    // (`merged.ts`): a row each, a hundred of them buried what was asked.
+    const finish = s.group === "to_finish" && (!!task.epic || !!task.review);
     if (!finish && !(s.group === "needs_you" && (!henchman || s.rank <= 1))) continue;
     const live = own.filter((p) => p.kind === "agent" && p.running);
     const pane =

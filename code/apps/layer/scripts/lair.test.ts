@@ -8,6 +8,7 @@ import {
   waiting,
   waitingCount,
 } from "../src/lib/lair";
+import { mergedCount, mergedRows, type MergedTask } from "../src/lib/merged";
 import type { CheckoutPr, PaneInfo, TaskView } from "../src/lib/types";
 
 function pane(over: Partial<PaneInfo> = {}): PaneInfo {
@@ -150,20 +151,19 @@ describe("the lair's Needs you (HEN-5)", () => {
   ];
   const henchman = pane({ id: "h", task_id: "chat", cwd: "/w/_chat/henchman", activity: "asking" });
 
-  test("questions come first, then a chat that asks, then a finished turn, then merged tasks", () => {
+  test("questions come first, then a chat that asks, then a finished turn; a merged task is Layer's", () => {
     const w = waiting(tasks, panes, prs);
-    expect(w.map((x) => x.id)).toEqual(["b", "c1", "a", "m"]);
+    expect(w.map((x) => x.id)).toEqual(["b", "c1", "a"]);
     expect(w[1].key).toBe("Chat");
   });
 
   test("while the Henchman runs, a finished turn is its to handle, not the user's", () => {
-    expect(waiting(tasks, [...panes, henchman], prs).map((x) => x.id)).toEqual(["b", "c1", "m"]);
+    expect(waiting(tasks, [...panes, henchman], prs).map((x) => x.id)).toEqual(["b", "c1"]);
   });
 
-  test("Open goes to the agent that waits, and a merged task is to finish", () => {
+  test("Open goes to the agent that waits", () => {
     const w = waiting(tasks, panes, prs);
     expect(w[0].pane?.id).toBe("p2");
-    expect(w[3]).toMatchObject({ finish: true, why: "merged: finish the task" });
   });
 
   test("an epic waits for its sub-tasks: no Finish while one is still in review", () => {
@@ -171,7 +171,9 @@ describe("the lair's Needs you (HEN-5)", () => {
     const sub = { ...task("s"), sub_task: { epic: "e", title: "Sub" } } as TaskView;
     const merged = { e: [pr({ merged: true })], s: [pr({ merged: true })] };
     expect(waiting([epic, sub], [], { ...merged, s: [pr()] }).map((x) => x.id)).toEqual([]);
-    expect(waiting([epic, sub], [], merged).map((x) => x.id)).toEqual(["e", "s"]);
+    const w = waiting([epic, sub], [], merged);
+    expect(w.map((x) => x.id)).toEqual(["e"]);
+    expect(w[0]).toMatchObject({ finish: true, why: "merged: finish the task" });
   });
 
   test("the Henchman is not one of its own chats", () => {
@@ -187,6 +189,35 @@ describe("the lair's Needs you (HEN-5)", () => {
     expect(waitingCount(one, asking, none)).toBe(1);
     expect(waitingCount(one, asking, none)).toBe(1);
     expect(waitingCount(one, [pane({ task_id: "a", activity: "working" })], none)).toBe(0);
+  });
+});
+
+describe("merged tasks in Needs you (TASK-24)", () => {
+  const row = (task_id: string, over: Partial<MergedTask> = {}): MergedTask => ({
+    task_id,
+    state: "ready",
+    why: null,
+    backlog: false,
+    ...over,
+  });
+  const tasks = [task("a"), task("b"), task("c"), task("d")];
+
+  test("one with work left has its own row; the old ones share one", () => {
+    const merged = [
+      row("a", { state: "held", why: "api has 1 commit" }),
+      row("b", { backlog: true }),
+      row("c", { backlog: true, state: "held" }),
+    ];
+    const { held, backlog } = mergedRows(merged, tasks);
+    expect(held.map((r) => r.task_id)).toEqual(["a"]);
+    expect(backlog.map((r) => r.task_id)).toEqual(["b", "c"]);
+    expect(mergedCount(merged, tasks)).toBe(2);
+  });
+
+  test("one waiting for its agent, or already gone, asks nothing of the user", () => {
+    expect(mergedCount([row("d", { state: "busy" }), row("gone", { state: "held" })], tasks)).toBe(
+      0,
+    );
   });
 });
 

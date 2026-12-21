@@ -20,6 +20,7 @@ mod henchman;
 mod integrations;
 pub mod item_details;
 mod item_details_store;
+mod landing;
 mod phone;
 mod project;
 pub mod shared;
@@ -30,6 +31,7 @@ pub use integrations::{
     AthenaTable, FlowStatus, GithubConfig, GrafanaConfig, JiraConfig, LocizeConfig, LogSource, ModelChoice,
     PosthogConfig, SlackBotConfig, SlackConfig, SlackThread, StartTo, TicketFlow,
 };
+pub use landing::Landing;
 pub use layer_domain::TrackerKind;
 pub use phone::{PhoneConfig, PhoneDevice};
 pub use project::{Project, SignalKind, SignalSource, SpecCommit};
@@ -259,6 +261,9 @@ pub struct AppConfig {
     pub tag_catalog: Vec<String>,
     #[serde(default)]
     pub checkouts: Vec<Checkout>,
+    /// What is known of each task's merge, by task id (TASK-23).
+    #[serde(default)]
+    pub landings: HashMap<String, Landing>,
     /// Read-only remnant of v1; drained by `migrate`.
     #[serde(default, skip_serializing)]
     pub workspaces: Vec<LegacyWorkspace>,

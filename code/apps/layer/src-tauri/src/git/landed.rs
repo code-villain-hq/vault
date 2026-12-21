@@ -11,7 +11,8 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use super::{commit_id, is_ancestor, run};
+use super::{commit_id, is_ancestor, run, CommitInfo};
+use crate::error::Result;
 
 /// Have commit `sha` here, fetched from origin when it is not. Whether it is
 /// here now.
@@ -39,6 +40,20 @@ pub fn landed_through(dir: &Path, from: &str, landed: &str) -> Option<String> {
 /// `from`, as it is or as the same change.
 pub fn all_landed(dir: &Path, from: &str, tip: &str, landed: &str) -> bool {
     marked(dir, from, tip, landed).is_some_and(|line| line.iter().all(|(_, has)| *has))
+}
+
+/// The commits on HEAD that `landed` and the base branch have neither as they
+/// are nor as the same change, newest first; at most 100. Merges are left
+/// out: what they bring in is someone else's.
+pub fn commits_lacking(dir: &Path, base: &str, landed: &str) -> Result<Vec<CommitInfo>> {
+    let range = format!("{}...HEAD", commit_id(landed)?);
+    let mut args = vec!["log", "--cherry-pick", "--right-only", "--no-merges", "--first-parent"];
+    args.extend(["--format=%H%x09%h%x09%s", "--no-decorate", "-n", "100", &range]);
+    let not = format!("^origin/{base}");
+    if run(dir, &["rev-parse", "--verify", "--quiet", &format!("origin/{base}^{{commit}}")]).is_ok() {
+        args.push(&not);
+    }
+    Ok(super::commit_lines(&run(dir, &args)?))
 }
 
 /// Each commit on `tip`'s first-parent line after `from`, oldest first, and
@@ -157,6 +172,21 @@ mod tests {
         commit(&here, "after.txt");
         assert_eq!(landed_through(&here, &point, &head), Some(rebased), "work after it is not");
         assert!(!all_landed(&here, &point, "task", &head));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn only_the_commits_a_merged_head_lacks_are_listed_even_after_a_rebase() {
+        let (root, here, _, head) = merged_after_update_branch();
+        assert!(have_commit(&here, &head));
+        git(&here, &["fetch", "-q", "origin", "main"]);
+        git(&here, &["rebase", "-q", "origin/main"]);
+        assert!(commits_lacking(&here, "main", &head).unwrap().is_empty());
+        commit(&here, "after.txt");
+        let subjects: Vec<String> =
+            commits_lacking(&here, "main", &head).unwrap().into_iter().map(|c| c.subject).collect();
+        assert_eq!(subjects, ["after.txt"]);
+        assert!(commits_lacking(&here, "main", "--output=x").is_err());
         std::fs::remove_dir_all(&root).ok();
     }
 
