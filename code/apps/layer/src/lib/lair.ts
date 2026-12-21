@@ -212,3 +212,21 @@ export function shortCommand(command: string): string {
     .map((w) => (/^\/.+\/[^/]+$/.test(w) ? `…/${w.slice(w.lastIndexOf("/") + 1)}` : w))
     .join(" ");
 }
+
+/**
+ * The waiting panes a list offers to reopen: a task's, or the chats. Not the
+ * Henchman, whose tab wakes it (HEN-2), nor a flow's chat, which opens beside
+ * its flow (FLOW-13): listed among the chats, a click started it and jumped
+ * to Flows, and one whose flow was gone could only ever do that.
+ */
+export function listedWaiting<T extends { task_id: string; cwd: string | null }>(
+  all: T[],
+  taskId: string,
+): T[] {
+  return all.filter(
+    (w) =>
+      w.task_id === taskId &&
+      !(w.cwd && isHenchman({ task_id: w.task_id, cwd: w.cwd })) &&
+      !isFlowChat(w),
+  );
+}

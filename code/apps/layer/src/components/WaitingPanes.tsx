@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { canEditChatDetails, CHAT_TASK_ID, waitingChatName } from "../lib/derive";
 import { goTo } from "../lib/goto";
-import { isHenchman } from "../lib/lair";
+import { listedWaiting } from "../lib/lair";
 import type { Pins } from "../lib/pins";
 import { menuKeys, pressKeys } from "../lib/press";
 import type { WaitingPane } from "../lib/types";
@@ -14,13 +14,10 @@ import { Confirm, ErrorMessage, useFailure } from "./ui";
 const NONE: WaitingPane[] = [];
 
 /** The waiting panes of one task, or of the chats. */
-function useWaiting(taskId: string): WaitingPane[] {
+export function useWaiting(taskId: string): WaitingPane[] {
   const all = useStore((s) => s.waiting);
   return useMemo(() => {
-    // The Henchman's tab wakes a new one in its place (HEN-2).
-    const mine = all.filter(
-      (w) => w.task_id === taskId && !(w.cwd && isHenchman({ task_id: w.task_id, cwd: w.cwd })),
-    );
+    const mine = listedWaiting(all, taskId);
     return mine.length ? mine : NONE;
   }, [all, taskId]);
 }

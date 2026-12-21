@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CHAT_TASK_ID, isFlowChat } from "../src/lib/derive";
+import { listedWaiting } from "../src/lib/lair";
 
 const room = "/Users/you/.villain-worktrees/_chat";
 
@@ -13,5 +14,13 @@ describe("a flow's chat (FLOW-13)", () => {
     expect(isFlowChat({ task_id: CHAT_TASK_ID, cwd: `${room}/henchman` })).toBe(false);
     expect(isFlowChat({ task_id: "t-login", cwd: `${room}/flow-1a2b3c4d` })).toBe(false);
     expect(isFlowChat({ task_id: CHAT_TASK_ID, cwd: null })).toBe(false);
+  });
+
+  test("is not listed among the chats while it waits to be opened", () => {
+    const waiting = ["1a2b3c4d", "flow-1a2b3c4d", "henchman"].map((name) => ({
+      task_id: CHAT_TASK_ID,
+      cwd: `${room}/${name}`,
+    }));
+    expect(listedWaiting(waiting, CHAT_TASK_ID)).toEqual([waiting[0]]);
   });
 });

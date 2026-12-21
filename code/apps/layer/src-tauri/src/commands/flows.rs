@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use serde::Serialize;
 use tauri::AppHandle;
 
-use crate::config::Project;
+use crate::config::{AppConfig, Project};
 use crate::error::Result;
 use crate::flows::Flow;
 use crate::git;
@@ -160,10 +160,22 @@ pub async fn flow_delete(app: AppHandle, id: String) -> Result<()> {
         for pane in panes_in(state, &dir) {
             let _ = super::panes::close_pane_inner(state, &pane.id);
         }
+        // One not opened since the launch has no pane to close (PANE-7).
+        state.config.update(|c| forget_room(c, &dir))?;
         let _ = std::fs::remove_dir_all(&dir);
         Ok(())
     })
     .await
+}
+
+/// Forgets the saved panes of a chat room that is being removed.
+fn forget_room(c: &mut AppConfig, dir: &std::path::Path) {
+    let cwd = dir.to_string_lossy();
+    let gone: Vec<String> =
+        c.saved_panes.iter().filter(|p| p.cwd.as_deref() == Some(cwd.as_ref())).map(|p| p.id.clone()).collect();
+    for id in gone {
+        super::item_details::forget_saved_pane(c, &id, true);
+    }
 }
 
 /// The chat panes in a room, running or not.
@@ -255,7 +267,6 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::config::AppConfig;
     use crate::flows::{Drawing, Service, Step};
 
     fn git(dir: &Path, args: &[&str]) -> String {
@@ -349,5 +360,19 @@ mod tests {
         );
         assert_eq!(link("git.example.eu/acme/api", Some("abc"), "a.rs", None), None, "not GitHub");
         assert_eq!(link("/Users/me/api", None, "a.rs", None), None, "a path on disk");
+    }
+
+    #[test]
+    fn deleting_a_flow_forgets_its_unopened_chat_and_no_other() {
+        let mut c = AppConfig::default();
+        for (id, cwd) in [("1", "/w/_chat/flow-aaaaaaaa"), ("2", "/w/_chat/flow-bbbbbbbb")] {
+            let saved = serde_json::json!({
+                "id": id, "task_id": "chat", "kind": "agent", "cwd": cwd, "waiting": true,
+            });
+            c.saved_panes.push(serde_json::from_value(saved).expect("a saved pane"));
+        }
+        forget_room(&mut c, Path::new("/w/_chat/flow-aaaaaaaa"));
+        let left: Vec<&str> = c.saved_panes.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(left, ["2"]);
     }
 }

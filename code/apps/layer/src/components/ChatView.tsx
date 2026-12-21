@@ -17,7 +17,7 @@ import { ContextMenu, type MenuItem } from "./menu";
 import { PaneExited, useRestart } from "./Restart";
 import { SidebarGrip } from "./sidebar/SidebarGrip";
 import { Confirm, ErrorMessage, useFailure } from "./ui";
-import { WaitingChats } from "./WaitingPanes";
+import { useWaiting, WaitingChats } from "./WaitingPanes";
 
 /**
  * A standing agent with no worktree: for questions, drafting tickets, and
@@ -46,11 +46,9 @@ export function ChatView() {
   const { pinned, rest } = pinnedFirst(panes, pins.rooms);
   const mine = rest.filter((p) => !isSlack(p));
   const bots = rest.filter(isSlack);
-  const pinnedWaiting = useStore((s) => s.waiting).some(
-    (w) => w.task_id === CHAT_TASK_ID && pins.has(w),
-  );
+  const waiting = useWaiting(CHAT_TASK_ID);
+  const pinnedWaiting = waiting.some((w) => pins.has(w));
   const anyPinned = pinned.length > 0 || pinnedWaiting;
-  const anyWaiting = useStore((s) => s.waiting).some((w) => w.task_id === CHAT_TASK_ID);
   const yours = panes.filter((p) => !isSlack(p));
   const lastMine = yours.length ? yours[yours.length - 1].id : null;
   const [slackOpen, toggleSlack] = useSlackFold();
@@ -262,7 +260,9 @@ export function ChatView() {
             sub="click to open"
             onEdit={editWaiting}
           />
-          {panes.length === 0 && !anyWaiting && <div className="chat-list-empty">No chats.</div>}
+          {panes.length === 0 && waiting.length === 0 && (
+            <div className="chat-list-empty">No chats.</div>
+          )}
           <SlackChats
             onEdit={editWaiting}
             open={slackOpen}

@@ -6286,7 +6286,8 @@ and `openspec/changes/`.
   `config.json`, at most 100; drawing past that is refused with the advice
   to delete one. An unreadable file is kept aside and Layer starts empty.
 - **FLOW-12** A flow MUST be deletable from its menu in the list, after
-  asking. Its chat is closed and its room removed with it.
+  asking. Its chat is closed, or forgotten when not opened since the launch,
+  and its room removed with it.
 - **FLOW-13** Each flow MUST have one chat of its own, shown on the right
   of the flow and hidden with its ✕ or the flow's Chat button; shown or
   hidden holds for every flow and is kept across restarts, as is the
@@ -6295,7 +6296,8 @@ and `openspec/changes/`.
   chat after a restart, resumed from the panel when it has exited. The
   chat a flow is asked from is that flow's; a flow with none gets one at its first
   question. A question to a running chat is typed into it. Flows' chats
-  are not in the Chat tab, and their banners open the flow.
+  are not in the Chat tab, running or waiting to be opened, and their
+  banners open the flow.
 - **FLOW-14** A question about the system as a whole ("which backend talks
   to which") MUST be answerable as a map: agents draw it with `draw_map`,
   2 to 40 services and 1 to 150 calls, each call naming its caller, what it
