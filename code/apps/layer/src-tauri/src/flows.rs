@@ -132,7 +132,12 @@ pub struct Flow {
 /// Whether a chat room is a flow's (FLOW-13): `flow-` and eight letters or
 /// digits, as `new_chat_room` names them, so no name climbs out of `_chat`.
 pub fn is_chat_room(name: &str) -> bool {
-    name.strip_prefix("flow-").is_some_and(|rest| rest.len() == 8 && rest.chars().all(|c| c.is_ascii_alphanumeric()))
+    match name.strip_prefix("flow-") {
+        Some(rest) => rest.len() == 8 && rest.chars().all(|c| c.is_ascii_alphanumeric()),
+        // A chat from the Chat tab that drew a flow. Hex only: "henchman" and
+        // "routines" are eight letters too.
+        None => name.len() == 8 && name.chars().all(|c| c.is_ascii_hexdigit()),
+    }
 }
 
 /// A new room for a flow's chat.
@@ -585,7 +590,8 @@ mod tests {
     #[test]
     fn only_a_flow_room_name_is_a_flow_chat() {
         assert!(is_chat_room(&new_chat_room()));
-        for bad in ["henchman", "flow-../../x", "flow-", "flow-abcd123", "flow-abcd12345", "ab12cd34"] {
+        assert!(is_chat_room("ab12cd34"), "a chat from the Chat tab");
+        for bad in ["henchman", "routines", "flow-../../x", "flow-", "flow-abcd123", "flow-abcd12345", "ab12cd3"] {
             assert!(!is_chat_room(bad), "{bad}");
         }
     }

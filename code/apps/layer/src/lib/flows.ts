@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { useStore } from "../store";
 import { api } from "./api";
+import { setFlowRooms } from "./derive";
 import { read, write } from "./persist";
 import type { Flow, FlowStep } from "./types-flows";
 
@@ -39,6 +40,9 @@ export const useFlows = create<FlowsStore>((set) => ({
   },
 }));
 
+// Set before React draws, so a chat leaves the Chat list in the same pass.
+useFlows.subscribe((s) => setFlowRooms(s.flows ?? []));
+
 /** A chat pane's room: the last folder of its path. */
 export function roomOf(cwd: string): string {
   return cwd.split(/[/\\]/).filter(Boolean).pop() ?? "";
@@ -50,6 +54,11 @@ export function roomOf(cwd: string): string {
  */
 export function useFlowsWatch() {
   useEffect(() => {
+    // Read at launch: which chats are a flow's decides the Chat list.
+    void useFlows
+      .getState()
+      .refresh()
+      .catch(() => {});
     const p = listen<{ id: string; title: string }>("flows:drawn", (e) => {
       void useFlows
         .getState()

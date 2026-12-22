@@ -156,6 +156,10 @@ pub async fn flow_delete(app: AppHandle, id: String) -> Result<()> {
     super::blocking(app, move |state| {
         let flow = state.flows.delete(&id)?;
         let Some(room) = flow.chat.filter(|r| crate::flows::is_chat_room(r)) else { return Ok(()) };
+        // One chat can have drawn several flows: the others keep it.
+        if state.flows.all().iter().any(|f| f.chat.as_deref() == Some(room.as_str())) {
+            return Ok(());
+        }
         let dir = super::panes::chat_dir(state)?.join(room);
         for pane in panes_in(state, &dir) {
             let _ = super::panes::close_pane_inner(state, &pane.id);
@@ -229,17 +233,22 @@ pub async fn flow_chat(
     .await
 }
 
-/// The flow a chat draws becomes that chat's, when the chat is a flow's
-/// room (FLOW-13); a chat in the Chat tab leaves it with none.
+/// The flow a chat draws becomes that chat's (FLOW-13), one from the Chat
+/// tab included, which is then beside its flow and no longer listed.
 pub(crate) fn give_caller_chat(state: &AppState, flow: &str, caller_room: Option<&str>) {
     if let Some(room) = room_name(caller_room) {
         let _ = state.flows.give_chat(flow, &room);
     }
 }
 
-/// A calling chat's flow room, from its folder: none for any other chat.
+/// A calling chat's room, from its folder: none for a task's pane, the
+/// Henchman or a routine.
 pub(crate) fn room_name(cwd: Option<&str>) -> Option<String> {
-    let name = std::path::Path::new(cwd?).file_name()?.to_str()?;
+    let dir = std::path::Path::new(cwd?);
+    if dir.parent()?.file_name()? != "_chat" {
+        return None;
+    }
+    let name = dir.file_name()?.to_str()?;
     crate::flows::is_chat_room(name).then(|| name.to_string())
 }
 
@@ -360,6 +369,15 @@ mod tests {
         );
         assert_eq!(link("git.example.eu/acme/api", Some("abc"), "a.rs", None), None, "not GitHub");
         assert_eq!(link("/Users/me/api", None, "a.rs", None), None, "a path on disk");
+    }
+
+    #[test]
+    fn a_chat_that_draws_a_flow_is_that_flows_chat() {
+        assert_eq!(room_name(Some("/w/_chat/ab12cd34")).as_deref(), Some("ab12cd34"));
+        assert_eq!(room_name(Some("/w/_chat/flow-aaaaaaaa")).as_deref(), Some("flow-aaaaaaaa"));
+        for other in ["/w/_chat/henchman", "/w/_chat/routines", "/w/task/ab12cd34"] {
+            assert_eq!(room_name(Some(other)), None, "{other}");
+        }
     }
 
     #[test]

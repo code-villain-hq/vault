@@ -21,11 +21,18 @@ import type {
 /** Panes started from the Chat view carry this instead of a real task id. */
 export const CHAT_TASK_ID = "chat";
 
+/** The rooms flows name as their chat; `flows.ts` keeps it in step. */
+let flowRooms: ReadonlySet<string> = new Set();
+
+export function setFlowRooms(flows: { chat?: string | null }[]): void {
+  flowRooms = new Set(flows.flatMap((f) => (f.chat ? [f.chat] : [])));
+}
+
 /** A flow's own chat (FLOW-13): beside its flow, not in the Chat tab. */
 export function isFlowChat(p: { task_id: string; cwd: string | null }): boolean {
-  return (
-    p.task_id === CHAT_TASK_ID && !!p.cwd && /[/\\]_chat[/\\]flow-[a-z0-9]{8}[/\\]?$/.test(p.cwd)
-  );
+  if (p.task_id !== CHAT_TASK_ID || !p.cwd) return false;
+  const room = /[/\\]_chat[/\\]([^/\\]+)[/\\]?$/.exec(p.cwd)?.[1];
+  return !!room && (/^flow-[a-z0-9]{8}$/.test(room) || flowRooms.has(room));
 }
 
 /**

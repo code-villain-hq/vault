@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { api } from "../lib/api";
 import { canEditChatDetails, CHAT_TASK_ID, waitingChatName } from "../lib/derive";
+import { useFlows } from "../lib/flows";
 import { goTo } from "../lib/goto";
 import { listedWaiting } from "../lib/lair";
 import type { Pins } from "../lib/pins";
@@ -11,15 +13,11 @@ import { ItemColorBar, ItemDetailsIndicators } from "./ItemDetails";
 import { ContextMenu } from "./menu";
 import { Confirm, ErrorMessage, useFailure } from "./ui";
 
-const NONE: WaitingPane[] = [];
-
 /** The waiting panes of one task, or of the chats. */
 export function useWaiting(taskId: string): WaitingPane[] {
-  const all = useStore((s) => s.waiting);
-  return useMemo(() => {
-    const mine = listedWaiting(all, taskId);
-    return mine.length ? mine : NONE;
-  }, [all, taskId]);
+  // A flow drawn by one of them takes it off the list, the panes unchanged.
+  useFlows((s) => s.flows);
+  return useStore(useShallow((s) => listedWaiting(s.waiting, taskId)));
 }
 
 /**

@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useStore } from "../store";
 import { fleetAgents, taskAgents } from "./derive";
 import { isFlowChat } from "./derive";
+import { useFlows } from "./flows";
 import { isHenchman } from "./lair";
 import { isRoutineRun } from "./routines";
 import type { PaneInfo } from "./types";
@@ -21,6 +22,8 @@ export function usePanesOf(taskId: string): { panes: PaneInfo[]; ids: string[] }
   // compared item by item this is the same list until one of these moves.
   // The Henchman is a chat with a tab of its own (HEN-2), not one of Chat's,
   // and a flow's chat sits beside its flow (FLOW-13).
+  // A chat becomes a flow's by drawing it, with no pane changing.
+  useFlows((s) => s.flows);
   const panes = useStore(
     useShallow((s) =>
       s.panes.filter(
