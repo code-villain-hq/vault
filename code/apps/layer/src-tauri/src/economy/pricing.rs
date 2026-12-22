@@ -55,6 +55,7 @@ const PRICES: &[(&str, Price)] = &[
     ("claude-mythos-5-1", Price::new(10.0, 50.0, 0.25)),
     ("claude-fable-5", Price::new(10.0, 50.0, 1.0)),
     ("claude-mythos-5", Price::new(10.0, 50.0, 1.0)),
+    ("claude-opus-5-6", Price::new(4.0, 20.0, 0.20)),
     ("claude-opus-5-5", Price::new(4.0, 20.0, 0.20)),
     ("claude-opus-5", Price::new(5.0, 25.0, 0.50)),
     ("claude-opus-4-8", Price::new(5.0, 25.0, 0.50)),
@@ -63,6 +64,7 @@ const PRICES: &[(&str, Price)] = &[
     ("claude-opus-4-5", Price::new(5.0, 25.0, 0.50)),
     ("claude-opus-4-1", Price::new(15.0, 75.0, 1.50)),
     ("claude-opus-4", Price::new(15.0, 75.0, 1.50)),
+    ("claude-sonnet-5-6", Price::new(2.0, 10.0, 0.10)),
     ("claude-sonnet-5-5", Price::new(2.0, 10.0, 0.10)),
     ("claude-sonnet-5", Price::new(2.0, 10.0, 0.20)),
     ("claude-sonnet-4-6", Price::new(3.0, 15.0, 0.30)),
@@ -151,6 +153,8 @@ mod tests {
 
     #[test]
     fn a_newer_model_is_not_priced_as_an_older_one_whose_name_it_starts_with() {
+        assert_eq!(price_of("claude-opus-5-6").map(|p| p.cache_read), Some(0.20));
+        assert_eq!(price_of("claude-sonnet-5-6[1m]").map(|p| p.cache_read), Some(0.10));
         assert_eq!(price_of("claude-opus-5").map(|p| p.input), Some(5.0));
         assert_eq!(price_of("claude-opus-4-5").map(|p| p.input), Some(5.0));
         assert_eq!(price_of("claude-opus-4-1").map(|p| p.input), Some(15.0));
