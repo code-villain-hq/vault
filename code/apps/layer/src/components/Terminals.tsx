@@ -488,7 +488,8 @@ export const Terminals = memo(function Terminals({ task }: { task: TaskView }) {
                 </div>
               )}
               <div className="row">
-                {installed.length === 0 && (
+                {agents.length === 0 && <span>Looking for agent CLIs…</span>}
+                {agents.length > 0 && installed.length === 0 && (
                   <span>
                     No agent CLIs found on your PATH. Install Claude Code, GitHub Copilot CLI,
                     OpenCode or Gemini CLI and reopen the app.

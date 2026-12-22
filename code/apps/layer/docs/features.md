@@ -455,7 +455,9 @@ terminal anyway is refused.
 
 - **PANE-1** Only a CLI that can report its own state MUST be offered.
   Output alone cannot tell working from idle: Claude Code repaints every
-  few seconds while idle. CLIs dropped for this are in git history.
+  few seconds while idle. CLIs dropped for this are in git history. Which
+  of them are installed MUST NOT wait on reading repositories, tasks or
+  panes, and the app MUST NOT say none are before it has looked.
 - **PANE-2** At most 32 panes run at once (`PANE_LIMIT`), however many
   spawns race. Settings → Agents MAY raise it to 48 or 64, never past
   64 (`MAX_PANES`), whatever the config file says. A pane that has ended,

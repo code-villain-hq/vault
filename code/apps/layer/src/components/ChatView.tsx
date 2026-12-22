@@ -68,6 +68,8 @@ export function ChatView() {
   };
   const addRef = useRef<HTMLButtonElement>(null);
   const installed = agents.filter((a) => a.installed);
+  // The catalogue lists every CLI, installed or not: empty is not read yet.
+  const noAgents = agents.length ? "No agent CLIs on your PATH" : "Looking for agent CLIs…";
   // One browser for every chat, as a task's agents share the task's (BRW-2).
   const { open: browserOpen, show: showBrowser, view: browser } = useBrowserSide(CHAT_TASK_ID);
 
@@ -165,7 +167,7 @@ export function ChatView() {
             separated: i === 0,
           })),
       ]
-    : [{ label: "No agent CLIs on your PATH", onSelect: () => {}, disabled: true }];
+    : [{ label: noAgents, onSelect: () => {}, disabled: true }];
 
   const rowItems = (p: PaneInfo): MenuItem[] => [
     ...(canEditChatDetails(p)
@@ -305,7 +307,7 @@ export function ChatView() {
                 separately.
               </p>
               <div className="row">
-                {installed.length === 0 && <span>No agent CLIs found on your PATH.</span>}
+                {installed.length === 0 && <span>{noAgents}</span>}
                 {/* One primary: the first agent; the others are a choice beside it. */}
                 {installed.map((a, i) => (
                   <button

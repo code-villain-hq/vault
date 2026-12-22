@@ -426,13 +426,17 @@ export const useStore = create<State>((set, get) => {
       const focus = get().selectedTask;
       const taskVersion = ++detailsVersions.tasks;
       const paneVersion = ++detailsVersions.panes;
+      // On its own: held back with the lists below, a git status that never
+      // came back left every menu saying no agent CLI was installed.
+      const agentsP = api.listAgents().then((agents) => {
+        set((s) => ({ agents: reuse(s.agents, agents, (a) => a.id) }));
+      });
       const coreP = Promise.all([
         api.listProjects(),
         api.listTasks(focus),
         api.listPanes(),
-        api.listAgents(),
         api.cursorIdeInstalled().catch(() => false),
-      ]).then(([projects, tasks, panes, agents, cursorIde]) => {
+      ]).then(([projects, tasks, panes, cursorIde]) => {
         // Through `reuse`, as the polls do: it runs after every Sync, Clean up
         // and Add repos, and a wholesale swap redrew every task row, pane and
         // agent card even when the operation changed none of them.
@@ -446,7 +450,6 @@ export const useStore = create<State>((set, get) => {
               paneVersion === detailsVersions.panes
                 ? reuse(s.panes, panes, (p) => p.id, samePane)
                 : s.panes,
-            agents: reuse(s.agents, agents, (a) => a.id),
             cursorIde,
             selectedTask: stillThere(kept, s.selectedTask),
           };
@@ -459,7 +462,7 @@ export const useStore = create<State>((set, get) => {
         if (!get().booted) set({ booted: true });
       }, BOOT_WAIT);
       try {
-        await Promise.all([settingsP, coreP]);
+        await Promise.all([settingsP, coreP, agentsP]);
       } finally {
         clearTimeout(opened);
         // A failed first read still opens the window: the failure is in the
