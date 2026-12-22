@@ -581,6 +581,8 @@ through a private `run`. Every call
 sets `GIT_OPTIONAL_LOCKS=0` (the status poll must not take `index.lock`
 while an agent commits) and `GIT_TERMINAL_PROMPT=0`. It also uses the login
 shell's PATH, so hooks find `node`.
+`core.fsmonitor` is off for every call: a daemon it starts can inherit the
+pipe another call's output is read from, and that read then never ends.
 
 A command that talks to a remote has a time limit (`git/deadline.rs`):
 two minutes for fetch, push, ls-remote and pull, twenty for clone. Past it,

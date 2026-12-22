@@ -65,10 +65,11 @@ fn command(dir: &Path, args: &[&str]) -> Command {
         // Nobody is at a terminal to answer. A dev build started from one let
         // a fetch ask for a password there, and the thread waited on it.
         .env("GIT_TERMINAL_PROMPT", "0");
-    // The tests make hundreds of throwaway repos. With `core.fsmonitor` on in
-    // the user's config, each started a daemon that outlived its deleted
-    // folder: hundreds of them, over 2 GB, after a day of test runs.
-    #[cfg(test)]
+    // With `core.fsmonitor` on in the user's config, `git status` starts a
+    // daemon that can inherit the pipes another command's output is read
+    // from. Those reads then never ended: startup hung, and no agent CLI,
+    // task or chat showed. The tests' throwaway repos also left hundreds of
+    // daemons behind, over 2 GB after a day.
     cmd.env("GIT_CONFIG_COUNT", "1").env("GIT_CONFIG_KEY_0", "core.fsmonitor").env("GIT_CONFIG_VALUE_0", "false");
     // A GUI app's PATH is /usr/bin:/bin. Hooks run with git's environment, so
     // a husky or lint-staged hook that needs node — or git-lfs on checkout —
@@ -1199,6 +1200,17 @@ mod tests {
 
         assert!(run(&wt, &["fsmonitor--daemon", "status"]).is_err(), "nothing left watching");
         remove_worktree(&repo, &wt.to_string_lossy(), true).unwrap();
+        std::fs::remove_dir_all(repo.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn a_status_read_starts_no_fsmonitor_daemon_though_the_config_asks_for_one() {
+        let repo = fixture();
+        run(&repo, &["config", "core.fsmonitor", "true"]).unwrap();
+
+        run(&repo, &["status", "--porcelain"]).unwrap();
+
+        assert!(run(&repo, &["fsmonitor--daemon", "status"]).is_err(), "nothing watching");
         std::fs::remove_dir_all(repo.parent().unwrap()).ok();
     }
 
