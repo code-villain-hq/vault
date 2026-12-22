@@ -110,10 +110,18 @@ export function AgentSettings() {
           />
           <Switch
             label="Keep agents in their task folder"
-            detail="macOS's sandbox lets an agent read only its task, your repos and its settings in your home folder, change files only in its task, the repos' copies and its own folders, and keeps it from your SSH keys. Off: it can read and change anything you can. Builds that need more, like a global install, fail in it. For agents started from now on."
+            detail="macOS's sandbox lets an agent read only its task, your repos and its settings in your home folder, change files only in its task, the repos' copies and its own folders, and keeps it from your SSH keys and AWS sign-ins. Off: it can read and change anything you can. Builds that need more, like a global install, fail in it. For agents started from now on."
             checked={ui.agents_sandbox}
             onChange={(v) => void saveUi({ agents_sandbox: v }, "terminals")}
           />
+          {ui.agents_sandbox && (
+            <Switch
+              label="Let agents use AWS"
+              detail="Agents in the sandbox can read ~/.aws and renew its sign-ins, so they can do in AWS whatever your profiles can. They can't change your profiles. For agents started from now on."
+              checked={ui.agents_aws}
+              onChange={(v) => void saveUi({ agents_aws: v }, "terminals")}
+            />
+          )}
           <Switch
             label="Leave out tools a repository's agents never use"
             detail="Claude Code starts without the built-in tools its sessions in that repository have not used for ten prompts over several sessions, which makes every request smaller. One start in five still gets every tool, to measure what this saves and to give a tool back once the work needs it."

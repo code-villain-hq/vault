@@ -53,6 +53,10 @@ const HOME_LOCKED: &[&str] = &[".claude/settings.json", ".gemini/settings.json"]
 /// so an agent needs none of them.
 const HOME_UNREADABLE: &[&str] = &[".ssh", ".aws", ".gnupg", ".kube", ".config/gh", ".netrc", ".git-credentials"];
 
+/// Where the AWS CLI and SDKs keep the tokens they renew, written only when
+/// agents may use AWS. Never `config`: its `credential_process` is a command.
+const AWS_CACHES: &[&str] = &[".aws/sso/cache", ".aws/cli/cache", ".aws/login/cache", ".aws/boto/cache"];
+
 /// What leaves a command to run outside the sandbox later, as the user.
 const NOT_RUN: &[&str] = &["/bin/launchctl", "/usr/bin/crontab"];
 
@@ -71,6 +75,8 @@ pub(crate) struct Folders {
     pub(crate) copies: Vec<PathBuf>,
     /// The profile's own folder, where the files the app hands an agent are.
     pub(crate) app: Option<PathBuf>,
+    /// Agents may use AWS, from Settings.
+    pub(crate) aws: bool,
 }
 
 impl Folders {
@@ -84,6 +90,7 @@ impl Folders {
             clones: c.projects.iter().map(|p| PathBuf::from(&p.path)).collect(),
             copies: c.projects.iter().filter_map(|p| p.store.as_deref()).map(PathBuf::from).collect(),
             app: Some(config.folder().to_path_buf()),
+            aws: c.ui.agents_aws,
         });
         // A task stays where it was made when the location changes.
         let parent = |root: &Path| root.parent().map(Path::to_path_buf);
@@ -128,6 +135,8 @@ pub(crate) struct Sandbox {
     reads: Vec<PathBuf>,
     /// Read only, with the settings: tools on the `PATH` and linked dotfiles.
     tools: Vec<PathBuf>,
+    /// `~/.aws` is read, and its token caches written.
+    aws: bool,
 }
 
 impl Sandbox {
@@ -180,6 +189,7 @@ impl Sandbox {
             roots: keep(folders.roots.iter().map(|r| real(r)).collect()),
             reads: keep(reads),
             tools: keep(tools),
+            aws: folders.aws,
             task,
             home,
             codex_home,
@@ -236,6 +246,9 @@ impl Sandbox {
         writable.extend(HOME_WRITABLE.iter().map(|rel| home(rel)));
         writable.extend(each("COPY", &self.copies));
         writable.extend(each("STATE", &self.state));
+        if self.aws {
+            writable.extend(AWS_CACHES.iter().map(|rel| home(rel)));
+        }
         let mut locked: Vec<String> =
             HOME_LOCKED.iter().map(|rel| format!("(literal (string-append (param \"HOME\") \"/{rel}\"))")).collect();
         // In the home folder: its hidden files and folders, which are the
@@ -254,7 +267,8 @@ impl Sandbox {
                 locked.push(format!("(literal (string-append (param \"CODEX_HOME\") \"/{name}\"))"));
             }
         }
-        let unreadable: Vec<String> = HOME_UNREADABLE.iter().map(|rel| home(rel)).collect();
+        let unreadable = HOME_UNREADABLE.iter().filter(|rel| !(self.aws && **rel == ".aws"));
+        let unreadable: Vec<String> = unreadable.map(|rel| home(rel)).collect();
         let not_run: Vec<String> = NOT_RUN.iter().map(|p| format!("(literal \"{p}\")")).collect();
         // A rule with no paths in it would match everything.
         let closed = match each("ROOT", &self.roots) {
@@ -382,6 +396,7 @@ mod tests {
             clones: vec![root.join("clones/api")],
             copies: vec![root.join(".repos/api.git")],
             app: None,
+            aws: false,
         };
         (root, folders)
     }
@@ -480,6 +495,35 @@ mod tests {
         sandbox.home = home.clone();
         let out = run(&sandbox, &task, &script.join("; "));
         assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+        std::fs::remove_dir_all(&root).ok();
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[test]
+    fn aws_is_closed_until_allowed_and_then_only_its_caches_are_written() {
+        if !can_sandbox() {
+            return;
+        }
+        let (root, mut folders) = location("aws");
+        // A home of the test's own, so nobody's real profiles are touched.
+        let home = scratch("aws-home");
+        std::fs::create_dir_all(home.join(".aws/sso/cache")).unwrap();
+        std::fs::write(home.join(".aws/config"), "x").unwrap();
+        let script = format!(
+            "if cat '{aws}/config' >/dev/null 2>&1; then echo read; else echo no; fi; \
+             if touch '{aws}/sso/cache/token' 2>/dev/null; then echo renewed; else echo no; fi; \
+             if echo y 2>/dev/null >> '{aws}/config'; then echo changed; else echo no; fi",
+            aws = home.join(".aws").display(),
+        );
+        let task = root.join("ACME-1/api");
+        for (allowed, expected) in [(false, ["no", "no", "no"]), (true, ["read", "renewed", "no"])] {
+            folders.aws = allowed;
+            let mut sandbox = Sandbox::for_agent(&task, &[], &[], &folders, &|_| None).unwrap();
+            sandbox.home = home.clone();
+            let out = run(&sandbox, &task, &script);
+            let seen: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().map(String::from).collect();
+            assert_eq!(seen, expected, "{}", String::from_utf8_lossy(&out.stderr));
+        }
         std::fs::remove_dir_all(&root).ok();
         std::fs::remove_dir_all(&home).ok();
     }

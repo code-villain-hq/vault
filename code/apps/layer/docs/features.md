@@ -745,7 +745,13 @@ terminal anyway is refused.
   it reads what the user can: the system, Homebrew, other disks. It MUST
   NOT read `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`,
   `~/.config/gh`, `~/.netrc` or `~/.git-credentials`: the app pushes,
-  with the user's keys, so an agent needs none. It MUST NOT run
+  with the user's keys, so an agent needs none. Settings → Agents MAY
+  let agents use AWS, off by default and offered while the sandbox is
+  on: an agent started then reads `~/.aws`, and writes only its token
+  caches (`sso/cache`, `cli/cache`, `login/cache`, `boto/cache`), so a
+  sign-in can be renewed but no profile changed. A profile's
+  `credential_process` written from inside would run outside it, in the
+  user's own terminal. It MUST NOT run
   `launchctl` or `crontab`, which leave a command to run outside it
   later. The network stays open: an
   agent reaches its model over it, and the sandbox can only open or close

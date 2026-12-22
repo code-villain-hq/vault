@@ -88,6 +88,10 @@ pub struct UiPrefs {
     /// each CLI's needs were tried one by one.
     #[serde(default)]
     pub agents_sandbox: bool,
+    /// Let agents in the sandbox read `~/.aws` and renew its sign-ins
+    /// (PANE-27). Off by default: they can do whatever the profiles can.
+    #[serde(default)]
+    pub agents_aws: bool,
     /// Start Claude Code without the built-in tools a repository's agents
     /// have not used in a long while (ECON-2). On by default: each is a
     /// schema sent with every request, and one launch in five still gets
@@ -180,6 +184,7 @@ impl Default for UiPrefs {
             agents_read_panes: false,
             agents_auto_mode: true,
             agents_sandbox: false,
+            agents_aws: false,
             spend_less_tools: true,
             spend_less_facts: true,
             spend_less_guard: true,

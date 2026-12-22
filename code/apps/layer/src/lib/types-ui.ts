@@ -32,6 +32,7 @@ export interface UiPrefs {
   agents_auto_mode: boolean;
   /** Agents start in macOS's sandbox, writing only in their task folder (PANE-27). */
   agents_sandbox: boolean;
+  agents_aws: boolean;
   /** Claude Code starts without the tools its repositories never use (ECON-2). */
   spend_less_tools: boolean;
   /** Claude Code starts with the facts learned about its repositories (ECON-4). */
