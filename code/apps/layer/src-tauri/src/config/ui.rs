@@ -92,6 +92,10 @@ pub struct UiPrefs {
     /// (PANE-27). Off by default: they can do whatever the profiles can.
     #[serde(default)]
     pub agents_aws: bool,
+    /// Let agents in the sandbox read what `ssh` and `gh` need to push as
+    /// the user; private key files stay closed. Off by default.
+    #[serde(default)]
+    pub agents_push: bool,
     /// Start Claude Code without the built-in tools a repository's agents
     /// have not used in a long while (ECON-2). On by default: each is a
     /// schema sent with every request, and one launch in five still gets
@@ -185,6 +189,7 @@ impl Default for UiPrefs {
             agents_auto_mode: true,
             agents_sandbox: false,
             agents_aws: false,
+            agents_push: false,
             spend_less_tools: true,
             spend_less_facts: true,
             spend_less_guard: true,

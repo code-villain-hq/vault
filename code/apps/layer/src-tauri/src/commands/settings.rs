@@ -175,6 +175,7 @@ fn set_ui_prefs_inner(app: &AppHandle, state: &AppState, ui: UiPrefs) -> Result<
         agents_auto_mode: ui.agents_auto_mode,
         agents_sandbox: ui.agents_sandbox,
         agents_aws: ui.agents_aws,
+        agents_push: ui.agents_push,
         spend_less_tools: ui.spend_less_tools,
         spend_less_facts: ui.spend_less_facts,
         spend_less_guard: ui.spend_less_guard,

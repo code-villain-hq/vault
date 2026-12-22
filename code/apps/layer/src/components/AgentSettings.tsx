@@ -116,6 +116,14 @@ export function AgentSettings() {
           />
           {ui.agents_sandbox && (
             <Switch
+              label="Let agents push"
+              detail="Agents in the sandbox can push and open pull requests as you: they read your SSH config, known hosts and public keys, and gh's settings, never your private key files. Keys have to be in an SSH agent such as Secretive; one without Touch ID signs for them without asking. For agents started from now on."
+              checked={ui.agents_push}
+              onChange={(v) => void saveUi({ agents_push: v }, "terminals")}
+            />
+          )}
+          {ui.agents_sandbox && (
+            <Switch
               label="Let agents use AWS"
               detail="Agents in the sandbox can read ~/.aws and renew its sign-ins, so they can do in AWS whatever your profiles can. They can't change your profiles. For agents started from now on."
               checked={ui.agents_aws}

@@ -53,6 +53,11 @@ const HOME_LOCKED: &[&str] = &[".claude/settings.json", ".gemini/settings.json"]
 /// so an agent needs none of them.
 const HOME_UNREADABLE: &[&str] = &[".ssh", ".aws", ".gnupg", ".kube", ".config/gh", ".netrc", ".git-credentials"];
 
+/// What `ssh` reads to push with a key an SSH agent holds: where the agent
+/// is, which key to ask it for and whom it trusts. A private key is none of
+/// these.
+const SSH_PUBLIC: &str = "/\\.ssh/(config|known_hosts|[^/]+\\.pub)$";
+
 /// Where the AWS CLI and SDKs keep the tokens they renew, written only when
 /// agents may use AWS. Never `config`: its `credential_process` is a command.
 const AWS_CACHES: &[&str] = &[".aws/sso/cache", ".aws/cli/cache", ".aws/login/cache", ".aws/boto/cache"];
@@ -77,6 +82,8 @@ pub(crate) struct Folders {
     pub(crate) app: Option<PathBuf>,
     /// Agents may use AWS, from Settings.
     pub(crate) aws: bool,
+    /// The user lets agents push: what `ssh` and `gh` read for it is open.
+    pub(crate) push: bool,
 }
 
 impl Folders {
@@ -91,6 +98,7 @@ impl Folders {
             copies: c.projects.iter().filter_map(|p| p.store.as_deref()).map(PathBuf::from).collect(),
             app: Some(config.folder().to_path_buf()),
             aws: c.ui.agents_aws,
+            push: c.ui.agents_push,
         });
         // A task stays where it was made when the location changes.
         let parent = |root: &Path| root.parent().map(Path::to_path_buf);
@@ -137,6 +145,8 @@ pub(crate) struct Sandbox {
     tools: Vec<PathBuf>,
     /// `~/.aws` is read, and its token caches written.
     aws: bool,
+    /// [`SSH_PUBLIC`] and `~/.config/gh` are read.
+    push: bool,
 }
 
 impl Sandbox {
@@ -190,6 +200,7 @@ impl Sandbox {
             reads: keep(reads),
             tools: keep(tools),
             aws: folders.aws,
+            push: folders.push,
             task,
             home,
             codex_home,
@@ -267,8 +278,18 @@ impl Sandbox {
                 locked.push(format!("(literal (string-append (param \"CODEX_HOME\") \"/{name}\"))"));
             }
         }
-        let unreadable = HOME_UNREADABLE.iter().filter(|rel| !(self.aws && **rel == ".aws"));
+        let opened = |rel: &str| (self.aws && rel == ".aws") || (self.push && rel == ".config/gh");
+        let unreadable = HOME_UNREADABLE.iter().filter(|rel| !opened(rel));
         let unreadable: Vec<String> = unreadable.map(|rel| home(rel)).collect();
+        // After the keys' rule, which it has to beat.
+        let ssh = if self.push {
+            format!(
+                "(allow file-read-data file-read*\n  (regex (string-append \"^\" (regex-quote (param \"HOME\")) \"{}\"))\n)\n",
+                SSH_PUBLIC.replace('\\', "\\\\")
+            )
+        } else {
+            String::new()
+        };
         let not_run: Vec<String> = NOT_RUN.iter().map(|p| format!("(literal \"{p}\")")).collect();
         // A rule with no paths in it would match everything.
         let closed = match each("ROOT", &self.roots) {
@@ -288,7 +309,7 @@ impl Sandbox {
             "(version 1)\n(allow default)\n(deny file-write*)\n(allow file-write*\n  {}\n)\n\
              (deny file-write*\n  {}\n)\n(deny file-read-data (subpath (param \"HOME\")))\n\
              (allow file-read-data\n  {}\n)\n{closed}(allow file-read-data\n  {}\n)\n\
-             (deny file-read-data file-read*\n  {}\n)\n(deny process-exec\n  {}\n)\n",
+             (deny file-read-data file-read*\n  {}\n)\n{ssh}(deny process-exec\n  {}\n)\n",
             writable.join("\n  "),
             locked.join("\n  "),
             settings.join("\n  "),
@@ -397,6 +418,7 @@ mod tests {
             copies: vec![root.join(".repos/api.git")],
             app: None,
             aws: false,
+            push: false,
         };
         (root, folders)
     }
@@ -521,6 +543,36 @@ mod tests {
             let mut sandbox = Sandbox::for_agent(&task, &[], &[], &folders, &|_| None).unwrap();
             sandbox.home = home.clone();
             let out = run(&sandbox, &task, &script);
+            let seen: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().map(String::from).collect();
+            assert_eq!(seen, expected, "{}", String::from_utf8_lossy(&out.stderr));
+        }
+        std::fs::remove_dir_all(&root).ok();
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[test]
+    fn pushing_opens_what_ssh_and_gh_read_and_never_a_private_key() {
+        if !can_sandbox() {
+            return;
+        }
+        let (root, mut folders) = location("push");
+        // A home of the test's own, so nobody's real keys are touched.
+        let home = scratch("push-home");
+        let files = [".ssh/config", ".ssh/known_hosts", ".ssh/key.pub", ".config/gh/hosts.yml", ".ssh/id_ed25519"];
+        for file in files {
+            std::fs::create_dir_all(home.join(file).parent().unwrap()).unwrap();
+            std::fs::write(home.join(file), "x").unwrap();
+        }
+        let script: Vec<String> = files
+            .iter()
+            .map(|f| format!("if cat '{}' >/dev/null 2>&1; then echo read; else echo no; fi", home.join(f).display()))
+            .collect();
+        let task = root.join("ACME-1/api");
+        for (allowed, expected) in [(false, ["no"; 5]), (true, ["read", "read", "read", "read", "no"])] {
+            folders.push = allowed;
+            let mut sandbox = Sandbox::for_agent(&task, &[], &[], &folders, &|_| None).unwrap();
+            sandbox.home = home.clone();
+            let out = run(&sandbox, &task, &script.join("; "));
             let seen: Vec<String> = String::from_utf8_lossy(&out.stdout).lines().map(String::from).collect();
             assert_eq!(seen, expected, "{}", String::from_utf8_lossy(&out.stderr));
         }

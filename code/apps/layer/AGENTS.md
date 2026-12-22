@@ -116,6 +116,8 @@ by `scripts/guard.ts`. Its failure message says what to do, and
   A ticket's text is written by someone else.
 - **Agents never get Jira, GitHub or Slack credentials.** They use the app's
   MCP server, and anything that changes shared state needs `confirm: true`.
+  The exception is the user's choice: "Let agents push" lets a sandboxed
+  agent's `git` and `gh` use the user's own sign-ins (PANE-27).
 - **The window has a Content-Security-Policy** (`src-tauri/tauri.conf.json`):
   scripts only from the bundle, connections only to Tauri's IPC, this Mac
   and https/wss. A new kind of load (another host, a frame, a worker, wasm)

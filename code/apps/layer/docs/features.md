@@ -744,8 +744,12 @@ terminal anyway is refused.
   folders, but for its own task and the copies. Outside the home folder
   it reads what the user can: the system, Homebrew, other disks. It MUST
   NOT read `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`,
-  `~/.config/gh`, `~/.netrc` or `~/.git-credentials`: the app pushes,
-  with the user's keys, so an agent needs none. Settings → Agents MAY
+  `~/.config/gh`, `~/.netrc` or `~/.git-credentials`, but as the two
+  settings here allow. Settings → Agents MAY let agents push (PR-3), off
+  by default and offered while the sandbox is on: an agent started then
+  reads `~/.ssh/config`, `~/.ssh/known_hosts`, the `~/.ssh/*.pub` files
+  and `~/.config/gh`, and no other file in `~/.ssh`, so it pushes with a
+  key an SSH agent holds. Settings → Agents MAY
   let agents use AWS, off by default and offered while the sandbox is
   on: an agent started then reads `~/.aws`, and writes only its token
   caches (`sso/cache`, `cli/cache`, `login/cache`, `boto/cache`), so a

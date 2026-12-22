@@ -92,6 +92,7 @@ const ui: UiPrefs = {
   agents_auto_mode: true,
   agents_sandbox: false,
   agents_aws: false,
+  agents_push: false,
   spend_less_tools: true,
   spend_less_facts: true,
   spend_less_guard: true,
