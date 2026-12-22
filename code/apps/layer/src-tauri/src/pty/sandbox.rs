@@ -266,12 +266,15 @@ impl Sandbox {
         // reading in the home folder is taken away, given back for settings
         // and tools, taken from the task folders, and given back for the
         // task and the repos. Seeing that a file is there stays open, which
-        // `realpath` and git's search for a repository need.
+        // `realpath` and git's search for a repository need. The keys' rule
+        // names `file-read-data` too: a `file-read*` deny alone lost to the
+        // settings' `file-read-data` allow, and `cat ~/.ssh/...` worked while
+        // `ls ~/.ssh` failed.
         format!(
             "(version 1)\n(allow default)\n(deny file-write*)\n(allow file-write*\n  {}\n)\n\
              (deny file-write*\n  {}\n)\n(deny file-read-data (subpath (param \"HOME\")))\n\
              (allow file-read-data\n  {}\n)\n{closed}(allow file-read-data\n  {}\n)\n\
-             (deny file-read*\n  {}\n)\n(deny process-exec\n  {}\n)\n",
+             (deny file-read-data file-read*\n  {}\n)\n(deny process-exec\n  {}\n)\n",
             writable.join("\n  "),
             locked.join("\n  "),
             settings.join("\n  "),
@@ -455,6 +458,30 @@ mod tests {
         let sandbox = Sandbox::for_agent(&root.join("ACME-1"), &env, &args, &folders, &|_| None).unwrap();
         assert_eq!(sandbox.reads, [app.join(".mcp.json"), root.join("clones/api")]);
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn a_sandboxed_agent_cannot_read_a_key_it_knows_the_name_of() {
+        if !can_sandbox() {
+            return;
+        }
+        let (root, folders) = location("named-key");
+        // A home of the test's own, so nobody's real keys are touched.
+        let home = scratch("key-home");
+        let files = [".ssh/id", ".aws/credentials", ".gnupg/key", ".kube/config", ".config/gh/hosts.yml", ".netrc"];
+        for file in files {
+            std::fs::create_dir_all(home.join(file).parent().unwrap()).unwrap();
+            std::fs::write(home.join(file), "secret").unwrap();
+        }
+        let script: Vec<String> =
+            files.iter().map(|f| format!("cat '{}' 2>/dev/null", home.join(f).display())).collect();
+        let task = root.join("ACME-1/api");
+        let mut sandbox = Sandbox::for_agent(&task, &[], &[], &folders, &|_| None).unwrap();
+        sandbox.home = home.clone();
+        let out = run(&sandbox, &task, &script.join("; "));
+        assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+        std::fs::remove_dir_all(&root).ok();
+        std::fs::remove_dir_all(&home).ok();
     }
 
     #[test]
