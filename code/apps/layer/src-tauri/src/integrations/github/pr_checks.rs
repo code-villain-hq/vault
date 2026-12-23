@@ -124,8 +124,9 @@ fn statuses(body: &Value) -> Option<(Vec<CheckRun>, bool)> {
                 "pending" => ("pending", None),
                 _ => return None,
             };
+            let at = s["updated_at"].as_str().map(str::to_string);
             let url = s["target_url"].as_str().filter(|u| !u.is_empty()).map(str::to_string);
-            Some(CheckRun { name, status: status.into(), conclusion: conclusion.map(Into::into), url })
+            Some(CheckRun { name, status: status.into(), conclusion: conclusion.map(Into::into), url, at })
         })
         .collect();
     let all = body["total_count"].as_u64().is_none_or(|total| total <= list.len() as u64);
@@ -139,6 +140,7 @@ struct RestCheckRun {
     name: String,
     status: String,
     conclusion: Option<String>,
+    completed_at: Option<String>,
 }
 
 impl RestCheckRun {
@@ -166,7 +168,13 @@ impl RestCheckRun {
         };
         valid_state.then_some((
             self.id,
-            CheckRun { name: self.name, status: self.status, conclusion: self.conclusion, url: None },
+            CheckRun {
+                name: self.name,
+                status: self.status,
+                conclusion: self.conclusion,
+                url: None,
+                at: self.completed_at,
+            },
         ))
     }
 }

@@ -25,7 +25,7 @@ mod tags;
 mod upkeep;
 mod worktree_removal;
 
-pub use landed::{all_landed, have_commit, landed_through};
+pub use landed::{all_landed, commits_lacking, have_commit, landed_through};
 pub(crate) use no_push::refusing_pushes;
 pub use only::{commit_only, committed_texts, head_commit};
 pub use outgoing::{outgoing_commits, outgoing_from, outgoing_patch};
@@ -754,8 +754,12 @@ pub fn commits_since(dir: &Path, base: &str, base_commit: Option<&str>) -> Resul
         dir,
         &["log", "--first-parent", "--format=%H\t%h\t%s", "--no-decorate", "-n", "100", &format!("{point}..HEAD")],
     )?;
-    Ok(out
-        .lines()
+    Ok(commit_lines(&out))
+}
+
+/// `%H\t%h\t%s` lines, as commits.
+fn commit_lines(out: &str) -> Vec<CommitInfo> {
+    out.lines()
         .filter_map(|line| {
             let mut parts = line.splitn(3, '\t');
             let sha = parts.next()?.to_string();
@@ -766,7 +770,7 @@ pub fn commits_since(dir: &Path, base: &str, base_commit: Option<&str>) -> Resul
             }
             Some(CommitInfo { sha, short, subject })
         })
-        .collect())
+        .collect()
 }
 
 /// `git diff --stat` from `from` to the worktree, for a summary of the change.

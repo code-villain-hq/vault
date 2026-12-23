@@ -9,6 +9,7 @@ import type { TaskView } from "../../lib/types";
 import { useStore } from "../../store";
 import { ChevronIcon } from "../icons";
 import { ItemColorBar, ItemDetailsIndicators } from "../ItemDetails";
+import { TaskMode } from "../TaskMode";
 
 /**
  * An epic in the sidebar's Epics section (EPIC-9): how far its sub-tasks
@@ -118,6 +119,7 @@ export const EpicRow = memo(function EpicRow({
             <span>spec</span>
           )}
         </div>
+        <TaskMode taskId={epic.id} />
         <ItemDetailsIndicators details={epic.details} />
       </div>
       {open &&
@@ -295,6 +297,7 @@ function SubLine({
       <span className="meta" style={{ color: STATE_COLOR[state] }}>
         {state === "working" ? `${agents.live}▶` : state === "ready" ? "" : state}
       </span>
+      <TaskMode taskId={task.id} />
     </div>
   );
 }

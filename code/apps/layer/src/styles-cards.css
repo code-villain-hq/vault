@@ -1,0 +1,142 @@
+/* What needs the user, one card at a time (HAND-4). */
+.cards {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cards-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.cards-none {
+  margin: auto;
+  color: var(--muted);
+}
+.card-one {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  user-select: text;
+}
+.card-one p {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.card-one header {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+.card-one .k {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--type-ui-small-size);
+  color: var(--muted);
+}
+.card-one .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.card-one .who {
+  margin-top: -8px;
+  font-size: var(--type-ui-small-size);
+  color: var(--faint);
+}
+.card-one .ask {
+  font-weight: 700;
+}
+.card-one .background {
+  color: var(--muted);
+}
+.card-one .options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.card-one .option {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--hover);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.card-one .option:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.card-one .option:hover:enabled {
+  background: var(--selected);
+}
+.card-one .option kbd {
+  flex: none;
+  font-family: var(--font-mono);
+  color: var(--faint);
+}
+.card-one .option .detail {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--type-ui-small-size);
+  color: var(--muted);
+}
+.card-one .option .suggested {
+  color: var(--status-ok-ink);
+}
+.card-one form {
+  display: flex;
+  gap: 8px;
+}
+.card-one form input {
+  flex: 1;
+  min-width: 0;
+}
+.card-one footer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* What a task needs, in words, under its branch (HAND-3). */
+.ws-mode {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--type-ui-small-size);
+  color: var(--muted);
+}
+/* In a sub-task's row: under its title, past the dot. */
+.sub-row .ws-mode {
+  flex-basis: 100%;
+  padding-left: 12px;
+}
+.epic-row .ws-mode {
+  grid-column: 2 / -1;
+}
+.mode-word {
+  font-weight: 700;
+}
+.needs-you .mode-word {
+  color: var(--status-warn-ink);
+}

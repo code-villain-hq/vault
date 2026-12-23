@@ -31,6 +31,7 @@ import { SidebarToggle } from "./components/ui";
 import { UpdateFromBase } from "./components/UpdateFromBase";
 import { UsageView } from "./components/UsageView";
 import { api } from "./lib/api";
+import { decisions } from "./lib/cards";
 import {
   CHAT_TASK_ID,
   needsYou,
@@ -42,6 +43,7 @@ import {
 import { goTo } from "./lib/goto";
 import { useLair } from "./lib/henchman-lair";
 import { chatAtWork, isHenchman, waitingCount } from "./lib/lair";
+import { mergedCount, useMerged } from "./lib/merged";
 import { pressKeys } from "./lib/press";
 import { headerTicket } from "./lib/refresh-tickets";
 import { fixedCount, useReviews } from "./lib/reviews";
@@ -80,7 +82,10 @@ function TopBar() {
   );
   // What is in the lair's Needs you (HEN-1, HEN-5), and whether the Henchman works.
   const raised = useLair((s) => s.lair?.needs.length ?? 0);
-  const needed = useStore((s) => waitingCount(s.tasks, s.panes, s.prs)) + raised;
+  const merged = useMerged((s) => s.merged);
+  const landed = useStore((s) => mergedCount(merged, s.tasks));
+  const decided = useStore((s) => decisions(s.tasks, s.panes, s.waiting).length);
+  const needed = useStore((s) => waitingCount(s.tasks, s.panes, s.prs)) + decided + raised + landed;
   const scheming = useStore((s) =>
     s.panes.some((p) => isHenchman(p) && p.running && p.activity === "working"),
   );

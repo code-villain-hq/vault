@@ -74,6 +74,7 @@
 
 .sub-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 4px 8px 4px 29px;
@@ -89,6 +90,8 @@
 }
 .sub-row .label {
   flex: 1;
+  /* From nothing, so a long title is cut rather than wrapping the row. */
+  width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

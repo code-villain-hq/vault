@@ -1,4 +1,5 @@
-import { CHAT_TASK_ID, isFlowChat, paneName, taskTotals } from "./derive";
+import { CHAT_TASK_ID, isFlowChat, paneName, taskTotals, needsYou } from "./derive";
+import { decides, settled } from "./hand-back";
 import { isRoutineRun } from "./routines";
 import type { CheckoutPr, PaneInfo, TaskView } from "./types";
 
@@ -34,6 +35,8 @@ export function chatAtWork(panes: readonly PaneInfo[]): boolean {
 
 export interface Facts {
   asking: boolean;
+  /** An agent waits for the user's decision (HAND-1). */
+  deciding: boolean;
   outOfBudget: boolean;
   finished: boolean;
   working: boolean;
@@ -67,7 +70,8 @@ export function facts(
   return {
     asking: live.some((p) => p.activity === "asking" && !budget(p)),
     outOfBudget: live.some(budget),
-    finished: live.some((p) => p.activity === "done"),
+    deciding: live.some(decides),
+    finished: live.some((p) => p.activity === "done" && !decides(p) && !settled(p) && !p.held),
     working: live.some((p) => p.activity === "working"),
     changesRequested: open.some((r) => r.verdict === "changes_requested"),
     checksFailed: open.some((r) => r.checks.some((c) => FAILED.has(c.conclusion ?? ""))),
@@ -89,6 +93,7 @@ export function facts(
 /** The group, a rank within Needs you (lower first), and why. */
 export function sortTask(f: Facts): { group: LairGroup; rank: number; why: string } {
   if (f.asking) return { group: "needs_you", rank: 0, why: "its agent asks" };
+  if (f.deciding) return { group: "needs_you", rank: 0, why: "its agent waits for your decision" };
   if (f.outOfBudget) return { group: "needs_you", rank: 1, why: "its agent is out of budget" };
   if (f.finished) return { group: "needs_you", rank: 2, why: "its agent finished: your turn" };
   if (!f.working && f.changesRequested)
@@ -120,10 +125,11 @@ const WAITS = ["asking", "usage_limit", "done"] as const;
 
 /**
  * What waits for the user, the most pressing first: an agent's or a chat's
- * question, an agent out of budget, a task whose pull requests all merged.
+ * question, an agent out of budget, an epic whose sub-tasks all merged.
  * While the Henchman runs, the rest of Needs you in `sortTask` (a finished
  * turn, changes asked for, checks failed) is its to handle; with none,
- * nobody else will, so they are the user's too.
+ * nobody else will, so they are the user's too. An agent's decision is
+ * not here: each is an item of its own (`decisions` in `cards.ts`).
  */
 export function waiting(
   tasks: TaskView[],
@@ -139,14 +145,21 @@ export function waiting(
   }
   const out: { w: Waiting; rank: number }[] = [];
   for (const task of tasks) {
-    const own = panes.filter((p) => p.task_id === task.id);
+    const all = panes.filter((p) => p.task_id === task.id);
+    const own = all.filter((p) => !decides(p));
     const t = taskTotals(task);
     const changed = t.changed + t.ahead + t.staged + t.dirty;
     const subs = task.epic ? (subTasks.get(task.id) ?? []) : [];
     const s = sortTask(facts(own, prs[task.id] ?? [], changed, subs));
-    const finish = s.group === "to_finish";
+    // Any other merged task is finished by Layer, or listed with why not
+    // (`merged.ts`): a row each, a hundred of them buried what was asked.
+    const finish = s.group === "to_finish" && (!!task.epic || !!task.review);
     if (!finish && !(s.group === "needs_you" && (!henchman || s.rank <= 1))) continue;
-    const live = own.filter((p) => p.kind === "agent" && p.running);
+    // What its pull request needs waits for the answer.
+    if (!finish && s.rank > 2 && all.length > own.length) continue;
+    // Not one that is done, or waits for someone else: beside an agent that
+    // stopped without a word, it would give the row its own words.
+    const live = own.filter((p) => p.kind === "agent" && p.running && (p.notice || needsYou(p)));
     const pane =
       WAITS.map((w) =>
         live.find((p) => (w === "usage_limit" ? p.notice === w : p.activity === w)),

@@ -23,12 +23,14 @@ use crate::shellenv;
 pub mod acp;
 pub mod feed;
 mod flush;
+mod hand_back;
 pub(crate) mod load;
 mod output;
 mod pids;
 pub(crate) mod sandbox;
 mod screen;
 mod text;
+mod unsent;
 
 use output::Output;
 use screen::{last_title, notice_in, NOTICE_TAIL, TITLE_TAIL};
@@ -110,6 +112,11 @@ pub struct PaneInfo {
     /// agent works again.
     #[serde(skip)]
     pub loop_said: Option<String>,
+    /// Why it stopped, in its own words (HAND-1), until it starts again.
+    pub hand_back: Option<crate::hand_back::HandBack>,
+    /// Stopped without a word, and Layer has yet to ask it why (HAND-2):
+    /// until then it is nobody's news.
+    pub held: bool,
     /// What its launch was spared (ECON-2), for an agent that is.
     pub spared: Option<crate::economy::Spared>,
 }
@@ -190,6 +197,8 @@ struct PaneMeta {
     conversations: Vec<String>,
     /// What its run needed of you and did, as it goes (RUN-7).
     tally: crate::runs::Tally,
+    /// Typed at its prompt and not entered (NEWS-3).
+    unsent: unsent::Unsent,
     /// On a loop that is running (LOOP-8). Between turns the app is still at
     /// work on it, checking what the turn did, so the end of one is not your
     /// turn: counted as done, every round woke the dock and a banner.
@@ -255,6 +264,12 @@ impl PaneMeta {
         // or a title repainted, says done again about the same one.
         let ended = activity == Activity::Done && !matches!(self.reported, Some((Activity::Done, _)));
         let moved = self.reported.map(|r| r.0) != Some(activity);
+        // Its own turn goes on after `hand_back` returns: only a new one ends
+        // it, and a CLI put back that paints a spinner as it starts is none.
+        let between = matches!(self.reported, None | Some((Activity::Done | Activity::Idle, _)));
+        if activity == Activity::Working && self.prompted && between {
+            self.info.hand_back = None;
+        }
         self.reported = Some((activity, Timestamp::now()));
         if activity == Activity::Working {
             self.info.loop_said = None;
@@ -269,6 +284,7 @@ impl PaneMeta {
         if over {
             self.cleared_notice = self.info.notice.take();
         }
+        self.hold(moved, ended);
         if ended {
             self.turns.send_modify(|n| *n += 1);
         }
@@ -295,6 +311,10 @@ impl PaneMeta {
     /// own reports leave out.
     fn typed(&mut self, data: &str) {
         self.sent(data);
+        // A key that answers a question is not text at the prompt.
+        if self.activity(false, Timestamp::now()) != Activity::Asking {
+            self.unsent.typed(data);
+        }
         let interrupt = matches!(data, "\u{1b}" | "\u{3}");
         match self.reported {
             // Claude Code runs no hook when a turn is interrupted, so a turn
@@ -314,6 +334,12 @@ impl PaneMeta {
             _ => {}
         }
         self.settle();
+    }
+
+    /// Something was sent to it whole, with Enter.
+    fn submitted(&mut self) {
+        self.sent("\r");
+        self.unsent = Default::default();
     }
 
     fn sent(&mut self, data: &str) {
@@ -611,6 +637,8 @@ impl PtyManager {
             topic: None,
             acp: matches!(io, Io::Acp(_)),
             loop_said: None,
+            hand_back: None,
+            held: false,
             spared: opts.spared.clone(),
         };
         let pane = Arc::new(Pane {
@@ -629,6 +657,7 @@ impl PtyManager {
                 session: None,
                 conversations: Vec::new(),
                 tally: Default::default(),
+                unsent: Default::default(),
                 looping: false,
                 turns: tokio::sync::watch::Sender::new(0),
             }),
@@ -912,7 +941,7 @@ impl PtyManager {
             Io::Acp(conn) => return conn.prompt(text),
         };
         too_long_to_type(text)?;
-        pane.meta.lock().sent("\r");
+        pane.meta.lock().submitted();
         let payload = text.as_bytes().to_vec();
         std::thread::spawn(move || {
             if keys.send(payload).is_ok() {
@@ -1377,6 +1406,8 @@ mod tests {
                 topic: None,
                 acp: false,
                 loop_said: None,
+                hand_back: None,
+                held: false,
                 spared: None,
             },
             born: now - SignedDuration::from_secs(3600),
@@ -1392,6 +1423,7 @@ mod tests {
             session: None,
             conversations: Vec::new(),
             tally: Default::default(),
+            unsent: Default::default(),
             looping: false,
             turns: tokio::sync::watch::Sender::new(0),
         }
@@ -1438,6 +1470,55 @@ mod tests {
         assert!(m.info.loop_said.is_some());
         m.take_report(Activity::Working);
         assert!(m.info.loop_said.is_none());
+    }
+
+    fn handed_back() -> Option<crate::hand_back::HandBack> {
+        let args = serde_json::json!({ "state": "done", "text": "It is done." });
+        crate::hand_back::HandBack::from_args(&args, Timestamp::now()).ok()
+    }
+
+    #[test]
+    fn a_silent_stop_is_held_from_the_moment_it_ends_and_one_that_said_why_is_not() {
+        let mut m = meta(true, 0);
+        m.take_report(Activity::Working);
+        m.take_report(Activity::Done);
+        m.take_report(Activity::Done);
+        assert!(m.info.held);
+        m.take_report(Activity::Working);
+        assert!(!m.info.held);
+        m.info.hand_back = handed_back();
+        m.take_report(Activity::Done);
+        assert!(!m.info.held);
+    }
+
+    #[test]
+    fn a_hand_back_outlives_the_rest_of_its_own_turn() {
+        let mut m = meta(true, 0);
+        m.take_report(Activity::Working);
+        m.info.hand_back = handed_back();
+        m.take_report(Activity::Working); // the hook after the tool call itself
+        m.take_report(Activity::Done);
+        assert!(m.info.hand_back.is_some());
+    }
+
+    #[test]
+    fn a_hand_back_outlives_a_cli_starting_up_again() {
+        let mut m = meta(false, 0);
+        m.info.hand_back = handed_back();
+        m.take_report(Activity::Working);
+        m.take_report(Activity::Idle);
+        assert!(m.info.hand_back.is_some());
+    }
+
+    #[test]
+    fn a_hand_back_goes_when_the_agent_starts_again() {
+        for stopped in [Some(Activity::Done), Some(Activity::Idle), None] {
+            let mut m = meta(true, 0);
+            m.reported = stopped.map(|a| (a, Timestamp::now()));
+            m.info.hand_back = handed_back();
+            m.take_report(Activity::Working);
+            assert!(m.info.hand_back.is_none(), "{stopped:?}");
+        }
     }
 
     #[test]
@@ -1501,6 +1582,22 @@ mod tests {
         m.prompted = true;
         m.take_report(Activity::Done);
         assert_eq!(m.reported.map(|r| r.0), Some(Activity::Done));
+    }
+
+    #[test]
+    fn what_layer_sends_takes_the_half_typed_words_along() {
+        let mut m = meta(true, 0);
+        m.typed("fix the");
+        m.submitted();
+        assert!(!m.unsent.stands());
+    }
+
+    #[test]
+    fn a_key_that_answers_a_question_is_not_left_typed() {
+        let mut m = meta(true, 0);
+        m.reported = Some((Activity::Asking, Timestamp::now()));
+        m.typed("1");
+        assert!(!m.unsent.stands());
     }
 
     #[test]

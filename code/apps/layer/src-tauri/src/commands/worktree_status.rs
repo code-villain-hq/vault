@@ -139,6 +139,8 @@ mod tests {
             topic: None,
             acp: false,
             loop_said: None,
+            hand_back: None,
+            held: false,
             spared: None,
         }
     }

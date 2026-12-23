@@ -275,3 +275,19 @@ button.lair-work {
   width: 100%;
   margin-top: 10px;
 }
+
+/* The merged tasks' dialog (TASK-24): Clean up's rows, with links beside. */
+.merged-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: start;
+}
+.merged-acts {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+}
+.lair-answer {
+  margin-left: auto;
+}

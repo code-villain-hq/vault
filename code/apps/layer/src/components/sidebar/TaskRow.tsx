@@ -5,6 +5,7 @@ import { menuKeys, pressKeys } from "../../lib/press";
 import type { TaskView } from "../../lib/types";
 import { ChevronIcon, CloseIcon } from "../icons";
 import { ItemColorBar, ItemDetailsIndicators } from "../ItemDetails";
+import { TaskMode } from "../TaskMode";
 import { Spinner } from "../ui";
 
 /** What a task out for review is waiting on, in a word. */
@@ -138,6 +139,7 @@ export const TaskRow = memo(function TaskRow({
           )}
           {verdict && <span style={{ color: verdict.color }}>{verdict.text}</span>}
         </div>
+        <TaskMode taskId={task.id} />
         <ItemDetailsIndicators details={task.details} />
       </div>
 

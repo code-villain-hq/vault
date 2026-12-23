@@ -15,6 +15,7 @@ use tauri::{AppHandle, Manager};
 use crate::acp::Body;
 use crate::config::Task;
 use crate::error::{Error, Result};
+use crate::hand_back::{decides, settled};
 use crate::mcp::{arg, bool_prop, required, str_prop, tool};
 use crate::pty::{Activity, PaneInfo, PaneKind};
 
@@ -273,6 +274,7 @@ pub(crate) enum Group {
 struct Facts {
     asking: bool,
     out_of_budget: bool,
+    deciding: bool,
     finished: bool,
     working: bool,
     changes_requested: bool,
@@ -316,7 +318,8 @@ fn facts(agents: &[PaneInfo], rows: &[CheckoutPr], changed: u32, sub_tasks: &[bo
     Facts {
         asking: live.iter().any(|p| p.activity == Activity::Asking && !budget(p)),
         out_of_budget: live.iter().any(budget),
-        finished: live.iter().any(|p| p.activity == Activity::Done),
+        deciding: live.iter().any(|p| decides(p)),
+        finished: live.iter().any(|p| p.activity == Activity::Done && !decides(p) && !settled(p)),
         working: live.iter().any(|p| p.activity == Activity::Working),
         changes_requested: open.iter().any(|r| r.verdict == "changes_requested"),
         checks_failed: open.iter().any(|r| r.checks.iter().any(|c| failed(c.conclusion.as_deref()))),
@@ -335,6 +338,9 @@ fn facts(agents: &[PaneInfo], rows: &[CheckoutPr], changed: u32, sub_tasks: &[bo
 fn sort(f: &Facts) -> (Group, u8, &'static str) {
     if f.asking {
         return (Group::NeedsYou, 0, "its agent asks");
+    }
+    if f.deciding {
+        return (Group::NeedsYou, 0, "its agent waits for the user's decision");
     }
     if f.out_of_budget {
         return (Group::NeedsYou, 1, "its agent is out of budget");
@@ -381,6 +387,7 @@ fn pane_state(p: &PaneInfo) -> &'static str {
         (PaneKind::Shell, _) => "shell",
         (_, Activity::Working) => "working",
         (_, Activity::Asking) => "asks",
+        _ if decides(p) => "waits for the user's decision",
         (_, Activity::Done) => "finished",
         (_, Activity::Idle) => "idle",
     }

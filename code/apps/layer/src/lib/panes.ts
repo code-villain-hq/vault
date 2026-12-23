@@ -5,6 +5,7 @@ import { fleetAgents, taskAgents } from "./derive";
 import { isFlowChat } from "./derive";
 import { useFlows } from "./flows";
 import { isHenchman } from "./lair";
+import { taskMode, type Mode } from "./modes";
 import { isRoutineRun } from "./routines";
 import type { PaneInfo } from "./types";
 
@@ -57,6 +58,11 @@ export function useRunningAgentsOf(taskId: string): PaneInfo[] {
  */
 export function useTaskAgents(taskId: string) {
   return useStore(useShallow((s) => taskAgents(s.panes, taskId)));
+}
+
+/** What a task needs, in words (HAND-3), for its row. */
+export function useTaskMode(taskId: string): Mode | null {
+  return useStore(useShallow((s) => taskMode(s.panes.filter((p) => p.task_id === taskId))));
 }
 
 /** "All agents": how many run and how many need you. */

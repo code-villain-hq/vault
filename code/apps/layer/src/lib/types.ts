@@ -1,4 +1,5 @@
 import type { TrackerKind } from "@layer/types";
+import type { HandBack } from "./hand-back";
 import type { SavedSignIn } from "./types-browser";
 import type { HenchmanAgent } from "./types-henchman";
 import type {
@@ -222,9 +223,12 @@ export interface WaitingPane {
   cwd: string | null;
   /** What its CLI last called the conversation, where it says. */
   title: string | null;
+  hand_back?: HandBack | null;
 }
 
 export interface PaneInfo {
+  /** Stopped without a word, and Layer is about to ask why (HAND-2). */
+  held?: boolean;
   details?: ItemDetails;
   id: string;
   task_id: string;
@@ -251,6 +255,7 @@ export interface PaneInfo {
   activity: "working" | "asking" | "done" | "idle";
   /** Since when. Not `last_output_at`: an idle Claude Code repaints every few seconds. */
   activity_since: string;
+  hand_back?: HandBack | null;
   /** What the conversation is about, as the CLI named it. Show `paneName`, not this. */
   topic: string | null;
   /** An agent over ACP (§20): drawn as a conversation, not a terminal. */

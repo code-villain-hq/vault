@@ -20,7 +20,9 @@ mod henchman;
 mod integrations;
 pub mod item_details;
 mod item_details_store;
+mod landing;
 mod phone;
+pub mod pr_news;
 mod project;
 pub mod shared;
 mod ui;
@@ -30,6 +32,7 @@ pub use integrations::{
     AthenaTable, FlowStatus, GithubConfig, GrafanaConfig, JiraConfig, LocizeConfig, LogSource, ModelChoice,
     PosthogConfig, SlackBotConfig, SlackConfig, SlackThread, StartTo, TicketFlow,
 };
+pub use landing::Landing;
 pub use layer_domain::TrackerKind;
 pub use phone::{PhoneConfig, PhoneDevice};
 pub use project::{Project, SignalKind, SignalSource, SpecCommit};
@@ -221,6 +224,9 @@ pub struct SavedPane {
     /// The loop it was on, to put back on it (LOOP-11).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_loop: Option<SavedLoop>,
+    /// Why it stopped, in its own words (HAND-1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hand_back: Option<crate::hand_back::HandBack>,
     /// In the middle of a turn when the app quit: put back, the Henchman
     /// hears of it and tells it to go on (HEN-10).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -259,6 +265,12 @@ pub struct AppConfig {
     pub tag_catalog: Vec<String>,
     #[serde(default)]
     pub checkouts: Vec<Checkout>,
+    /// What is known of each task's merge, by task id (TASK-23).
+    #[serde(default)]
+    pub landings: HashMap<String, Landing>,
+    /// The pull request feedback handed to agents (NEWS-1).
+    #[serde(default)]
+    pub pr_news: pr_news::PrNews,
     /// Read-only remnant of v1; drained by `migrate`.
     #[serde(default, skip_serializing)]
     pub workspaces: Vec<LegacyWorkspace>,

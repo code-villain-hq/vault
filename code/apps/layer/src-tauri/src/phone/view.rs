@@ -157,6 +157,8 @@ mod tests {
             topic: topic.map(str::to_string),
             acp: false,
             loop_said: None,
+            hand_back: None,
+            held: false,
             spared: None,
         }
     }

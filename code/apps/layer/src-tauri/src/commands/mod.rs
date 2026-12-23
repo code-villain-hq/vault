@@ -131,6 +131,7 @@ mod chat_tell;
 mod cleanup;
 mod cleanup_folders;
 mod cleanup_remote;
+mod decisions;
 pub(crate) mod desktop_details;
 mod diff;
 mod elsewhere;
@@ -143,6 +144,7 @@ mod flows;
 mod github;
 pub(crate) mod github_sources;
 mod grafana;
+mod hand_back;
 mod henchman;
 mod henchman_feed;
 mod henchman_lair;
@@ -158,6 +160,7 @@ mod lessons;
 mod limits;
 mod locize;
 mod loops;
+mod merged_tasks;
 mod messages;
 mod never_pushed;
 mod notes;
@@ -171,11 +174,15 @@ mod panes_restore;
 mod phone;
 mod posthog;
 mod pr_branches;
+mod pr_choose;
 mod pr_comments;
 mod pr_draft;
+mod pr_feedback;
 mod pr_image_offers;
 mod pr_images;
 mod pr_merge;
+mod pr_news;
+mod pr_news_watch;
 mod pr_review_details;
 mod pr_task;
 mod pr_template;
@@ -234,17 +241,20 @@ mod ticket_link;
 mod tickets;
 pub(crate) mod tidy;
 mod tracker_tools;
+mod whats_next;
 mod workspace;
 mod worktree_status;
 
 pub use acp_panes::*;
 pub use approvals::*;
 pub use attachments::*;
+pub use auto_finish::*;
 pub use away_sweep::spawn_away_sweep;
 pub use base_tool::*;
 pub use browser::*;
 pub use chat_tell::*;
 pub use cleanup::*;
+pub use decisions::*;
 pub use desktop_details::*;
 pub use diff::*;
 pub use elsewhere::*;
@@ -256,6 +266,7 @@ pub use flow_tools::*;
 pub use flows::*;
 pub use github::*;
 pub use grafana::*;
+pub use hand_back::*;
 pub use henchman::*;
 pub use henchman_feed::*;
 pub use henchman_lair::*;
@@ -269,6 +280,7 @@ pub use lessons::*;
 pub use limits::*;
 pub use locize::*;
 pub use loops::*;
+pub use merged_tasks::*;
 pub use messages::*;
 pub use notes::*;
 pub use open_prs::*;
@@ -280,9 +292,12 @@ pub use phone::*;
 pub use posthog::*;
 pub use pr_comments::*;
 pub use pr_draft::*;
+pub use pr_feedback::*;
 pub use pr_image_offers::*;
 pub use pr_images::*;
 pub use pr_merge::*;
+pub use pr_news::*;
+pub use pr_news_watch::spawn_pr_news;
 pub use pr_review_details::*;
 pub use pr_task::*;
 pub use processes::*;
@@ -325,6 +340,7 @@ pub use ticket_flow::*;
 pub use ticket_link::*;
 pub use tickets::*;
 pub use tracker_tools::*;
+pub use whats_next::WhatsNext;
 pub use workspace::*;
 
 #[cfg(test)]
@@ -514,6 +530,7 @@ mod tests {
             acp: false,
             session: None,
             on_loop: None,
+            hand_back: None,
             mid_turn: false,
         }
     }

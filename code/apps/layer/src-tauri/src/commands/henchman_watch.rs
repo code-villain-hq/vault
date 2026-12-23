@@ -12,10 +12,11 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use tauri::{AppHandle, Manager};
 
-use crate::integrations::github::PullRequest;
+use crate::integrations::github::{self, PullRequest};
 
 use super::github::{CheckoutPr, GitHubGate};
 use super::henchman_tools::failed;
+use super::pr_news::Kind;
 use super::AppState;
 
 /// How long after a sweep, the window's or this one, the next is due.
@@ -48,6 +49,8 @@ static SAID: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 struct Change {
     what: String,
     once: Option<String>,
+    /// What Layer may send to the task's agent by itself (NEWS-7).
+    kind: Option<Kind>,
 }
 
 /// A task's pull requests were read again: what changed since the read
@@ -58,17 +61,37 @@ pub(crate) fn seen(state: &AppState, task_id: &str, before: &[CheckoutPr], now: 
     if found.is_empty() || super::henchman::running(state).is_none() {
         return;
     }
+    let sending = super::pr_news::will_send(state, task_id, now);
     let mut said = SAID.lock();
     let mut kept = CHANGED.lock();
-    for (repo, number, list) in found {
-        let what: Vec<String> =
-            list.into_iter().filter(|c| fresh(&mut said, c.once.as_deref())).map(|c| c.what).collect();
+    for (checkout, repo, number, list) in found {
+        let what: Vec<String> = list
+            .into_iter()
+            // Told or not, it is known from here: once sent, it would read as
+            // something no agent had.
+            .filter(|c| fresh(&mut said, c.once.as_deref()))
+            .filter(|c| !c.kind.is_some_and(|k| sending.contains(&(checkout.clone(), k))))
+            .map(|c| c.what)
+            .collect();
         if !what.is_empty() {
             kept.push(PrChange { task_id: task_id.to_string(), repo, number, what });
         }
     }
     let over = kept.len().saturating_sub(KEEP);
     kept.drain(..over);
+}
+
+/// Something Layer would have sent to the task's agent and could not
+/// (NEWS-7). False with no Henchman to hear it.
+pub(crate) fn tell(state: &AppState, change: PrChange) -> bool {
+    if super::henchman::running(state).is_none() {
+        return false;
+    }
+    let mut kept = CHANGED.lock();
+    kept.push(change);
+    let over = kept.len().saturating_sub(KEEP);
+    kept.drain(..over);
+    true
 }
 
 /// What changed, for the feed to tell; it is then gone from here.
@@ -84,16 +107,17 @@ pub(crate) async fn swept(state: &AppState, gate: &GitHubGate) {
     }
 }
 
-/// While a Henchman runs, read every task's pull requests whenever the
-/// window's sweep hasn't for `EVERY`: away from the window, which is when
-/// the Henchman works alone, nothing else reads them.
+/// While a Henchman runs, or Layer sends news to agents by itself, read
+/// every task's pull requests whenever the window's sweep hasn't for
+/// `EVERY`: away from the window nothing else reads them.
 pub fn spawn_henchman_watch(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
             tokio::time::sleep(LOOK).await;
             let state = app.state::<AppState>();
             let due = state.github_session.lock().await.swept.is_none_or(|at| at.elapsed() >= EVERY);
-            if !due || super::henchman::running(&state).is_none() {
+            let wanted = super::henchman::running(&state).is_some() || state.config.with(|c| c.ui.send_pr_news);
+            if !due || !wanted {
                 continue;
             }
             sweep(&state).await;
@@ -140,7 +164,7 @@ fn can_merge(pr: &PullRequest, verdict: &str) -> bool {
 
 /// Per pull request read both times, by its repository and number, what
 /// changed. One that is new since the read before is not news yet.
-fn changes(before: &[CheckoutPr], now: &[CheckoutPr]) -> Vec<(String, u64, Vec<Change>)> {
+fn changes(before: &[CheckoutPr], now: &[CheckoutPr]) -> Vec<(String, String, u64, Vec<Change>)> {
     let mut out = Vec::new();
     for row in now {
         let Some(pr) = &row.pr else {
@@ -157,7 +181,7 @@ fn changes(before: &[CheckoutPr], now: &[CheckoutPr]) -> Vec<(String, u64, Vec<C
         let mut list = Vec::new();
         if was.state == "open" && pr.state != "open" {
             let what = if pr.merged { "merged" } else { "closed without merging" };
-            list.push(Change { what: what.into(), once: None });
+            list.push(Change { what: what.into(), once: None, kind: None });
         }
         if pr.state == "open" {
             // Checks run per commit: after a push every failure is new.
@@ -175,25 +199,35 @@ fn changes(before: &[CheckoutPr], now: &[CheckoutPr]) -> Vec<(String, u64, Vec<C
             if !names.is_empty() {
                 let names = names.join(", ");
                 // Run again and failed again on the same commit: told already.
-                list.push(Change { what: format!("checks failed: {names}"), once: once(&format!("failed {names}")) });
+                list.push(Change {
+                    what: format!("checks failed: {names}"),
+                    once: once(&format!("failed {names}")),
+                    kind: Some(Kind::Check),
+                });
             }
-            if row.to_reply > was_row.to_reply {
-                let n = row.to_reply;
+            // An agent acts on what it is pointed at: not at a stranger's.
+            let to_reply = |r: &CheckoutPr| r.to_reply.saturating_sub(github::strangers_to_reply(&r.said));
+            let n = to_reply(row);
+            if n > to_reply(was_row) {
                 let what = if n == 1 { "1 comment to answer".to_string() } else { format!("{n} comments to answer") };
-                list.push(Change { what, once: None });
+                list.push(Change { what, once: None, kind: Some(Kind::Said) });
             }
             if row.verdict == "changes_requested" && was_row.verdict != "changes_requested" {
-                list.push(Change { what: "changes asked for".into(), once: None });
+                list.push(Change { what: "changes asked for".into(), once: None, kind: Some(Kind::Said) });
             }
             if pr.mergeable_state.as_deref() == Some("dirty") && was.mergeable_state.as_deref() != Some("dirty") {
-                list.push(Change { what: "conflicts with its base".into(), once: once("dirty") });
+                list.push(Change {
+                    what: "conflicts with its base".into(),
+                    once: once("dirty"),
+                    kind: Some(Kind::Conflict),
+                });
             }
             if can_merge(pr, &row.verdict) && !can_merge(was, &was_row.verdict) {
-                list.push(Change { what: "can merge".into(), once: once("clean") });
+                list.push(Change { what: "can merge".into(), once: once("clean"), kind: None });
             }
         }
         if !list.is_empty() {
-            out.push((row.repo.clone(), pr.number, list));
+            out.push((row.checkout_id.clone(), row.repo.clone(), pr.number, list));
         }
     }
     out
@@ -232,6 +266,7 @@ mod tests {
             base: "main".into(),
             changed: 3,
             to_reply: 0,
+            said: Default::default(),
             error: None,
         }
     }
@@ -242,14 +277,28 @@ mod tests {
             status: "completed".into(),
             conclusion: conclusion.map(str::to_string),
             url: None,
+            at: None,
         }
     }
 
     fn said(before: &CheckoutPr, now: &CheckoutPr) -> Vec<String> {
         changes(std::slice::from_ref(before), std::slice::from_ref(now))
             .into_iter()
-            .flat_map(|(_, _, list)| list.into_iter().map(|c| c.what))
+            .flat_map(|(_, _, _, list)| list.into_iter().map(|c| c.what))
             .collect()
+    }
+
+    #[test]
+    fn a_strangers_comment_is_not_one_for_an_agent_to_answer() {
+        use crate::commands::pr_choose::tests::{note, said as feedback, thread};
+        let before = row("open", "a1", "clean");
+        let mut now = before.clone();
+        now.said = feedback(vec![thread(vec![note("stranger", "u1")])], vec![], vec![note("stranger", "c1")]);
+        now.to_reply = 2;
+        assert!(said(&before, &now).is_empty());
+        now.said.comments.push(note("ana", "c2"));
+        now.to_reply = 3;
+        assert_eq!(said(&before, &now), ["1 comment to answer"]);
     }
 
     #[test]
@@ -311,6 +360,6 @@ mod tests {
         assert!(!fresh(&mut said, Some(key)), "clean, unknown, clean again");
         assert!(fresh(&mut said, None) && fresh(&mut said, None));
         let all = changes(&[row("open", "a1", "unknown")], &[row("open", "a1", "clean")]);
-        assert_eq!(all[0].2[0].once.as_deref(), Some(key));
+        assert_eq!(all[0].3[0].once.as_deref(), Some(key));
     }
 }

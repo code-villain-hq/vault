@@ -1,4 +1,37 @@
 import { emit } from "@tauri-apps/api/event";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { prPermalinkIdentity } from "../lib/pr-permalink";
+import { sortTickets, type TicketSort } from "../lib/ticket-sort";
+import { ticketConnectionScope } from "../lib/tracker";
+import type {
+  TaskTicketLinked,
+  BrowserView,
+  Catchup,
+  CheckoutPrComments,
+  Cleaned,
+  FlowStatus,
+  LogSource,
+  Message,
+  PaneInfo,
+  PhoneStatus,
+  Project,
+  RepoUpdate,
+  StartTo,
+  Synced,
+  TaskView,
+} from "../lib/types";
+import type { Process } from "../lib/types-henchman";
+import { acpAnswers, seedAcp, seedHenchman } from "./acp";
+import { approvalAnswers } from "./approvals";
+import { cardsAnswers } from "./cards";
+import { epicAnswers, seedEpic } from "./epic";
+import { flowAnswers } from "./flows";
+import { henchmanAnswers } from "./henchman";
+import { detailsAnswers } from "./item-details";
+import { lessonsAnswers } from "./lessons";
+import { limitAnswers } from "./limits";
+import { loopAnswers, seedLoop } from "./loop";
+import { mergedAnswers } from "./merged";
 /**
  * The real UI in a plain browser, with the Rust side answered from `world.ts`.
  *
@@ -36,37 +69,7 @@ import { emit } from "@tauri-apps/api/event";
  * A command with no answer here logs "[mock] unanswered" and returns null.
  * That is the cue to add it to `answer` below.
  */
-import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-import { prPermalinkIdentity } from "../lib/pr-permalink";
-import { sortTickets, type TicketSort } from "../lib/ticket-sort";
-import { ticketConnectionScope } from "../lib/tracker";
-import type {
-  TaskTicketLinked,
-  BrowserView,
-  Catchup,
-  CheckoutPrComments,
-  Cleaned,
-  FlowStatus,
-  LogSource,
-  Message,
-  PaneInfo,
-  PhoneStatus,
-  Project,
-  RepoUpdate,
-  StartTo,
-  Synced,
-  TaskView,
-} from "../lib/types";
-import type { Process } from "../lib/types-henchman";
-import { acpAnswers, seedAcp, seedHenchman } from "./acp";
-import { approvalAnswers } from "./approvals";
-import { epicAnswers, seedEpic } from "./epic";
-import { flowAnswers } from "./flows";
-import { henchmanAnswers } from "./henchman";
-import { detailsAnswers } from "./item-details";
-import { lessonsAnswers } from "./lessons";
-import { limitAnswers } from "./limits";
-import { loopAnswers, seedLoop } from "./loop";
+import { lastSent, picked } from "./pr-feedback";
 import { profileAnswers } from "./profiles";
 import { reviewAnswers } from "./review";
 import { routineAnswers } from "./routines";
@@ -812,6 +815,8 @@ const answer: Record<string, Answer> = {
   ...limitAnswers(world.tasks.length > 0),
   // The Henchman's standing orders (§28).
   ...henchmanAnswers(world.tasks.length > 0),
+  ...mergedAnswers(world),
+  ...cardsAnswers(world),
   // Routines (§29): each run a chat in its own room.
   ...routineAnswers(world.tasks.length > 0, (r, room, ask) => {
     const p = newPane({ agentId: r.agent.agent_id, acp: true }, "agent", "chat");
@@ -1147,7 +1152,9 @@ const answer: Record<string, Answer> = {
         : reviewDetailFixture(card);
     return structuredClone({ ...details, repo });
   },
-  github_pr_feedback: () => world.feedback,
+  github_pr_feedback: () => world.feedback.map(picked),
+  last_feedback_sent: () => lastSent,
+  feedback_sent: () => null,
   checkout_branches: () => ["main", "develop"],
   set_checkout_base: (a) => {
     const c = world.tasks.flatMap((t) => t.checkouts).find((x) => x.id === a.checkoutId);

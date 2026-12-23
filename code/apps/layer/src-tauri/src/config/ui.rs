@@ -123,6 +123,16 @@ pub struct UiPrefs {
     /// section and status otherwise say "out of date" until someone clicks.
     #[serde(default = "yes")]
     pub review_after_push: bool,
+    /// Send what reviewers and CI say on a pull request to its task's agent
+    /// (NEWS-1). On by default: pressing Feedback → agent in every task was
+    /// most of what going round them was for.
+    #[serde(default = "yes")]
+    pub send_pr_news: bool,
+    /// Bots whose review threads and check reports may be sent that way
+    /// (NEWS-2), by login. None by default: that an account is a bot says
+    /// what it is, not that anyone here vouches for it.
+    #[serde(default)]
+    pub trusted_bots: Vec<String>,
     /// Have the reviewer draw how the change flows (REVW-27), the Review
     /// tab's Draw a diagram. Off by default: it lengthens every answer.
     #[serde(default)]
@@ -195,6 +205,8 @@ impl Default for UiPrefs {
             spend_less_guard: true,
             keep_awake: false,
             review_after_push: true,
+            send_pr_news: true,
+            trusted_bots: Vec::new(),
             review_diagram: false,
             review_model: REVIEW_MODEL.into(),
             verify_model: VERIFY_MODEL.into(),

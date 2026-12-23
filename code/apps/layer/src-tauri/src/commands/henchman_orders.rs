@@ -356,6 +356,8 @@ mod tests {
             topic: None,
             acp: true,
             loop_said: None,
+            hand_back: None,
+            held: false,
             spared: None,
         }
     }

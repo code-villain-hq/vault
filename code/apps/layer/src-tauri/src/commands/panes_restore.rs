@@ -72,6 +72,7 @@ pub(crate) fn remember_pane(app: &AppHandle, state: &AppState, pane: &PaneInfo, 
         acp: pane.acp,
         session: None,
         on_loop: None,
+        hand_back: None,
         mid_turn: false,
     };
     let live: HashSet<String> = state.ptys.list(None).into_iter().map(|p| p.id).collect();
@@ -115,7 +116,10 @@ fn record(list: &mut Vec<SavedPane>, mut saved: SavedPane, named: Option<String>
         saved.session = named.or(opened_on);
     }
     // Recorded again, the pane keeps the loop it is on (LOOP-11).
-    saved.on_loop = list.iter().find(|p| p.id == saved.id).and_then(|p| p.on_loop.clone());
+    let before = list.iter().find(|p| p.id == saved.id);
+    saved.on_loop = before.and_then(|p| p.on_loop.clone());
+    // And what its agent handed back (HAND-1).
+    saved.hand_back = before.and_then(|p| p.hand_back.clone());
     // Replace rather than append: recording the same pane twice is how a
     // restore that also recorded what it restored doubled this list on every
     // launch.
@@ -320,9 +324,7 @@ pub fn restore_panes(app: &AppHandle) {
         // keeps its entry, to be tried again at the next few launches.
         match replacing(&pane.id, || put_back(app, &state, pane, &mut resumed)) {
             Back::Opened(p) => {
-                if let Some(kept) = &pane.on_loop {
-                    super::loops::resume_loop(app, &state, &p, kept);
-                }
+                super::hand_back::put_back_state(app, &state, &p, pane);
                 // The Henchman hears of it and tells it to go on (HEN-10).
                 if pane.mid_turn {
                     super::henchman_feed::interrupted(&p.id);
@@ -525,6 +527,8 @@ pub struct WaitingPane {
     pub cwd: Option<String>,
     /// What its CLI last called the conversation, where it says.
     pub title: Option<String>,
+    /// Why it stopped (HAND-1): a decision is still the user's to make.
+    pub hand_back: Option<crate::hand_back::HandBack>,
 }
 
 /// The panes waiting to be reopened. Off the command thread: each agent's
@@ -554,6 +558,7 @@ pub(crate) fn waiting_panes_inner(state: &AppState) -> Vec<WaitingPane> {
             kind: p.kind,
             agent_id: p.agent_id,
             cwd: p.cwd,
+            hand_back: p.hand_back,
         })
         .collect()
 }
@@ -610,9 +615,7 @@ pub(crate) fn reopen_waiting_pane_inner(app: &AppHandle, state: &AppState, id: &
             if henchman {
                 forget();
             }
-            if let Some(kept) = &pane.on_loop {
-                super::loops::resume_loop(app, state, &p, kept);
-            }
+            super::hand_back::put_back_state(app, state, &p, &pane);
             Ok(*p)
         }
         Back::Gone(why) => {
@@ -678,8 +681,33 @@ mod tests {
             acp: false,
             session: None,
             on_loop: None,
+            hand_back: None,
             mid_turn: false,
         }
+    }
+
+    fn handed_back() -> crate::hand_back::HandBack {
+        let args = serde_json::json!({ "state": "decision", "text": "Which?", "options": ["A", "B"] });
+        crate::hand_back::HandBack::from_args(&args, code_villain_time::Timestamp::now()).unwrap()
+    }
+
+    #[test]
+    fn a_pane_recorded_again_keeps_what_it_handed_back() {
+        let mut list = vec![SavedPane { hand_back: Some(handed_back()), ..pane("a", "t1", "agent") }];
+        let kept = list[0].hand_back.clone();
+        record(&mut list, pane("a", "t1", "agent"), None, None);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].hand_back, kept);
+    }
+
+    #[test]
+    fn a_hand_back_reads_from_the_config_it_was_written_to() {
+        let saved = SavedPane { hand_back: Some(handed_back()), ..pane("a", "t1", "agent") };
+        let raw = serde_json::to_string(&saved).unwrap();
+        assert_eq!(serde_json::from_str::<SavedPane>(&raw).unwrap().hand_back, saved.hand_back);
+        let old = serde_json::to_string(&pane("a", "t1", "agent")).unwrap();
+        assert!(!old.contains("hand_back"));
+        assert!(serde_json::from_str::<SavedPane>(&old).unwrap().hand_back.is_none());
     }
 
     /// Fourteen open, in the order they were opened: two shells among twelve

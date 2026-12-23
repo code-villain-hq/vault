@@ -515,7 +515,7 @@ const GENERATED_FILES: &[&str] = &[
     super::spec_old::LEGACY_FILE,
     ".mcp.json",
     "PR_DESCRIPTION.md",
-    super::github::FEEDBACK_FILE,
+    super::pr_feedback::FEEDBACK_FILE,
     ".gemini/settings.json",
     "CONFLICTS.md",
     "REVIEW_COMMENTS.md",
@@ -585,6 +585,7 @@ const LEFT_BY_OTHERS: &[&str] = &[".claude/settings.local.json", ".DS_Store"];
 pub(crate) fn is_generated(rel: &str) -> bool {
     GENERATED_FILES.contains(&rel)
         || LEFT_BY_OTHERS.contains(&rel)
+        || super::decisions::is_answer(rel)
         || [super::spec_old::DRAFTS, super::spec::CHECKS, super::review::REVIEWS_DIR]
             .iter()
             .any(|d| rel.starts_with(&format!("{d}/")))
@@ -598,6 +599,11 @@ pub(crate) fn remove_generated(dir: &Path) {
     super::spec_install::remove_written(dir);
     for name in GENERATED_FILES.iter().chain(LEFT_BY_OTHERS) {
         let _ = std::fs::remove_file(dir.join(name));
+    }
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_name().to_str().is_some_and(super::decisions::is_answer) {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
     // The drafts and approvals of a spec kept the old way (`spec_old.rs`: the
     // spec itself was moved to `spec/`, which is kept first), and the last

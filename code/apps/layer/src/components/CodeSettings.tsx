@@ -82,7 +82,20 @@ function ReviewSettings() {
           checked={ui.review_after_push}
           onChange={(v) => void saveUi({ review_after_push: v }, "review")}
         />
+        <Switch
+          label="Send pull request feedback to agents"
+          detail="New review comments, failed checks and conflicts on your pull requests go to the task's agent once it has stopped. Comments by people outside the repository, and by bots you have not approved, wait in Feedback → agent."
+          checked={ui.send_pr_news}
+          onChange={(v) => void saveUi({ send_pr_news: v }, "review")}
+        />
       </div>
+      {ui.send_pr_news && (
+        <TrustedBots
+          key={ui.trusted_bots.join()}
+          bots={ui.trusted_bots}
+          onChange={(trusted_bots) => void saveUi({ trusted_bots }, "review")}
+        />
+      )}
       <div className="row" style={{ marginTop: 12 }}>
         <ReviewModel
           label="Reviews on"
@@ -103,6 +116,32 @@ function ReviewSettings() {
       </p>
       {failedUnder("review")}
     </div>
+  );
+}
+
+/** The bots an agent may be sent the words of (NEWS-2). */
+function TrustedBots({ bots, onChange }: { bots: string[]; onChange: (bots: string[]) => void }) {
+  const [text, setText] = useState(bots.join(", "));
+  const save = () => {
+    const typed = text.split(/[\s,]+/).filter(Boolean);
+    if (typed.join() !== bots.join()) onChange(typed);
+  };
+  return (
+    <label className="col" style={{ marginTop: 12 }}>
+      <span className="muted">Approved bots</span>
+      <input
+        className="ui-field"
+        value={text}
+        placeholder="None. For example: copilot-pull-request-reviewer"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => e.key === "Enter" && save()}
+      />
+      <span className="muted">
+        Their review threads and check reports are sent to agents too. Use the names shown in
+        Feedback → agent, with commas between.
+      </span>
+    </label>
   );
 }
 

@@ -16,6 +16,7 @@ use parking_lot::Mutex;
 
 use crate::acp::Body;
 use crate::config::StandingOrder;
+use crate::hand_back::HandState;
 use crate::pty::{Activity, PaneInfo, PaneKind};
 
 use super::henchman::is_henchman;
@@ -301,9 +302,14 @@ const RESTORED: &str =
     "[villain-layer · restored] Layer quit in the middle of your turn, and you are back. Go on where you were.";
 
 /// Finished a turn and waiting: not at a permission question or a notice,
-/// which only the user answers (HEN-9).
+/// which only the user answers (HEN-9), nor with a decision for them
+/// (HAND-1): the Henchman answering it too would send the agent two answers.
 fn finished(p: &PaneInfo) -> bool {
-    p.kind == PaneKind::Agent && p.running && p.activity == Activity::Done && p.notice.is_none()
+    !crate::hand_back::decides(p)
+        && p.kind == PaneKind::Agent
+        && p.running
+        && p.activity == Activity::Done
+        && p.notice.is_none()
 }
 
 fn busy(state: &AppState, henchman: &PaneInfo) -> bool {
@@ -328,6 +334,12 @@ fn stopped(state: &AppState, p: &PaneInfo, why: Why) -> Stopped {
     let (said, asks, error) = p.acp.then(|| state.ptys.acp_with_bodies(&p.id, read).ok()).flatten().unwrap_or_default();
     // A loop that handed its agent back says how it ended (LOOP-8).
     let said = p.loop_said.clone().map(|l| format!("(its loop: {l})")).or(said);
+    // Its own word on why it stopped, which a terminal's output is not.
+    let said = match &p.hand_back {
+        Some(h) if h.state == HandState::Waiting => Some(format!("it waits: {}", h.text)),
+        Some(h) if h.state == HandState::Done => Some(format!("it is done: {}", h.text)),
+        _ => said,
+    };
     Stopped { pane_id: p.id.clone(), name, why, said, asks, error }
 }
 
@@ -413,12 +425,16 @@ const WHAT_TO_DO: &str = concat!(
     "- It asks something the ticket, its pull request, the code, my earlier words or plain ",
     "sense settle (whether to save notes, which of two close numbers, whether to carry on): ",
     "decide, and tell it with pane_tell. Never pass such a question on to me.\n",
-    "- It asks nothing and stopped with steps of its own plan left: tell it \"go on\". Put back ",
+    "- An agent in a task says why it stopped, and Layer has asked one that did not. A chat ",
+    "that asks nothing and stopped with steps of its own plan left: tell it \"go on\". A ",
+    "decision an agent waits for (work_overview says so) is mine, and I have it: leave it. Put back ",
     "after Layer quit, or its turn ended on an error a retry fixes (overloaded, a rate limit, a ",
     "lost connection): tell it to go on where it was. Three times in a row at most; then it is ",
     "stuck.\n",
     "- It exited by itself: restart it with pane_restart, then tell it to go on. If it exits ",
     "again, it is stuck.\n",
+    "- Layer sends a task's agent new comments, failed checks and conflicts itself, unless I ",
+    "turned that off. What you are told of a pull request, no agent was told.\n",
     "- Its pull request's checks failed, or it has comments to answer, changes asked for or a ",
     "conflict: put the task's agent on it with task_work, saying what to fix, unless its agent ",
     "works already. A check that fails for a cause outside the task (the CI environment down, ",
@@ -513,6 +529,8 @@ mod tests {
             topic: None,
             acp: false,
             loop_said: None,
+            hand_back: None,
+            held: false,
             spared: None,
         }
     }
@@ -549,6 +567,20 @@ mod tests {
         shell.kind = PaneKind::Shell;
         let panes = [pane("q", Activity::Asking), pane("i", Activity::Idle), limited, shell];
         assert!(feed.newly_finished(panes.iter(), |_| true).is_empty());
+    }
+
+    fn handed_back(state: &str, text: &str) -> Option<crate::hand_back::HandBack> {
+        let args = serde_json::json!({ "state": state, "text": text });
+        crate::hand_back::HandBack::from_args(&args, code_villain_time::Timestamp::now()).ok()
+    }
+
+    #[test]
+    fn a_decision_is_the_users_and_is_not_told_to_the_henchman() {
+        let mut feed = HenchmanFeed::default();
+        feed.newly_finished(std::iter::empty(), |_| true);
+        let with = |id: &str, state: &str| PaneInfo { hand_back: handed_back(state, "x"), ..pane(id, Activity::Done) };
+        let panes = [with("a", "decision"), with("b", "done"), with("c", "waiting")];
+        assert_eq!(ids(feed.newly_finished(panes.iter(), |_| true)), ["b", "c"]);
     }
 
     #[test]

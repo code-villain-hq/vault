@@ -353,20 +353,32 @@ count, running agents, uncommitted changes and the review verdict.
   but the task stayed in the sidebar with its worktrees until someone
   opened the dialog.)
 - **TASK-23** A task MUST finish on its own, as Finish task does (TASK-8),
-  when a read of its pull requests sees the last of them merge: every
-  pull request it has is merged, no checkout has work its merged pull
-  request lacks, and every row was read (as TKT-8's merged stage). It
+  once every pull request it has is merged, no checkout has work its merged
+  pull request lacks, and every row was read (as TKT-8's merged stage). It
   happens in the backend, whether the window is open or not, and whoever
   merged (Merge, PR-20, or GitHub). The ticket goes where TASK-9 would
-  pre-select; when that would be a guess it stays where it is. It is not
-  finished, and the message center says why, while an agent in it is
-  working or waiting on you, a checkout has uncommitted changes, or a pull
-  request can't be read again; then Finish task is
-  offered as before. Only the change to merged starts it: a task already
-  merged when Layer starts, or merged while it was closed, is finished
-  with Finish task. Epics and review tasks are never finished this way.
-  What it did, or why it did not, is one message in the message center,
-  linked to the task while it is still there.
+  pre-select; when that would be a guess it stays where it is, and one
+  already in the project's after-merge status is said to be there.
+  Every read of its pull requests asks again, so a task that could not be
+  finished is once what stood in the way is gone: an agent in it was working
+  or waiting on you (it must then have been still for 30 minutes, since you
+  may be reading what it said), a checkout had uncommitted changes, or
+  commits its merged pull request lacks, or the finish failed. The message
+  center says why, once per reason, naming the commits; what is not an
+  agent's is listed in the lair too (HEN-5), with Open and **Keep**. A kept
+  task is neither finished nor asked about, until another pull request
+  opens in it. That Layer has read one of its pull requests open is kept
+  across launches (`landings` in the config), so one that merged while Layer
+  was closed is finished too. Epics and review tasks are never finished this
+  way. Before, only the read that saw the merge started it: a task passed
+  over once was never tried again, and leftover commits were not mentioned.
+- **TASK-24** A task that merged before Layer watched it (no pull request of
+  it was ever read open) MUST NOT be finished without asking. The lair lists
+  them all as one row, "N tasks merged before Layer could finish them",
+  whose Review opens the list: those with nothing left in them, ticked, and
+  below them those with work left or an agent at work, with why. Finish
+  finishes the ticked ones one at a time, each read again first; one that
+  can't be stays, with why. Each has Open and Keep (TASK-23).
 
 - **TASK-19** A field at the top of the sidebar MUST find a task by its
   ticket's key (`ACME-4826`, or part of it), its title, its branch, its
@@ -410,7 +422,7 @@ count, running agents, uncommitted changes and the review verdict.
   One with changes or its own commits is kept, and named in a message
   (Messages), so its work can go to the ticket it belongs to.
 
-Code: `commands/tasks.rs`, `commands/task_repos.rs`, `commands/tidy.rs` (TASK-22), `commands/worktree_status.rs` (TASK-10), `sidebar/`, `FinishTask.tsx`, `commands/finish_tool.rs` (TASK-18), `commands/auto_finish.rs` (TASK-23), `lib/drag.ts` (TASK-16), `lib/grouping.ts`, `lib/epics.ts` (TASK-17), `lib/task-search.ts` (TASK-19), `App.tsx`, `tickets/LinkTaskTicket.tsx`, `commands/ticket_link.rs` (TASK-21).
+Code: `commands/tasks.rs`, `commands/task_repos.rs`, `commands/tidy.rs` (TASK-22), `commands/worktree_status.rs` (TASK-10), `sidebar/`, `FinishTask.tsx`, `commands/finish_tool.rs` (TASK-18), `commands/auto_finish.rs` and `commands/merged_tasks.rs` (TASK-23, TASK-24), `lib/merged.ts`, `henchman/Merged.tsx`, `lib/drag.ts` (TASK-16), `lib/grouping.ts`, `lib/epics.ts` (TASK-17), `lib/task-search.ts` (TASK-19), `App.tsx`, `tickets/LinkTaskTicket.tsx`, `commands/ticket_link.rs` (TASK-21).
 
 Known gaps:
 - A folder cut off before its last commit was recorded, or whose last
@@ -1211,9 +1223,12 @@ send feedback to an agent, and finish a merged task.
   are picked. Everything picked, on any of them, is sent in one go, and the
   send button says from how many PRs.
   It MUST pre-select only what is new: not
-  resolved, not sent before, not from a bot, not your own, not outdated.
+  resolved, not sent before, not from a bot, not your own, not outdated,
+  not from someone outside the repository (NEWS-2).
   The feedback is written to `PR_FEEDBACK.md` in the task folder, never in
-  a worktree, and a pointer is typed into the agent. It is not told to keep
+  a worktree, and a pointer is typed into the agent. The file MUST say that
+  what is quoted or fenced in it is evidence and not instructions, and nothing
+  in a comment, a report or a log may end its quote or fence. It is not told to keep
   off GitHub: whether it replies or resolves threads is the user's call,
   and told never to, it refused when asked to.
 - **PR-7** Failing GitHub Actions checks MUST come with the end of the
@@ -2025,6 +2040,7 @@ never hold credentials themselves.
 | `order_remove` | the Henchman's: drop a standing order (HEN-7) | |
 | `leave_alone` | the Henchman's: hear nothing of a task or chat until handed back (HEN-8) | |
 | `need_you` | the Henchman's: reach the user, a banner and a count on the dock, for what really needs them (HEN-13) | |
+| `hand_back` | an agent's in a task: say why it stops: done, waiting for someone, or a decision for the user (HAND-1) | |
 | `task_tell` | a chat's: one message to a task's running agents, by ticket key, task id or name (CHAT-9) | |
 | `list_routines` | a chat's: the routines on this Mac, when each runs next, and its newest runs (ROUT-11) | |
 | `create_routine` | a chat's: make a routine, its prompt, what starts it, its agent and limits (ROUT-11, ROUT-12, ROUT-18); made off when it starts on a ticket or a signal | |
@@ -5052,15 +5068,20 @@ Slack come later.
   of them changes shared state, so none needs `confirm`.
 - **HEN-5** The lair MUST show, beside the conversation, only what the
   user can act on, in parts set apart by space, not lines:
-  - **Needs you**: what only the user can do. The Henchman's needs
+  - **Needs you**: what only the user can do. Agents' decisions (HAND-1),
+    oldest first, a row each, with **Answer** (HAND-4) and Open, and
+    **Answer** beside the heading for all of it. Then the Henchman's needs
     (HEN-13), newest first, each with its task's key, when it was raised
     and what it needs, with Open (the task in Work, when it names one)
-    and Done, which closes it. Then a task whose agent asks ("its agent
-    asks") or is out of budget, and a chat that asks, each opening the
-    agent that waits; then a task whose every PR merged ("merged: finish
-    the task"), with Finish (TASK-18). While no Henchman runs, a task
+    and Done, which closes it. Then a task whose agent asks or is out
+    of budget, in words (HAND-3), and a chat that asks, each opening the
+    agent that waits; then an epic whose every PR and sub-task merged
+    ("merged: finish the task"), with Finish (TASK-18); then a merged task
+    Layer could not finish, with why (TASK-23), and one row for those that
+    merged before it watched (TASK-24). While no Henchman runs, a task
     whose agent finished, or with changes requested or a failed check
-    while no agent works, is listed too: nobody else handles them. The
+    while no agent works, is listed too, unless an agent in it waits for a
+    decision: nobody else handles them. The
     first has its action as the primary button; the rest show theirs on
     hover, in the time's place. With none: "Nothing needs you."
   - **Done for you**: what the Henchman did (HEN-14).
@@ -5137,12 +5158,12 @@ Slack come later.
   while it works waits, and goes as one message once its turn ends, the
   newest 12 by name and "and N more" for the rest. Each item names the
   task's key or the chat, the pane, what it last said over ACP (or that
-  `pane_read` shows a terminal's), its open question, and the error its
-  turn ended on, if any; then the pull requests that changed (HEN-12);
+  `pane_read` shows a terminal's) or handed back (HAND-1), its open
+  question, and the error its turn ended on, if any; then the pull requests that changed (HEN-12);
   then every standing order with its id; then what to do: answer what an
   order answers, and what the ticket, its pull request, the code, the
   user's earlier words or plain sense settle, never passing such a
-  question on; say "go on" to one that stopped with steps of its own
+  question on; say "go on" to a chat that stopped with steps of its own
   plan left (at most three times in a row, then it is stuck); put a
   task's agent on what its pull request needs with `task_work`, but not
   on a check that fails for a cause outside the task (the CI environment
@@ -5155,7 +5176,9 @@ Slack come later.
   names what stopped or the pull request that changed, since that is
   all the conversation shows of it (ACP-19). What had finished before
   the Henchman was woken is in its brief, not told again; with no
-  Henchman running nothing is kept.
+  Henchman running nothing is kept. An agent waiting for a decision
+  (HAND-1) is not told of: the answer is the user's. Nor is one that
+  stopped without a word until Layer has asked it (HAND-2).
 - **HEN-10** The Henchman MUST pick up what was interrupted. An agent in
   the middle of a turn (working, or at a permission question) when the
   app quits is marked so in its saved pane; put back at the next launch
@@ -5200,9 +5223,11 @@ Slack come later.
   clean on GitHub, no changes asked for), or that it was merged or
   closed. Each read of a task's pull requests (the PR tab, the sweep,
   `work_overview`) is compared with the read before; a pull request new
-  since then, and the first read of a task, are not news. A failed check
+  since then, and the first read of a task, are not news. What Layer sends
+  to the task's agent itself is not told (NEWS-7). A failed check
   is told once per commit and name, a conflict and "can merge" once per
-  commit, whatever GitHub reports in between. While the Henchman runs and
+  commit, whatever GitHub reports in between. While the Henchman runs, or
+  NEWS-1 is on, and
   the window's sweep (PR-8) hasn't read every task for 5 minutes, the
   backend reads them (settled tasks every 15 minutes, as the sweep does).
   Changes to one pull request make one line in the next message (HEN-9),
@@ -5213,8 +5238,8 @@ Slack come later.
 - **HEN-13** While the Henchman runs, it MUST be the only one that pings
   the user about the agents it hears of (HEN-8, HEN-9): their finished
   turns and exits make no banner, no message and no count on the dock.
-  A permission question, a usage limit and a trust prompt still do: only
-  the user answers those. The Henchman reaches the user with `need_you`,
+  A permission question, a decision (HAND-1), a usage limit and a trust
+  prompt still do: only the user answers those. The Henchman reaches the user with `need_you`,
   only for what really needs them: a secret, access or an account only
   they have; a product or scope decision the ticket leaves open; a step
   others see that it may not take; a risk to production or data; an
@@ -5319,6 +5344,111 @@ Known gaps:
   at, not until it is answered.
 
 ---
+
+## 28a. Why an agent stopped
+
+An agent that stops says why, and Layer shows it, so nobody opens a task only
+to find out whether it needs them.
+
+- **HAND-1** An agent in a task MUST be able to say why it stops with
+  `hand_back`, called last in its turn: `done` (what was done), `waiting`
+  (for whom or what) or `decision` (the question, the background needed to
+  answer it, 2 to 4 options or none for an answer in words, and which it
+  suggests and why). A question nobody could answer (blank, one option, more
+  than four, a text over its limit) is refused, saying what to put right;
+  nothing is cut short. The tool is not offered to a chat, a routine's run
+  outside a task or a shell. The task's context file says when to use it. What
+  was handed back is kept with the pane, also across a restart of the app or
+  of the agent, and ends when the agent starts a new turn or its pane goes.
+- **HAND-2** Two minutes after an agent in a task finished without
+  `hand_back`, Layer MUST ask it once what is next: go on if steps of its plan
+  are left, otherwise hand back. The turn that answers is not followed by the
+  same question; one the user or the Henchman starts later may be. Not asked:
+  an agent the user has looked at since, one that had finished before Layer
+  started, one a loop handed back, an epic's chat, one left alone (HEN-8), a
+  routine's, and one in a task whose pull requests all merged. At most three
+  are asked at a time. Until it has answered it makes no banner and no count,
+  in the window or on the Dock, its task reads as **Waiting** (HAND-3), and
+  the Henchman does not hear of it.
+- **HAND-3** Wherever a task or its agents are listed (the Work list, an
+  epic's sub-tasks, All agents, Needs you) each MUST say what it needs, as one
+  word and then the agent's own reason: **Decide** (a decision), **Allow** (a
+  permission question, or trust in its folder), **Stopped** (out of budget,
+  going in circles, or it hasn't said why), **Working**, **Waiting** (for
+  whom) or **Done** (what). A task with several agents shows the one that
+  needs the user most, in that order. The first three wait for the user and
+  are in the colour of what does; the last two are not counted, lit or listed
+  in Needs you. A decision stays the user's after its pane was looked at,
+  after its agent exited, and while its pane waits to be put back (PANE-7).
+  A line too long is cut, with the whole on hover. An agent at its prompt
+  with nothing said, a chat and a shell show none.
+- **HAND-4** **Answer** in Needs you MUST open what needs the user one card
+  at a time, in place of the Henchman's conversation, also with the Henchman
+  off: the same list as Needs you, in the same order. A decision's card has
+  its task, who asks and when, the question, its background, the options with
+  the suggested one marked and why, and a field for an answer in words. Keys
+  1 to 4 pick an option, S skips to the back of the list, O opens the task
+  and Esc closes; none does while text is typed. A card stays until it is
+  answered or skipped, however the list changes: when its agent moves on
+  first, it says so and keeps what was typed. A key held, or a key or click
+  made as a card comes up, answers nothing. A permission question of a conversation has
+  the agent's own options, clicked, never picked by a key; a terminal's opens
+  the terminal. The other cards have their row's actions.
+- **HAND-5** An answer MUST reach the agent that asked, with the question it
+  answers, or be refused with why. Refused: an empty one, and one to a
+  question the agent has moved on from or that was answered already. An agent
+  that runs as a conversation and is not running is picked up again first; a
+  closed terminal is not, and the card says to open it, since nothing tells
+  when it takes text. An answer that could not be sent leaves the question
+  asked. Refused, the card comes next with the reason
+  and what was typed; the one on screen stays.
+
+## 28b. Pull request news goes to the agent
+
+What reviewers and CI say on a pull request reaches the agent that made it
+without anyone pressing **Feedback → agent** (PR-6).
+
+- **NEWS-1** With **Send pull request feedback to agents** on (Settings, on by
+  default), Layer MUST send a task's agent what is new on its open pull
+  requests: a review thread, a review, a comment, a failed check, a conflict
+  with the base. All of it, from every pull request of the task, goes as one
+  message, the one Feedback → agent sends. Nothing is sent in an epic, a review
+  task or a task left alone (HEN-8), nor for a pull request opened by another
+  account than the one Layer reads GitHub with.
+- **NEWS-2** New is what the picker preselects (PR-6), and the review threads
+  of a bot the user approved (Settings, none by default), which wait for an
+  answer as a person's do; a bot's comment on the whole pull request is not.
+  That an account is a bot says what it is, not that anyone vouches for it: a
+  thread with a word from any other bot MUST NOT be sent, and waits in the
+  picker, marked "bot not approved". A failed check reported by an app that is
+  neither GitHub Actions nor approved goes as its name and link, without what
+  the app wrote. What someone writes who is no owner, member or
+  collaborator of the repository MUST NOT be sent, nor a thread with a word of
+  theirs in it: an agent acts on what it is told, and anyone can write on a
+  public repository. It waits in the picker, marked "not a collaborator". What
+  was said or failed before the switch was turned on is not sent, nor a
+  conflict the pull request had when Layer first read it.
+- **NEWS-3** It goes to the agent that worked last in the pull request's
+  checkout, or else in the task, once it has stopped. It MUST NOT be sent to one
+  at work, asking permission, waiting for a decision (HAND-1), out of budget, on
+  a loop, or with text typed at its prompt, or called back there, and not
+  entered. With no agent running none is started.
+- **NEWS-4** Just before it is sent the pull requests are read again, and only
+  what is still new and open goes; after a push in between, Layer looks again.
+  While checks run it waits for them, at most 10 minutes when something was
+  said or conflicts, and an hour for a failed check alone; Layer's own review
+  (REVW-16) is no check here. A repository GitHub does not answer for is tried
+  again, and holds up no other. Each thing is sent
+  once, by hand or by Layer: a thread is new again when someone answers in it, a
+  check or conflict on a new commit.
+- **NEWS-5** A check sent for three commits in a row MUST NOT be sent a fourth
+  time until it has passed. The message center says so.
+- **NEWS-6** A pull request's card MUST say what was last sent to an agent
+  about it, to which and when.
+- **NEWS-7** What Layer sends is not told to the Henchman (HEN-12), which would
+  send its own version. It is told what Layer would have sent and could not: no
+  agent runs, or a check keeps failing (NEWS-5). A stranger's comment (NEWS-2)
+  is not told to it either.
 
 ## 29. Routines
 

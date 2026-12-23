@@ -4,6 +4,7 @@
  * reaches the backend.
  */
 import { githubPrRepo } from "./github-source";
+import { decides, settled } from "./hand-back";
 import type {
   AgentStatus,
   AuthoredPr,
@@ -59,6 +60,7 @@ export function paneState(pane: PaneInfo): { label: string; dot: string } {
     };
   }
   if (pane.kind === "shell") return { label: "shell", dot: "live" };
+  if (decides(pane)) return { label: "needs you — a decision", dot: "idle" };
   switch (pane.activity) {
     case "working":
       return { label: "working", dot: "live" };
@@ -66,6 +68,8 @@ export function paneState(pane: PaneInfo): { label: string; dot: string } {
       return { label: "needs you — asking permission", dot: "idle" };
     // A chat that has answered is waiting as a chat does, not for you.
     case "done":
+      // It said it is done, or who is next: not you (HAND-3).
+      if (settled(pane) || pane.held) return { label: "finished", dot: "" };
       return pane.task_id === CHAT_TASK_ID
         ? { label: "your turn", dot: "" }
         : { label: "finished — your turn", dot: "idle" };
@@ -86,7 +90,8 @@ export function showsFolded(p: PaneInfo, active: string | null): boolean {
 /**
  * An agent that needs you — what the dock icon counts.
  *
- * The same rule as the backend's: asking, or finished and not yet seen. A
+ * The same rule as the backend's: asking, waiting for a decision, or finished
+ * and not yet seen without having said it is done or who is next. A
  * chat that has finished is not news — sitting at its prompt is what it is
  * for — but one asking permission is as stuck as any other.
  */
@@ -94,7 +99,9 @@ export function needsYou(pane: PaneInfo): boolean {
   return (
     pane.kind === "agent" &&
     pane.running &&
-    (pane.activity === "asking" || (pane.activity === "done" && pane.task_id !== CHAT_TASK_ID))
+    (pane.activity === "asking" ||
+      decides(pane) ||
+      (pane.activity === "done" && pane.task_id !== CHAT_TASK_ID && !settled(pane) && !pane.held))
   );
 }
 

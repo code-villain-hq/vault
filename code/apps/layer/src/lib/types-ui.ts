@@ -44,6 +44,10 @@ export interface UiPrefs {
   keep_awake: boolean;
   /** Layer's review starts by itself after a push to a branch with an open PR (REVW-12). */
   review_after_push: boolean;
+  /** Send what reviewers and CI say to the task's agent (NEWS-1). */
+  send_pr_news: boolean;
+  /** Bots whose review threads may be sent that way, by login (NEWS-2). */
+  trusted_bots: string[];
   /** Draw a diagram on the Review tab (REVW-27). */
   review_diagram: boolean;
   review_model: string;

@@ -10,6 +10,7 @@ import { goTo } from "./lib/goto";
 import { useLair } from "./lib/henchman-lair";
 import { useOrders } from "./lib/henchman-orders";
 import { useItemDetails } from "./lib/item-details-watcher";
+import { useMergedWatch } from "./lib/merged";
 import { useReviews } from "./lib/reviews";
 import { useRoutines } from "./lib/routines";
 import { useSignals } from "./lib/signals";
@@ -600,6 +601,8 @@ export function Watchers() {
       void p.then((un) => un());
     };
   }, []);
+
+  useMergedWatch();
 
   // Routines and their runs (§29): each change carries them whole.
   useEffect(() => {
