@@ -458,13 +458,13 @@
 }
 .map-name {
   fill: var(--fg);
-  font-size: 12px;
+  font-size: var(--type-ui-small-size);
   font-weight: 600;
   pointer-events: none;
 }
 .map-sub {
   fill: var(--muted);
-  font-size: 10px;
+  font-size: var(--type-ui-small-size);
   pointer-events: none;
 }
 .map-box.faded,

@@ -260,10 +260,10 @@ export function ServiceMap({
               >
                 <rect x={b.x} y={b.y} width={BOX_W} height={BOX_H} rx={8} />
                 <text className="map-name" x={b.x + BOX_W / 2} y={b.y + 20} textAnchor="middle">
-                  {short(s.name, 22)}
+                  {short(s.name, 20)}
                 </text>
                 <text className="map-sub" x={b.x + BOX_W / 2} y={b.y + 35} textAnchor="middle">
-                  {short(s.repo ?? s.kind, 26)}
+                  {short(s.repo ?? s.kind, 22)}
                 </text>
               </g>
             );
