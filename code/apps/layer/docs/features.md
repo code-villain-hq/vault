@@ -5400,14 +5400,19 @@ to find out whether it needs them.
   and what was typed; the one on screen stays.
 
 - **HAND-6** A card MUST be answerable in words where it is, unless it has
-  options of its own or nobody can take them: what the Henchman needs
-  (HEN-13) is answered to the Henchman, with the question, which closes it;
-  an agent or chat that stopped is answered itself. An answer that cannot be
-  sent (the Henchman is not running, the agent is at work) says why, and the
-  card stays. When the user opens a need's task from its card and sends its
-  agent something there, that is the answer: the card goes, and the next one
-  is up when they come back. Before, these cards had only Open and Done, so
-  every one of them meant opening a session.
+  options of its own or nobody can take them. What the Henchman needs (HEN-13)
+  is answered to the Henchman, with the question, which closes it; an answer
+  given during its turn is kept, across a restart too, and sent when the turn
+  ends. An agent in a task that stopped is answered itself, under the end of
+  what it last said. An answer that cannot be sent (the Henchman is not
+  running, the agent is at work, something is typed at its prompt) says why,
+  and the card stays. Each time an agent stops is a new card, with nothing
+  typed on it.
+  When the user opens a need's task from its card and sends its agent a
+  message there, that is the answer: the card goes, and the next one is up
+  when they come back. An Enter on an empty prompt or at a permission question
+  is not one, nor is anything sent after they came back to the cards. Before,
+  these cards had only Open and Done, so every one meant opening a session.
 
 ## 28b. Pull request news goes to the agent
 

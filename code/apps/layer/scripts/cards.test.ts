@@ -175,6 +175,16 @@ describe("which cards take an answer in words (HAND-6)", () => {
     expect(answers(wait({ activity: "done" }))).toBe("agent");
   });
 
+  test("each time an agent stops is a card of its own, and so is each agent", () => {
+    const id = (over: Partial<PaneInfo>, name = "p") => {
+      return ids({ panes: [pane(name, "a", over)] })[0];
+    };
+    const first = id({ activity: "done", activity_since: "2026-01-01T10:00:00Z" });
+    expect(first).toBeDefined();
+    expect(id({ activity: "done", activity_since: "2026-01-01T11:00:00Z" })).not.toBe(first);
+    expect(id({ activity: "done", activity_since: "2026-01-01T10:00:00Z" }, "q")).not.toBe(first);
+  });
+
   test("one at a terminal's question, out of budget, exited or merged takes none", () => {
     expect(answers(wait({ activity: "asking" }))).toBeNull();
     expect(answers(wait({ activity: "done", notice: "usage_limit" }))).toBeNull();

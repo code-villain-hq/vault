@@ -16,6 +16,8 @@ interface Answering {
   skipped: string[];
   /** Half-written answers, by card. */
   typed: Record<string, string>;
+  /** Answered, and on its way: off the list until the pane list says the same. */
+  sent: ReadonlySet<string>;
   /** The Henchman's need whose task was opened from its card. */
   away: { need: string; task: string } | null;
   start: (card: string | null) => void;
@@ -23,6 +25,10 @@ interface Answering {
   show: (card: string | null) => void;
   skip: (card: string) => void;
   type: (card: string, words: string) => void;
+  /** On its way, or refused and back in the list with its words. */
+  sending: (card: string, on: boolean) => void;
+  /** Taken: its words are not for anything else. */
+  taken: (card: string) => void;
   leave: (away: { need: string; task: string } | null) => void;
 }
 
@@ -32,6 +38,7 @@ export const useAnswering = create<Answering>((set) => ({
   shown: null,
   skipped: [],
   typed: {},
+  sent: new Set(),
   away: null,
   start: (shown) =>
     set((s) => ({ open: true, opened: s.opened + 1, shown, skipped: [], away: null })),
@@ -40,6 +47,17 @@ export const useAnswering = create<Answering>((set) => ({
   skip: (card) =>
     set((s) => ({ shown: null, skipped: [...s.skipped.filter((id) => id !== card), card] })),
   type: (card, words) => set((s) => ({ typed: { ...s.typed, [card]: words } })),
+  sending: (card, on) =>
+    set((s) => {
+      const sent = new Set(s.sent);
+      if (on) sent.add(card);
+      else sent.delete(card);
+      return on ? { sent, shown: null } : { sent };
+    }),
+  taken: (card) =>
+    set((s) => ({
+      typed: Object.fromEntries(Object.entries(s.typed).filter(([id]) => id !== card)),
+    })),
   leave: (away) => set({ away }),
 }));
 
@@ -51,8 +69,10 @@ export function replied(paneId: string) {
   const { away, leave } = useAnswering.getState();
   if (!away) return;
   const pane = useStore.getState().panes.find((p) => p.id === paneId);
-  if (pane?.kind !== "agent" || pane.task_id !== away.task) return;
+  if (pane?.kind !== "agent") return;
   leave(null);
+  // They went on to something else.
+  if (pane.task_id !== away.task) return;
   void api
     .henchmanNeedDone(away.need)
     .then((lair) => useLair.getState().set(lair))

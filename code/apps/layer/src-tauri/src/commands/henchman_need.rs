@@ -23,7 +23,7 @@ use crate::target::Target;
 
 use super::henchman::is_henchman;
 use super::henchman_feed::Heard;
-use super::henchman_lair::{change, task_named, Lair};
+use super::henchman_lair::{change, did, put_back, take_answered, task_named, Lair};
 use super::henchman_tools::cut;
 use super::panes::CHAT_TASK_ID;
 use super::AppState;
@@ -34,6 +34,8 @@ const AGAIN: Duration = Duration::from_secs(12 * 60 * 60);
 /// about what isn't the user's, and the rest waits in its conversation.
 const PER_HOUR: usize = 6;
 const HOUR: Duration = Duration::from_secs(60 * 60);
+/// How much of one closed its line in Done for you quotes.
+const QUOTES: usize = 80;
 /// How much of a need a banner says.
 const SAYS: usize = 240;
 /// The most a need may hold: the user answers it from its card, so it is
@@ -57,6 +59,10 @@ pub struct Need {
     #[serde(default)]
     pub key: Option<String>,
     pub text: String,
+    /// What the user answered, until the Henchman is told (HAND-6): it may be
+    /// in the middle of a turn, and stopping that drops what waits behind it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
     /// The user has looked at the Henchman's conversation since it was
     /// raised: it no longer counts on the dock, but stays in the lair.
     #[serde(default)]
@@ -105,6 +111,11 @@ struct Needs {
 impl Needs {
     const fn new() -> Self {
         Needs { new: Vec::new(), said: VecDeque::new() }
+    }
+
+    fn forget(&mut self, need: &Need) {
+        let words = words(&need.body());
+        self.said.retain(|(w, _)| *w != words);
     }
 
     fn raise(&mut self, need: Need, now: Instant) -> Result<()> {
@@ -176,6 +187,7 @@ pub(crate) fn need_you(
         task_id,
         key: Some(key).filter(|k| !k.is_empty()),
         text,
+        answer: None,
         seen: false,
     };
     NEEDS.lock().raise(need.clone(), Instant::now())?;
@@ -197,8 +209,8 @@ fn whole(text: &str) -> Result<String> {
     }
 }
 
-/// The user answers a need from its card (HAND-6): the Henchman that raised
-/// it is told, and it closes.
+/// The user answers a need from its card (HAND-6). Kept with the need, on
+/// disk, until the Henchman that raised it is told.
 #[tauri::command]
 pub async fn answer_need(app: AppHandle, id: String, answer: String) -> Result<Lair> {
     let handle = app.clone();
@@ -207,31 +219,42 @@ pub async fn answer_need(app: AppHandle, id: String, answer: String) -> Result<L
         if answer.is_empty() {
             return Err(Error::Other("An answer needs words.".into()));
         }
-        // Taken before it is sent, so a second click finds nothing to answer.
-        let need = change(&handle, state, |lair| {
-            let need = lair.take_need(&id);
-            let taken = need.is_some();
-            (need, taken)
-        })
-        .ok_or_else(|| Error::Other("It is settled already. Nothing was sent.".into()))?;
-        let sent = super::henchman::running(state)
-            .ok_or_else(|| Error::Other("The Henchman is not running: wake it first, or open the task.".into()))
-            .and_then(|h| state.ptys.submit(&h.id, &reply(&need, answer)));
-        Ok(match sent {
-            Ok(()) => change(&handle, state, |lair| (lair.clone(), false)),
-            Err(e) => {
-                change(&handle, state, |lair| {
-                    lair.put_back(need);
-                    ((), true)
-                });
-                return Err(e);
-            }
-        })
+        let henchman = super::henchman::running(state)
+            .ok_or_else(|| Error::Other("The Henchman is not running: wake it first, or open the task.".into()))?;
+        let kept = change(&handle, state, |lair| {
+            let need = lair.needs.iter_mut().find(|n| n.id == id && n.answer.is_none());
+            let found = need.map(|n| (n.answer, n.seen) = (Some(answer.to_string()), true)).is_some();
+            (found, found)
+        });
+        if !kept {
+            return Err(Error::Other("It is settled already. Nothing was sent.".into()));
+        }
+        if !super::henchman_feed::busy(state, &henchman) {
+            deliver(state, &henchman);
+        }
+        Ok(change(&handle, state, |lair| (lair.clone(), false)))
     })
     .await
 }
 
-fn reply(need: &Need, answer: &str) -> String {
+/// Tell the Henchman what the user answered; whether there was anything. Only
+/// while it is between turns.
+pub(super) fn deliver(state: &AppState, henchman: &PaneInfo) -> bool {
+    let answered = take_answered(state);
+    if answered.is_empty() {
+        return false;
+    }
+    let told = answered.iter().map(reply).collect::<Vec<_>>().join("\n\n");
+    if let Err(e) = state.ptys.submit(&henchman.id, &told) {
+        eprintln!("villain-layer: the Henchman could not be told an answer, and will be: {e}");
+        put_back(state, answered);
+        return false;
+    }
+    true
+}
+
+fn reply(need: &Need) -> String {
+    let answer = need.answer.as_deref().unwrap_or_default();
     format!(
         "[villain-layer · the user's answer] You asked the user: \"{}\" Their answer: {answer}\n\nAct on it. What \
          an agent needs of it, pass on in the user's words. It is closed in the lair.",
@@ -239,30 +262,32 @@ fn reply(need: &Need, answer: &str) -> String {
     )
 }
 
-/// The `need_done` tool: a need the Henchman raised is settled.
+/// The `need_done` tool: a need the Henchman raised is settled. Listed in
+/// Done for you, and may be raised again: it may have been wrong.
 pub(crate) fn need_done(app: &AppHandle, state: &AppState, id: &str) -> Result<Value> {
-    let closed = change(app, state, |lair| {
-        let closed = lair.take_need(id).is_some();
-        (closed, closed)
-    });
-    if closed {
-        Ok(json!({ "closed": true }))
-    } else {
-        Err(Error::NotFound("no open need has that id: work_overview lists them".into()))
-    }
+    let need = change(app, state, |lair| {
+        let need = lair.needs.iter().any(|n| n.id == id && n.answer.is_none()).then(|| lair.take_need(id)).flatten();
+        let closed = need.is_some();
+        (need, closed)
+    })
+    .ok_or_else(|| Error::NotFound("no open need has that id: work_overview lists them".into()))?;
+    NEEDS.lock().forget(&need);
+    did(app, state, need.task_id, need.key, format!("closed as settled: {}", cut(&need.text, QUOTES)));
+    Ok(json!({ "closed": true }))
 }
 
 /// The open needs, put after what the Henchman is told, so it closes those
 /// that are settled: a pull request it had asked the user to merge stayed
 /// in Needs you for two days after it had merged.
 pub(crate) fn still_open(needs: &[Need]) -> String {
-    if needs.is_empty() {
+    let mut open = needs.iter().filter(|n| n.answer.is_none()).peekable();
+    if open.peek().is_none() {
         return String::new();
     }
     let mut m = String::from(
         "\n\nStill open with me. Close with need_done each that what you were told now, or work_overview, shows is settled:\n",
     );
-    for n in needs {
+    for n in open {
         m.push_str(&format!("- [{}] {}\n", n.id, cut(&n.body(), SAYS)));
     }
     m
@@ -355,6 +380,7 @@ mod tests {
             task_id: None,
             key: Some("ACME-12".into()),
             text: text.into(),
+            answer: None,
             seen: false,
         }
     }
@@ -429,10 +455,11 @@ mod tests {
 
     #[test]
     fn an_answer_goes_with_the_question_and_what_is_open_is_named_by_its_id() {
-        let need = Need { id: "n1".into(), key: Some("ACME-1".into()), ..need("Preview it?") };
-        let said = reply(&need, "Yes, only the portal");
+        let mut need = Need { id: "n1".into(), key: Some("ACME-1".into()), ..need("Preview it?") };
+        assert!(still_open(std::slice::from_ref(&need)).contains("- [n1] ACME-1: Preview it?"));
+        need.answer = Some("Yes, only the portal".into());
+        let said = reply(&need);
         assert!(said.contains("\"ACME-1: Preview it?\"") && said.contains("Yes, only the portal"), "{said}");
-        assert!(still_open(&[]).is_empty());
-        assert!(still_open(&[need]).contains("- [n1] ACME-1: Preview it?"));
+        assert!(still_open(&[]).is_empty() && still_open(&[need]).is_empty(), "answered already");
     }
 }

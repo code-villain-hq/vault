@@ -180,7 +180,7 @@ function AcpPane({
         text,
         sent.map(({ mimeType, data }) => ({ mimeType, data })),
       );
-      replied(pane.id);
+      if (!text.startsWith("/")) replied(pane.id);
     } catch (e) {
       setDraft((now) => text + (now ? `\n${now}` : ""));
       setImages((now) => [...sent, ...now]);

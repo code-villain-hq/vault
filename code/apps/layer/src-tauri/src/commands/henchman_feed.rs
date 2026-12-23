@@ -21,7 +21,7 @@ use crate::pty::{Activity, PaneInfo, PaneKind};
 
 use super::henchman::is_henchman;
 use super::henchman_lair::open_needs;
-use super::henchman_need::still_open;
+use super::henchman_need::{deliver, still_open};
 use super::henchman_orders::{driven_by_epic_chats, key_of};
 use super::henchman_tools::{cut, last_turn, pane_name};
 use super::panes::CHAT_TASK_ID;
@@ -202,6 +202,10 @@ impl HenchmanFeed {
         if back.contains(&henchman.id) {
             let _ = state.ptys.submit(&henchman.id, RESTORED);
         }
+        // What the user answered meanwhile comes before any news (HAND-6).
+        if !busy(state, henchman) && deliver(state, henchman) {
+            return;
+        }
         let greet = greet_due();
         if (!greet && self.queue.is_empty() && self.prs.is_empty()) || busy(state, henchman) {
             return;
@@ -314,7 +318,7 @@ fn finished(p: &PaneInfo) -> bool {
         && p.notice.is_none()
 }
 
-fn busy(state: &AppState, henchman: &PaneInfo) -> bool {
+pub(super) fn busy(state: &AppState, henchman: &PaneInfo) -> bool {
     matches!(henchman.activity, Activity::Working | Activity::Asking)
         || state.ptys.acp_busy(&henchman.id).unwrap_or(false)
 }

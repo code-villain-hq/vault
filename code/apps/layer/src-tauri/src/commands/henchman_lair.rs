@@ -81,7 +81,8 @@ impl Lair {
     /// act on it any more.
     pub(super) fn forget_gone(&mut self, tasks: &HashSet<String>) -> bool {
         let before = self.needs.len();
-        self.needs.retain(|n| n.task_id.as_ref().is_none_or(|t| tasks.contains(t)));
+        // An answer still goes to the Henchman, which may need it elsewhere.
+        self.needs.retain(|n| n.answer.is_some() || n.task_id.as_ref().is_none_or(|t| tasks.contains(t)));
         self.needs.len() != before
     }
 }
@@ -153,6 +154,27 @@ pub(super) fn change<R: Runtime, T>(app: &AppHandle<R>, state: &AppState, f: imp
     out
 }
 
+/// The needs the user answered, to tell the Henchman. The window shows none
+/// of them, so it need not hear.
+pub(super) fn take_answered(state: &AppState) -> Vec<Need> {
+    let mut kept = KEPT.lock();
+    let kept = kept.get_or_insert_with(|| Kept::load(state.config.folder()));
+    let (answered, open) = std::mem::take(&mut kept.lair.needs).into_iter().partition(|n| n.answer.is_some());
+    kept.lair.needs = open;
+    let answered: Vec<Need> = answered;
+    if !answered.is_empty() {
+        kept.save();
+    }
+    answered
+}
+
+pub(super) fn put_back(state: &AppState, needs: Vec<Need>) {
+    let mut kept = KEPT.lock();
+    let kept = kept.get_or_insert_with(|| Kept::load(state.config.folder()));
+    needs.into_iter().for_each(|n| kept.lair.put_back(n));
+    kept.save();
+}
+
 /// The needs still open, for the Henchman.
 pub(super) fn open_needs(state: &AppState) -> Vec<Need> {
     KEPT.lock().get_or_insert_with(|| Kept::load(state.config.folder())).lair.needs.clone()
@@ -204,8 +226,13 @@ pub fn henchman_logs(name: &str, args: &Value) -> bool {
 /// A line in Done for you for what a routine started (ROUT-22), whether
 /// or not the Henchman runs: the routine did it, not the Henchman.
 pub(crate) fn routine_did(app: &AppHandle, state: &AppState, task_id: Option<String>, key: String, what: String) {
+    did(app, state, task_id, Some(key), what);
+}
+
+/// A line in Done for you.
+pub(super) fn did(app: &AppHandle, state: &AppState, task_id: Option<String>, key: Option<String>, what: String) {
     change(app, state, |lair| {
-        lair.log(Did { at: Timestamp::now(), task_id, key: Some(key), what });
+        lair.log(Did { at: Timestamp::now(), task_id, key, what });
         ((), true)
     });
 }
@@ -291,6 +318,7 @@ mod tests {
             task_id: task.map(str::to_string),
             key: Some("ACME-12".into()),
             text: "needs the staging password".into(),
+            answer: None,
             seen: false,
         }
     }
@@ -371,8 +399,16 @@ mod tests {
         let mut lair = Lair::default();
         for (id, secs) in [("a", 1), ("b", 2), ("c", 3)] {
             let at = Timestamp::from_second(secs).unwrap();
-            let need =
-                Need { id: id.into(), at, pane_id: "h".into(), task_id: None, key: None, text: id.into(), seen: false };
+            let need = Need {
+                id: id.into(),
+                at,
+                pane_id: "h".into(),
+                task_id: None,
+                key: None,
+                text: id.into(),
+                answer: None,
+                seen: false,
+            };
             lair.add_need(need);
         }
         let taken = lair.take_need("b").unwrap();

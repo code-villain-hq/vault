@@ -96,6 +96,8 @@ export function cardsAnswers(world: World) {
       });
   }
   return {
+    agent_said: () =>
+      "The audit log page is behind the feature flag, with tests.\n\nOne thing left: the export button has no empty state. Shall I add one, or leave it for the design review?",
     tell_agent: (a: Args) => {
       const pane = world.panes.find((p) => p.id === a.paneId);
       if (pane) Object.assign(pane, { hand_back: null, activity: "working" });

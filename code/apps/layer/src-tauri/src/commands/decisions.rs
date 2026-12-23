@@ -12,6 +12,8 @@ use super::pane_tell::tell_from;
 use super::AppState;
 
 const MOVED_ON: &str = "It has moved on since it asked. Nothing was sent.";
+/// An answer typed after it would be sent as one line with it.
+const TYPED: &str = "Something is typed at its prompt already. Open it to send or clear that first.";
 /// Nothing says when a terminal put back is ready for text, so an answer
 /// typed into one could be lost as it starts.
 const CLOSED: &str = "Open it to answer: its terminal has closed.";
@@ -27,6 +29,9 @@ pub async fn answer_decision(app: AppHandle, pane_id: String, hand_id: String, a
             return Err(Error::Other("An answer needs words.".into()));
         }
         let id = running(&handle, state, &pane_id, &hand_id)?;
+        if state.ptys.typed_at(&id)? {
+            return Err(Error::Other(TYPED.into()));
+        }
         let asked = take(&state.ptys, &id, &hand_id)?;
         if let Err(e) = tell_from(state, &id, &message(&asked, answer), "the user", &file(&asked)) {
             // Still to be answered.
@@ -41,7 +46,34 @@ pub async fn answer_decision(app: AppHandle, pane_id: String, hand_id: String, a
     Ok(())
 }
 
-/// Send `words` to an agent or chat that stopped, from its card (HAND-6).
+/// How much of an agent's last words its card shows, and how many lines of a
+/// terminal.
+const SAID: usize = 1500;
+const LINES: usize = 25;
+
+/// What an agent that stopped last said, for its card (HAND-6): the end of
+/// it, which is where it asks.
+#[tauri::command]
+pub async fn agent_said(app: AppHandle, pane_id: String) -> Result<String> {
+    super::blocking(app, move |state| {
+        let said = if state.ptys.info(&pane_id)?.acp {
+            state.ptys.acp_with_bodies(&pane_id, |bodies| super::henchman_tools::last_turn(bodies).0)?
+        } else {
+            state.ptys.transcript(&pane_id, LINES)?
+        };
+        Ok(end_of(said.trim()))
+    })
+    .await
+}
+
+fn end_of(text: &str) -> String {
+    match text.char_indices().rev().nth(SAID - 1) {
+        Some((at, _)) if at > 0 => format!("…{}", &text[at..]),
+        _ => text.to_string(),
+    }
+}
+
+/// Send `words` to an agent that stopped, from its card (HAND-6).
 #[tauri::command]
 pub async fn tell_agent(app: AppHandle, pane_id: String, words: String) -> Result<()> {
     let id = pane_id.clone();
@@ -52,8 +84,17 @@ pub async fn tell_agent(app: AppHandle, pane_id: String, words: String) -> Resul
         }
         let info = state.ptys.info(&id)?;
         // Typed to one at work or at a question of its own, it would land in that.
-        if !matches!(info.activity, Activity::Done | Activity::Idle) || info.notice.is_some() {
+        if !matches!(info.activity, Activity::Done | Activity::Idle)
+            || info.notice.is_some()
+            || crate::hand_back::decides(&info)
+        {
             return Err(Error::Other(MOVED_ON.into()));
+        }
+        if state.ptys.typed_at(&id)? {
+            return Err(Error::Other(TYPED.into()));
+        }
+        if !info.acp && !state.ptys.takes_a_line(&id)? {
+            return Err(Error::Other("It has only just started. Try again in half a minute.".into()));
         }
         let file = format!("{ANSWERS}{}.md", &uuid::Uuid::new_v4().to_string()[..8]);
         tell_from(state, &id, words, "the user", &file).map(|_| ())
@@ -149,6 +190,13 @@ mod tests {
             spared: None,
         };
         ptys.spawn(tauri::test::mock_app().handle(), options).unwrap().id
+    }
+
+    #[test]
+    fn a_long_turn_shows_its_end() {
+        assert_eq!(end_of("Shall I?"), "Shall I?");
+        let long = end_of(&format!("{}Shall I?", "é".repeat(2000)));
+        assert!(long.starts_with("…é") && long.ends_with("Shall I?") && long.chars().count() == SAID + 1);
     }
 
     #[test]

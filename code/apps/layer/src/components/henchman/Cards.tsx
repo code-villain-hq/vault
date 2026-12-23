@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAnswering } from "../../lib/answering";
 import { api, errMessage } from "../../lib/api";
 import { answers, onScreen, shortcut, type Card } from "../../lib/cards";
+import { paneName } from "../../lib/derive";
 import { useLair } from "../../lib/henchman-lair";
 import type { PaneInfo } from "../../lib/types";
 import type { AcpChoice } from "../../lib/types-acp";
@@ -22,9 +23,18 @@ export function CardsView({ onClose }: { onClose: () => void }) {
   const refreshPanes = useStore((s) => s.refreshPanes);
   const setLair = useLair((s) => s.set);
   const refreshWaiting = useStore((s) => s.refreshWaiting);
-  const { shown, skipped, typed, show, skip: toBack, type, leave } = useAnswering();
-  // Answered, and on its way: off the list until the pane list says the same.
-  const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
+  const {
+    shown,
+    skipped,
+    typed,
+    sent,
+    show,
+    skip: toBack,
+    type,
+    sending,
+    taken,
+    leave,
+  } = useAnswering();
   // Why an answer was refused, on its own card; and said once above another,
   // which may be on screen by then.
   const [refusals, setRefusals] = useState<Record<string, string>>({});
@@ -55,6 +65,10 @@ export function CardsView({ onClose }: { onClose: () => void }) {
     since.current = performance.now();
   }, [card?.id]);
 
+  // Back from a task they opened here: what they say there from now on is not
+  // about its card.
+  useEffect(() => leave(null), [leave]);
+
   const skip = useCallback(
     (c: Card) => {
       setNotice(null);
@@ -77,21 +91,21 @@ export function CardsView({ onClose }: { onClose: () => void }) {
     async (c: Card, send: () => Promise<unknown>) => {
       if (performance.now() - since.current < SETTLE_MS) return;
       setNotice(null);
-      setSent((was) => new Set(was).add(c.id));
-      show(null);
+      sending(c.id, true);
       try {
         await send();
+        taken(c.id);
       } catch (e) {
         const why = errMessage(e);
         setRefusals((was) => ({ ...was, [c.id]: why }));
         setNotice(`${c.key ?? "It"}: ${why}`);
         // Back in the list, and next in it: not in place of the card on
         // screen, whose answer may be half typed.
-        setSent((was) => new Set([...was].filter((id) => id !== c.id)));
+        sending(c.id, false);
       }
       await Promise.all([refreshPanes(), refreshWaiting()]).catch(() => {});
     },
-    [refreshPanes, refreshWaiting, show],
+    [refreshPanes, refreshWaiting, sending, taken],
   );
 
   const answer = useCallback(
@@ -155,6 +169,7 @@ export function CardsView({ onClose }: { onClose: () => void }) {
             <div className="who">
               {card.kind === "decision" && `${card.decision.who} asks · `}
               {card.kind === "need" && "The Henchman asks · "}
+              {card.kind === "wait" && card.wait.pane && `${paneName(card.wait.pane)} stopped · `}
               <Ago since={card.at} />
             </div>
           )}
@@ -171,6 +186,7 @@ export function CardsView({ onClose }: { onClose: () => void }) {
           {card.kind === "decision" && (
             <Decide card={card} gone={gone} onAnswer={(words) => answer(card, words)} />
           )}
+          {card.kind === "wait" && card.wait.pane && to && <LastSaid pane={card.wait.pane} />}
           {to && (
             <Reply
               to={to}
@@ -260,6 +276,21 @@ function Decide({
       )}
     </>
   );
+}
+
+/** What an agent that stopped last said: what the answer is to (HAND-6). */
+function LastSaid({ pane }: { pane: PaneInfo }) {
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    let on = true;
+    void api
+      .agentSaid(pane.id)
+      .then((words) => on && setSaid(words))
+      .catch(() => {});
+    return () => void (on = false);
+  }, [pane.id]);
+  if (!said) return null;
+  return <p className={`background said${pane.acp ? "" : " term"}`}>{said}</p>;
 }
 
 /** An answer in words, to the agent that asks or to the Henchman (HAND-6). */

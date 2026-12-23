@@ -128,7 +128,12 @@ export function cards(from: CardSources): Card[] {
           wait,
           pane,
         };
-      return { kind: "wait", id: `wait:${wait.id}`, ...head, wait };
+      const stopped: Card = { kind: "wait", id: `wait:${wait.id}`, ...head, wait };
+      if (!pane || answers(stopped) === null) return stopped;
+      // Each time it stops is a card of its own: an answer to one is not for
+      // the next, nor for another agent of the task.
+      const { id, activity_since: at } = pane;
+      return { ...stopped, id: `wait:${wait.id}:${id}:${at}`, at };
     }),
     ...from.held.map((row): Card => ({
       kind: "held",

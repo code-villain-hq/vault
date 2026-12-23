@@ -787,7 +787,7 @@ const answer: Record<string, Answer> = {
     return { data: btoa(String.fromCharCode(...missed)), end: all.length, reset };
   },
   // Keys, sizes and visibility: nothing to answer, and too frequent to log.
-  pty_write: () => null,
+  pty_write: (a: Record<string, unknown>) => a.data === "\r",
   pty_resize: () => null,
   pty_detach: (a) => {
     endFeed(a.paneId as string);

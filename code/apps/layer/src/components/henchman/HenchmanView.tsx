@@ -23,7 +23,10 @@ export function HenchmanView() {
   const failure = useFailure();
   const [waking, setWaking] = useState(false);
   // The cards (HAND-4), in place of the conversation, and which comes first.
-  const { open: answering, opened, start, close } = useAnswering();
+  const answering = useAnswering((s) => s.open);
+  const opened = useAnswering((s) => s.opened);
+  const start = useAnswering((s) => s.start);
+  const close = useAnswering((s) => s.close);
   const { restart, restarting } = useRestart(() => {});
   // The one running, else the last: an exited one says so and offers Resume.
   const pane = panes.find((p) => p.running) ?? panes[panes.length - 1];

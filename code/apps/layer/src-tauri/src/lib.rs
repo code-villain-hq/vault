@@ -390,6 +390,7 @@ pub fn run() {
             commands::last_feedback_sent,
             commands::answer_decision,
             commands::tell_agent,
+            commands::agent_said,
             commands::routines_list,
             commands::routine_create,
             commands::routine_update,

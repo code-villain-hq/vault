@@ -23,8 +23,10 @@ export const ticketsApi = {
   /** Finish one of them; what comes back is why it was not. */
   finishMergedTask: (taskId: string) => invoke<string | null>("finish_merged_task", { taskId }),
   keepMergedTask: (taskId: string) => invoke<void>("keep_merged_task", { taskId }),
-  /** Answer an agent's decision (HAND-5); refused when it has moved on. */
+  /** What an agent that stopped last said, and an answer to it (HAND-6). */
+  agentSaid: (paneId: string) => invoke<string>("agent_said", { paneId }),
   tellAgent: (paneId: string, words: string) => invoke<void>("tell_agent", { paneId, words }),
+  /** Answer an agent's decision (HAND-5); refused when it has moved on. */
   answerDecision: (paneId: string, handId: string, answer: string) =>
     invoke<void>("answer_decision", { paneId, handId, answer }),
   /** The task's Ticket tab (TKT-25, TKT-26). */

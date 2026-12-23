@@ -169,8 +169,10 @@ class PaneTerminal {
     });
     this.subs.push(
       this.term.onData((d) => {
-        void api.ptyWrite(id, d).catch(() => {});
-        if (d === "\r") replied(id);
+        void api
+          .ptyWrite(id, d)
+          .then((sent) => sent && replied(id))
+          .catch(() => {});
       }),
       this.term.onResize(({ rows, cols }) => {
         void api.ptyResize(id, rows, cols).catch(() => {});
