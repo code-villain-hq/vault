@@ -268,8 +268,10 @@
 }
 .plan-limit {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 0 8px;
+  width: 100%;
   min-width: 0;
   padding: 1px 2px;
   border: 0;
@@ -298,6 +300,15 @@ button.plan-limit:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
+}
+.plan-credits {
+  flex-basis: 100%;
+  padding-left: calc(3.5em + 8px);
+}
+.plan-error {
+  padding: 2px;
+  color: var(--status-danger-ink);
+  font-size: var(--type-ui-small-size);
 }
 .plan-label,
 .plan-left {

@@ -580,6 +580,7 @@ pub fn run() {
             commands::clear_runs,
             commands::plan_limits,
             commands::refresh_plan_limits,
+            commands::refresh_claude_limits,
             commands::list_profiles,
             commands::open_profile,
             commands::create_profile,
