@@ -44,10 +44,12 @@ jobs:
       # between jobs, so a push doesn't recompile those; the vault's own
       # crates are built anew every time and removed after the check
       # (`kit/dev-id/trim-ci-target.ts` says why).
+      # Not under ~/.cache: sandboxed agents may write there (PANE-27), and
+      # the sandbox tests keep what must stay shut beside the test binary.
       - run: |
           export GIT_CONFIG_GLOBAL="$(mktemp)"
           git config --global user.name ci
           git config --global user.email ci@localhost
-          CARGO_TARGET_DIR="$HOME/.cache/forgejo-runner/layer-target" bun run check
+          CARGO_TARGET_DIR="$HOME/.forgejo-runner/layer-target" bun run check
       - if: always()
-        run: bun ../../kit/dev-id/trim-ci-target.ts "$HOME/.cache/forgejo-runner/layer-target"
+        run: bun ../../kit/dev-id/trim-ci-target.ts "$HOME/.forgejo-runner/layer-target"
