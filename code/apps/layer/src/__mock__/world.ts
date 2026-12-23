@@ -100,6 +100,7 @@ const ui: UiPrefs = {
   review_after_push: true,
   send_pr_news: true,
   trusted_bots: [],
+  send_slack_replies: true,
   review_diagram: false,
   review_model: "opus",
   verify_model: "sonnet",

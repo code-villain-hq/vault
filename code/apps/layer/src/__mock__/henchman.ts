@@ -47,7 +47,7 @@ export function henchmanAnswers(seeded: boolean) {
             paneId: pane,
             taskId: "t-login",
             key: "ACME-123",
-            text: "OK to post its reply to the high-severity review comment on #34? It disagrees with the reviewer.",
+            text: "OK to post its reply to the high-severity review comment on #34? It disagrees with the reviewer, who wants the lock taken before the session is read. Its agent says that brings back the slow sign-in we fixed in November, and suggests checking the version after the write instead. The reply explains that, links the measurement, and asks whether they still want the lock.",
             seen: false,
           },
         ],
@@ -70,6 +70,10 @@ export function henchmanAnswers(seeded: boolean) {
   return {
     henchman_lair: () => structuredClone(lair),
     henchman_need_done: (a: Args) => {
+      lair.needs = lair.needs.filter((n) => n.id !== a.id);
+      return structuredClone(lair);
+    },
+    answer_need: (a: Args) => {
       lair.needs = lair.needs.filter((n) => n.id !== a.id);
       return structuredClone(lair);
     },

@@ -7,6 +7,7 @@ import { useStore } from "../store";
 import { AgentAndModel } from "./AgentAndModel";
 import { ChangeRow, ConnectRow, useFold } from "./SharedSettings";
 import { ErrorMessage, Field, Switch, useFailure } from "./ui";
+import { useUiPrefs } from "./useUiPrefs";
 
 const STATE: Record<SlackBotStatus["state"], [string, string]> = {
   connected: ["connected", "ui-status"],
@@ -24,6 +25,7 @@ const STATE: Record<SlackBotStatus["state"], [string, string]> = {
  */
 export function SlackSettings() {
   const settings = useStore((s) => s.settings);
+  const { ui, saveUi, failedUnder } = useUiPrefs<"replies">();
   const agents = useStore((s) => s.agents);
   const refreshSettings = useStore((s) => s.refreshSettings);
   // Each card's actions fail in that card, the connect under its button
@@ -176,6 +178,14 @@ export function SlackSettings() {
               checked={bot.auto}
               onChange={(v) => void setAuto(v)}
             />
+            {ui && (
+              <Switch
+                label="Send replies to agents that wait for them"
+                detail="An agent that asked something in Slack gets the answer once the thread is quiet. Works with Listen in Slack off, in channels the bot is invited to. Nothing is posted."
+                checked={ui.send_slack_replies}
+                onChange={(v) => void saveUi({ send_slack_replies: v }, "replies")}
+              />
+            )}
           </div>
           <AgentAndModel
             agentId={bot.agent_id}
@@ -197,6 +207,7 @@ export function SlackSettings() {
             </div>
           )}
           <ErrorMessage>{card.error}</ErrorMessage>
+          {failedUnder("replies")}
         </div>
       )}
 

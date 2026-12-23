@@ -43,6 +43,20 @@ export interface CardSources {
   backlog: MergedRow[];
 }
 
+/**
+ * Whom an answer in words goes to (HAND-6), or null for a card that is not
+ * answered so: a permission has its own options, a merged task is finished,
+ * and an agent out of budget or at a terminal's question takes no words.
+ */
+export function answers(card: Card): "agent" | "henchman" | null {
+  if (card.kind === "need") return "henchman";
+  if (card.kind === "decision") return "agent";
+  if (card.kind !== "wait" || card.wait.finish) return null;
+  const pane = card.wait.pane;
+  const still = pane?.activity === "done" || pane?.activity === "idle";
+  return pane?.running && pane.kind === "agent" && still && !pane.notice ? "agent" : null;
+}
+
 /** Every decision asked of the user, the oldest first. */
 export function decisions(
   tasks: TaskView[],
@@ -114,7 +128,12 @@ export function cards(from: CardSources): Card[] {
           wait,
           pane,
         };
-      return { kind: "wait", id: `wait:${wait.id}`, ...head, wait };
+      const stopped: Card = { kind: "wait", id: `wait:${wait.id}`, ...head, wait };
+      if (!pane || answers(stopped) === null) return stopped;
+      // Each time it stops is a card of its own: an answer to one is not for
+      // the next, nor for another agent of the task.
+      const { id, activity_since: at } = pane;
+      return { ...stopped, id: `wait:${wait.id}:${id}:${at}`, at };
     }),
     ...from.held.map((row): Card => ({
       kind: "held",
@@ -154,7 +173,7 @@ export function onScreen(
   at: { shown: string | null; last: Card | null; skipped: string[]; sent: ReadonlySet<string> },
 ): { card: Card | null; gone: boolean } {
   const { shown, last } = at;
-  const asked = last?.kind === "decision" || last?.kind === "permission";
+  const asked = last && (last.kind === "permission" || answers(last) !== null);
   if (last && asked && last.id === shown && !at.sent.has(last.id)) {
     if (!left.some((c) => c.id === shown)) return { card: last, gone: true };
   }

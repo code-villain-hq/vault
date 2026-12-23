@@ -272,6 +272,7 @@ pub fn run() {
             // Pull requests read for the Henchman while the window is away (HEN-12).
             commands::spawn_henchman_watch(handle.clone());
             commands::spawn_pr_news(handle.clone());
+            commands::spawn_slack_replies(handle.clone());
             // Every task's pull requests, and the tickets that follow them, while the window is not in front (PR-8).
             commands::spawn_away_sweep(handle.clone());
             // The Slack bot's connection, when it is set up and on (BOT-1).
@@ -382,12 +383,15 @@ pub fn run() {
             commands::henchman_leave_alone,
             commands::henchman_lair,
             commands::henchman_need_done,
+            commands::answer_need,
             commands::merged_tasks,
             commands::keep_merged_task,
             commands::finish_merged_task,
             commands::feedback_sent,
             commands::last_feedback_sent,
             commands::answer_decision,
+            commands::tell_agent,
+            commands::agent_said,
             commands::routines_list,
             commands::routine_create,
             commands::routine_update,

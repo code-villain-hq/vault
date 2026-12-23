@@ -44,6 +44,8 @@ export interface HenchmanNeed {
   /** Its ticket key, or its name. */
   key: string | null;
   text: string;
+  /** What the user answered, until the Henchman is told: not asked any more. */
+  answer?: string;
   /** The user has looked at the Henchman's conversation since: off the dock, still listed. */
   seen: boolean;
 }

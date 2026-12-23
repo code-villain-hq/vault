@@ -52,6 +52,17 @@ describe("what an agent needs, in words (HAND-3)", () => {
     expect(says({ activity: "done" })).toBe("Stopped: it hasn't said why");
     expect(says({ activity: "working" })).toBe("Working");
     expect(says({ hand_back: hand("waiting", "for a review") })).toBe("Waiting: for a review");
+    const slack = { channel: "C1", thread: "1.0", problem: null };
+    const ana = { ...hand("waiting", "Ana's answer"), slack };
+    expect(says({ hand_back: ana })).toBe("Waiting: Ana's answer");
+    expect(
+      says({
+        hand_back: {
+          ...ana,
+          slack: { ...slack, problem: "Layer can't read the Slack thread: not connected" },
+        },
+      }),
+    ).toBe("Waiting: Ana's answer (Layer can't read the Slack thread: not connected)");
     expect(says({ activity: "done", hand_back: hand("done", "the fix") })).toBe("Done: the fix");
     expect(says({ notice: "usage_limit", activity: "asking" })).toBe("Stopped: out of budget");
     expect(says({ notice: "trust_prompt", activity: "asking" })).toBe(

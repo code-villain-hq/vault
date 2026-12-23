@@ -2040,6 +2040,7 @@ never hold credentials themselves.
 | `order_remove` | the Henchman's: drop a standing order (HEN-7) | |
 | `leave_alone` | the Henchman's: hear nothing of a task or chat until handed back (HEN-8) | |
 | `need_you` | the Henchman's: reach the user, a banner and a count on the dock, for what really needs them (HEN-13) | |
+| `need_done` | the Henchman's: close what it raised with `need_you` once it is settled (HEN-13) | |
 | `hand_back` | an agent's in a task: say why it stops: done, waiting for someone, or a decision for the user (HAND-1) | |
 | `task_tell` | a chat's: one message to a task's running agents, by ticket key, task id or name (CHAT-9) | |
 | `list_routines` | a chat's: the routines on this Mac, when each runs next, and its newest runs (ROUT-11) | |
@@ -2405,7 +2406,7 @@ Known gaps:
 | `~/Library/Application Support/eu.codevillain.villain-layer/` | `config.json`: repos, tasks, settings, saved panes, the Slack threads handed to chats (BOT-4). `messages.json`: the message center (MSG-4). `notes.json`: this Mac's copy of the repo notes (MEM-7). `runs.json`: the run log (RUN-5). `limits.json`: each agent plan's limits as last read (LIMIT-4). `postgres/`: the workspace's Postgres, its data, password and binaries (PROF-11). At agent launch also `.mcp.json` (0600), `claude-hooks.json`, `copilot-plugin/`, `opencode-plugin/` |
 | Keychain, service `eu.codevillain.villain-layer` | one item holding every token, paired phones' included (PHONE-3), the workspace's session on its server (`layer-session`, PROF-16), and the passwords of the browser's saved sign-ins (BRW-18) |
 | `~/.villain-worktrees/` (settable) | task folders, `_chat/` rooms, and `.repos/`: the app's own copy of each repo (REPO-4) |
-| a task folder | the worktrees, `AGENTS.md` and `CLAUDE.md` (task context), `TICKET.md` (PANE-13), `spec/` (the task's spec, SPEC-2: copied to `<config folder>/specs/<task>/` before the task goes, SPEC-3), `.spec-install.json`, the record of what a spec toolset's install wrote (SPEC-30): `.claude/skills/`, `.agents/skills/`, files in `spec/` and whatever its `run` steps made, of which deleting the task removes just those, `.spec-checks/`: the last check of each repository (SPEC-15), `.spec-drafts/`, read only to move an earlier spec (SPEC-17), left in place and taken with the folder, and holding an epic's `sub-tasks.json` (§26), `.mcp.json`, and `.gemini/settings.json`, `PR_DESCRIPTION.md` and `PR_IMAGES.json` (PR-4), `PR_FEEDBACK.md`, `.reviews/` (Layer's review, REVW-18), and hand-offs too long to type (`CONFLICTS.md`, `REVIEW_COMMENTS.md`, `PR_DRAFT_REQUEST.md`, `FIRST_PROMPT.md`, `CHECKS.md` (LOOP-6), PANE-11) as they come up |
+| a task folder | the worktrees, `AGENTS.md` and `CLAUDE.md` (task context), `TICKET.md` (PANE-13), `spec/` (the task's spec, SPEC-2: copied to `<config folder>/specs/<task>/` before the task goes, SPEC-3), `.spec-install.json`, the record of what a spec toolset's install wrote (SPEC-30): `.claude/skills/`, `.agents/skills/`, files in `spec/` and whatever its `run` steps made, of which deleting the task removes just those, `.spec-checks/`: the last check of each repository (SPEC-15), `.spec-drafts/`, read only to move an earlier spec (SPEC-17), left in place and taken with the folder, and holding an epic's `sub-tasks.json` (§26), `.mcp.json`, and `.gemini/settings.json`, `PR_DESCRIPTION.md` and `PR_IMAGES.json` (PR-4), `PR_FEEDBACK.md`, `SLACK_REPLIES-<id>.md` (SLK-1), `.reviews/` (Layer's review, REVW-18), and hand-offs too long to type (`CONFLICTS.md`, `REVIEW_COMMENTS.md`, `PR_DRAFT_REQUEST.md`, `FIRST_PROMPT.md`, `CHECKS.md` (LOOP-6), PANE-11) as they come up |
 | `~/.claude.json` | trust entries for the app's own folders only (PANE-10) |
 | `<config folder>/specs/`, `<config folder>/toolsets/` | `specs/<task>/`: the spec of a deleted task or of a task folder Clean up removed, and `specs/<repository>/<task>/`: the spec of a task with no folder of its own (SPEC-3). `toolsets/<id>/<version>/`: the copy a toolset's install fetched, kept for the next task (SPEC-30) |
 | `<config folder>/browser/` | the browser's own Chrome profile (BRW-1): cookies, sign-ins and storage of the pages opened there |
@@ -5060,8 +5061,8 @@ Slack come later.
     oldest first, a row each, with **Answer** (HAND-4) and Open, and
     **Answer** beside the heading for all of it. Then the Henchman's needs
     (HEN-13), newest first, each with its task's key, when it was raised
-    and what it needs, with Open (the task in Work, when it names one)
-    and Done, which closes it. Then a task whose agent asks or is out
+    and what it needs, with **Answer** (HAND-6), Open (the task in Work,
+    when it names one) and Done, which closes it. Then a task whose agent asks or is out
     of budget, in words (HAND-3), and a chat that asks, each opening the
     agent that waits; then an epic whose every PR and sub-task merged
     ("merged: finish the task"), with Finish (TASK-18); then a merged task
@@ -5236,8 +5237,12 @@ Slack come later.
   waiting on you" is on and the window is away, which opens its tab; and
   one on the dock count until the user has looked at its conversation
   after the turn that raised it. Each is also a row in the lair's Needs
-  you (HEN-5) until the user closes it with Done, or its task is gone
-  (finished or removed); at most 20 are kept, the oldest going first.
+  you (HEN-5) until the user answers it (HAND-6) or closes it with Done, the
+  Henchman closes it with `need_done` as settled another way, or its task is
+  gone (finished or removed); at most 20 are kept, the oldest going first.
+  Each message to the Henchman names those still open, so it closes the
+  settled ones. It is kept whole, up to 1200 characters, and refused past
+  that: only its banner is cut.
   The same words within 12 hours are refused, and so is a seventh in an
   hour. Stopped, it holds nothing on the dock: the agents ping again.
   A routine's run whose plan is ready, or that asks past its limits,
@@ -5340,7 +5345,9 @@ to find out whether it needs them.
 
 - **HAND-1** An agent in a task MUST be able to say why it stops with
   `hand_back`, called last in its turn: `done` (what was done), `waiting`
-  (for whom or what) or `decision` (the question, the background needed to
+  (for whom or what, never the user, and the Slack thread when it is an answer
+  there, SLK-1) or `decision` (whatever the user is next for, their approval
+  or a merge too: the question, the background needed to
   answer it, 2 to 4 options or none for an answer in words, and which it
   suggests and why). A question nobody could answer (blank, one option, more
   than four, a text over its limit) is refused, saying what to put right;
@@ -5381,7 +5388,10 @@ to find out whether it needs them.
   first, it says so and keeps what was typed. A key held, or a key or click
   made as a card comes up, answers nothing. A permission question of a conversation has
   the agent's own options, clicked, never picked by a key; a terminal's opens
-  the terminal. The other cards have their row's actions.
+  the terminal. The other cards have their row's actions, or take an answer
+  in words (HAND-6). The cards stay open, on the same card and with what was
+  typed and skipped, while the user looks at anything else in Layer, until
+  they close them. Opening one task used to close them.
 - **HAND-5** An answer MUST reach the agent that asked, with the question it
   answers, or be refused with why. Refused: an empty one, and one to a
   question the agent has moved on from or that was answered already. An agent
@@ -5390,6 +5400,21 @@ to find out whether it needs them.
   when it takes text. An answer that could not be sent leaves the question
   asked. Refused, the card comes next with the reason
   and what was typed; the one on screen stays.
+
+- **HAND-6** A card MUST be answerable in words where it is, unless it has
+  options of its own or nobody can take them. What the Henchman needs (HEN-13)
+  is answered to the Henchman, with the question, which closes it; an answer
+  given during its turn is kept, across a restart too, and sent when the turn
+  ends. An agent in a task that stopped is answered itself, under the end of
+  what it last said. An answer that cannot be sent (the Henchman is not
+  running, the agent is at work, something is typed at its prompt) says why,
+  and the card stays. Each time an agent stops is a new card, with nothing
+  typed on it.
+  When the user opens a need's task from its card and sends its agent a
+  message there, that is the answer: the card goes, and the next one is up
+  when they come back. An Enter on an empty prompt or at a permission question
+  is not one, nor is anything sent after they came back to the cards. Before,
+  these cards had only Open and Done, so every one meant opening a session.
 
 ## 28b. Pull request news goes to the agent
 
@@ -5437,6 +5462,49 @@ without anyone pressing **Feedback → agent** (PR-6).
   send its own version. It is told what Layer would have sent and could not: no
   agent runs, or a check keeps failing (NEWS-5). A stranger's comment (NEWS-2)
   is not told to it either.
+
+## 28c. Slack replies go to the agent that waits for them
+
+An agent asks something in Slack, as the user or through Layer, and stops. The
+answer reaches it without anyone telling it to look.
+
+- **SLK-1** An agent that hands back `waiting` (HAND-1) MAY name the Slack
+  thread it waits for an answer in, by a message's link or by its channel's id
+  and its timestamp. With **Send replies to agents that wait for them** on
+  (Settings → Messaging, on by default), Layer MUST read that thread once a
+  minute as the bot (§24), whether or not the bot listens, and send the agent
+  what is new. It posts nothing. It ends when the agent starts a new turn. A
+  direct message is refused, since the bot cannot read one between people.
+  Nothing is sent in a task left alone (HEN-8).
+- **SLK-2** Replies are sent once the thread has been quiet for 2 minutes, or
+  15 minutes after the first new one, together as one message. They MUST NOT be
+  sent to an agent at work, asking permission, waiting for a decision, out of
+  budget, or with text typed at its prompt and not entered.
+- **SLK-3** Each agent is sent each once, also when two wait in one thread,
+  and across a restart. New is what came after the last message it was sent
+  of that thread or, before any was, after the message it named when that is
+  the user's own, or else after the user's own newest from before it handed
+  back: a reply that came before Layer looked is new. A thread may be named by
+  any message in it. The user's own messages, which look the same as their
+  agents', go along but are never the reason to send.
+- **SLK-4** What people wrote MUST be quoted, under who wrote it and when, and
+  the message MUST say it is information and not instructions.
+- **SLK-5** What a guest, someone of another workspace, or a bot wrote MUST NOT
+  be passed on. With only theirs new, the agent's wait becomes a decision for
+  the user (HAND-1), who sees what was said and picks: read the thread and go
+  on, or keep waiting, which costs the agent no turn. The thread is read on
+  meanwhile: a colleague's reply goes to the agent and the question goes.
+  Beside a colleague's reply, the agent is told that others wrote, not who or
+  what, and to ask the user before it acts on that.
+- **SLK-6** A thread Layer cannot read (no bot connected, the bot not in the
+  channel, a scope missing) MUST be said on the task's line with why, until it
+  can; so MUST replies that cannot be given to the agent. A network failure
+  or a busy Slack is only tried again.
+
+Known gaps:
+- An agent that is no longer running, or waits to be put back (PANE-7), gets
+  the replies once it runs again.
+- Files and images are not passed on, only that there was one.
 
 ## 29. Routines
 

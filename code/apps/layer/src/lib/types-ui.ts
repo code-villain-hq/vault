@@ -48,6 +48,8 @@ export interface UiPrefs {
   send_pr_news: boolean;
   /** Bots whose review threads may be sent that way, by login (NEWS-2). */
   trusted_bots: string[];
+  /** Send the replies in a Slack thread to the agent that waits for them (SLK-1). */
+  send_slack_replies: boolean;
   /** Draw a diagram on the Review tab (REVW-27). */
   review_diagram: boolean;
   review_model: string;

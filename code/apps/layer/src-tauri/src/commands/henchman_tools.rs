@@ -65,7 +65,7 @@ fn listed() -> Vec<Value> {
              too), moving (an agent works, a PR is open, or an epic's sub-tasks are), not_started \
              and quiet. Each with why, its ticket, agents and their \
              states, and pull requests (verdict, failed checks, replies owed). Then the open \
-             chats, each with its state and what it last said; then the processes the panes \
+             chats, each with its state and what it last said; what you raised with need_you that is still open; then the processes the panes \
              started that still run, with their ports.",
             json!({}),
             vec![],
@@ -140,10 +140,18 @@ fn listed() -> Vec<Value> {
              not take, a risk to production or data, an agent stuck, a pull request that can \
              merge. Once per thing; the same words again are refused.",
             json!({
-                "text": str_prop("What you need from them, in one sentence"),
+                "text": str_prop("The whole question, with what they need to know to answer it: they answer from this alone"),
                 "task": str_prop("The task's id or ticket key, if it is about one"),
             }),
             vec!["text"],
+        ),
+        tool(
+            "need_done",
+            "Close something you raised with need_you, once it is settled another way: it merged, \
+             the user did it or told the agent, or it no longer matters. The user works through \
+             what is open, so a settled one wastes their time.",
+            json!({ "id": str_prop("Its id, from work_overview's needs") }),
+            vec!["id"],
         ),
         tool(
             "order_add",
@@ -183,6 +191,7 @@ pub fn henchman_owns(name: &str) -> bool {
             | "pane_restart"
             | "task_work"
             | "need_you"
+            | "need_done"
             | "chat_start"
             | "order_add"
             | "order_remove"
@@ -240,6 +249,7 @@ pub async fn henchman_call(app: &AppHandle, name: &str, args: Value, caller: Opt
             let caller = caller.ok_or_else(|| Error::Other("need_you is the Henchman's".into()))?;
             super::henchman_need::need_you(app, &state, caller, required(&args, "text")?, arg(&args, "task"))
         }
+        "need_done" => super::henchman_need::need_done(app, &state, required(&args, "id")?),
         "order_add" => {
             let order = super::henchman_orders::add(app, &state, required(&args, "text")?)?;
             Ok(json!({ "kept": order }))
@@ -522,6 +532,7 @@ async fn overview(app: &AppHandle) -> Result<Value> {
             "quiet": count(Group::Quiet),
         },
         "tasks": rows.into_iter().map(|(_, _, row)| row).collect::<Vec<_>>(),
+        "needs": super::henchman_lair::open_needs(&state),
         "chats": chats,
         "processes": processes,
         "github": state.config.with(|c| c.github_any_connected()),

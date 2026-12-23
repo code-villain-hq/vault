@@ -883,12 +883,15 @@ pub(crate) fn open_chat(
 
 /// The count of agents that need you, the dots and the dock follow a key
 /// that answers a question at once, not at the next poll.
+/// Keys the user typed. Gives back whether they sent the agent a message,
+/// which answers the card they came from (HAND-6).
 #[tauri::command]
-pub fn pty_write(app: AppHandle, state: State<AppState>, pane_id: String, data: String) -> Result<()> {
+pub fn pty_write(app: AppHandle, state: State<AppState>, pane_id: String, data: String) -> Result<bool> {
+    let sends = state.ptys.sends(&pane_id, &data)?;
     if state.ptys.write(&pane_id, &data)? {
         let _ = app.emit("pty:activity", &pane_id);
     }
-    Ok(())
+    Ok(sends)
 }
 
 #[tauri::command]
