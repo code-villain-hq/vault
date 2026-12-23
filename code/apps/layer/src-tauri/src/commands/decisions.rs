@@ -32,8 +32,16 @@ pub async fn answer_decision(app: AppHandle, pane_id: String, hand_id: String, a
         if state.ptys.typed_at(&id)? {
             return Err(Error::Other(TYPED.into()));
         }
-        let asked = take(&state.ptys, &id, &hand_id)?;
-        if let Err(e) = tell_from(state, &id, &message(&asked, answer), "the user", &file(&asked)) {
+        let mut asked = take(&state.ptys, &id, &hand_id)?;
+        super::slack_replies_watch::settled(state, &id, &asked);
+        let about = super::slack_replies::about(&asked);
+        if about.is_some() && answer == super::slack_replies::KEEP {
+            super::slack_replies::wait_on(&mut asked);
+            super::hand_back::keep(state, &id, Some(asked))?;
+            return Ok(id);
+        }
+        let text = [Some(message(&asked, answer)), about].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+        if let Err(e) = tell_from(state, &id, &text, "the user", &file(&asked)) {
             // Still to be answered.
             super::hand_back::keep(state, &id, Some(asked))?;
             return Err(e);
@@ -151,7 +159,8 @@ const ANSWERS: &str = "ANSWER-";
 
 /// Whether a file in a task folder, by its path there, is such an answer.
 pub(super) fn is_answer(rel: &str) -> bool {
-    rel.strip_prefix(ANSWERS).and_then(|r| r.strip_suffix(".md")).is_some_and(|id| id.len() == 8 && !id.contains('/'))
+    let named = rel.strip_prefix(ANSWERS).or_else(|| rel.strip_prefix(super::slack_replies::REPLIES));
+    named.and_then(|r| r.strip_suffix(".md")).is_some_and(|id| id.len() == 8 && !id.contains('/'))
 }
 
 /// The question goes with the answer: the agent may have been told other

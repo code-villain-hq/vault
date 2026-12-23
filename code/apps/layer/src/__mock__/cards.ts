@@ -52,7 +52,11 @@ export function cardsAnswers(world: World) {
       hand("h9", 8, {
         state: "waiting",
         text: "Ana's answer in #payments.",
-        slack: { ...thread, problem: "the bot cannot see that conversation. Invite it first." },
+        slack: {
+          ...thread,
+          problem:
+            "Layer can't read the Slack thread: the bot cannot see that conversation. Invite it first.",
+        },
       }),
     );
     add(

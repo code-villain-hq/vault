@@ -113,6 +113,7 @@ pub(crate) fn keep(state: &AppState, pane_id: &str, hand_back: Option<HandBack>)
 /// Give a pane put back at launch, or reopened, what its saved record held:
 /// its loop, and why it had stopped.
 pub(super) fn put_back_state(app: &AppHandle, state: &AppState, pane: &PaneInfo, saved: &SavedPane) {
+    super::slack_replies_watch::moved(state, &saved.id, &pane.id);
     if saved.hand_back.is_some() {
         if let Err(e) = keep(state, &pane.id, saved.hand_back.clone()) {
             eprintln!("villain-layer: a pane's hand-back could not be put back: {e}");

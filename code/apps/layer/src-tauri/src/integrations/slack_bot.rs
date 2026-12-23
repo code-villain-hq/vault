@@ -71,6 +71,8 @@ pub struct ThreadMessage {
     pub bot_name: Option<String>,
     pub text: String,
     pub ts: String,
+    /// The first message of the thread it is in; empty for one in none.
+    pub thread_ts: String,
 }
 
 impl BotApi {
@@ -177,6 +179,7 @@ impl BotApi {
                     bot_name: m.get("username").and_then(Value::as_str).map(str::to_string),
                     text: str_at(m, "text"),
                     ts: str_at(m, "ts"),
+                    thread_ts: str_at(m, "thread_ts"),
                 });
             }
             cursor =

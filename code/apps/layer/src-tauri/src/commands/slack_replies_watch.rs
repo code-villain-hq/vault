@@ -15,7 +15,7 @@ use crate::integrations::slack_bot::{from_slack, BotApi, Home, Person, ThreadMes
 use crate::secrets;
 
 use super::pane_tell::tell_from;
-use super::slack_replies::{self as rules, News, Said, Who, REPLIES_FILE};
+use super::slack_replies::{self as rules, News, Said, Who};
 use super::AppState;
 
 const LOOK: Duration = Duration::from_secs(60);
@@ -23,13 +23,14 @@ const LOOK: Duration = Duration::from_secs(60);
 /// oldest message on, and the end is what matters.
 const BACK: SignedDuration = SignedDuration::from_hours(24 * 7);
 const THREAD_MAX: usize = 1000;
+/// A thread is read to its end, in at most this many reads.
+const READS: usize = 10;
 /// Who is a guest, and what people are called, is asked again after this.
 const PEOPLE_FOR: Duration = Duration::from_secs(3600);
 
 /// An agent that waits.
 struct Wait {
     pane: String,
-    task: String,
     back: HandBack,
     slack: SlackWait,
 }
@@ -54,29 +55,35 @@ pub fn spawn_slack_replies(app: AppHandle) {
     });
 }
 
-/// The agents that wait for an answer in Slack, where replies are sent.
-fn waits(state: &AppState) -> Vec<Wait> {
+/// The agents that wait for an answer in Slack: those replies are sent to,
+/// then those they are not (the switch is off, or the task is left alone).
+fn waits(state: &AppState) -> (Vec<Wait>, Vec<Wait>) {
     let panes = state.ptys.attention();
     state.config.with(|c| {
-        if !c.ui.send_slack_replies {
-            return Vec::new();
-        }
         let here = |id: &str| c.tasks.iter().any(|t| t.id == id) && !c.henchman.left_alone.iter().any(|k| k == id);
         panes
             .into_iter()
-            .filter(|(p, _)| p.running && here(&p.task_id))
+            .filter(|(p, _)| p.running)
             .filter_map(|(p, _)| {
+                let sent = c.ui.send_slack_replies && here(&p.task_id);
                 let back = p.hand_back?;
                 let slack = back.waits_in_slack()?.clone();
-                Some(Wait { pane: p.id, task: p.task_id, back, slack })
+                Some((sent, Wait { pane: p.id, back, slack }))
             })
-            .collect()
+            .fold((Vec::new(), Vec::new()), |(mut on, mut off), (sent, w)| {
+                if sent { &mut on } else { &mut off }.push(w);
+                (on, off)
+            })
     })
 }
 
 async fn look(app: &AppHandle, people: &mut People) {
     let state = app.state::<AppState>();
-    let waits = waits(&state);
+    let (waits, off) = waits(&state);
+    // Nothing is tried for these, so nothing stands in the way.
+    for w in &off {
+        say(app, w, None).await;
+    }
     if waits.is_empty() {
         return;
     }
@@ -84,22 +91,46 @@ async fn look(app: &AppHandle, people: &mut People) {
         Ok(api) => api,
         Err(e) => {
             for w in &waits {
-                say(app, w, Some(e.to_string())).await;
+                say(app, w, Some(unread(&e))).await;
             }
             return;
         }
     };
-    // Read once: two agents may wait in one thread, and both are told.
-    let sent = state.config.with(|c| c.slack_replies.clone());
     for w in &waits {
-        let to = sent.get(&w.task).and_then(|t| t.get(&key(&w.slack))).map(String::as_str);
-        match one(app, &state, &api, people, w, to).await {
-            Ok(()) => say(app, w, None).await,
+        let to = state.config.with(|c| c.slack_replies.get(&w.pane).and_then(|t| t.get(&key(&w.slack))).cloned());
+        match one(app, &state, &api, people, w, to.as_deref()).await {
+            Ok(problem) => say(app, w, problem).await,
             // Slack or the network was not there: the next look tries again.
             Err(e) if e.is_transient() => eprintln!("villain-layer: a Slack thread could not be read: {e}"),
-            Err(e) => say(app, w, Some(e.to_string())).await,
+            Err(e) => say(app, w, Some(unread(&e))).await,
         }
     }
+}
+
+fn unread(e: &Error) -> String {
+    format!("Layer can't read the Slack thread: {e}")
+}
+
+/// The thread from `oldest` to its end. A read gives its oldest messages
+/// first, and what is new is at the end.
+async fn thread_from(api: &BotApi, w: &SlackWait, oldest: &str) -> Result<Vec<ThreadMessage>> {
+    let mut all: Vec<ThreadMessage> = Vec::new();
+    let mut from = oldest.to_string();
+    for _ in 0..READS {
+        let (read, more) = api
+            .replies(&w.channel, &w.thread, &from, THREAD_MAX)
+            .await?
+            .ok_or_else(|| Error::Other("Slack has no such thread, or the bot cannot see it".into()))?;
+        // Slack adds the thread's first message to every read.
+        let new: Vec<ThreadMessage> = read.into_iter().filter(|m| all.iter().all(|a| a.ts != m.ts)).collect();
+        let last = new.last().map(|m| m.ts.clone());
+        all.extend(new);
+        match last {
+            Some(last) if more => from = last,
+            _ => break,
+        }
+    }
+    Ok(all)
 }
 
 async fn connection(state: &AppState) -> Result<BotApi> {
@@ -114,6 +145,8 @@ fn key(w: &SlackWait) -> String {
     format!("{}:{}", w.channel, w.thread)
 }
 
+/// Send one agent what is new, if it is time. Gives back why it could not be
+/// sent; an error is a thread that could not be read.
 async fn one(
     app: &AppHandle,
     state: &AppState,
@@ -121,49 +154,56 @@ async fn one(
     people: &mut People,
     w: &Wait,
     sent_to: Option<&str>,
-) -> Result<()> {
+) -> Result<Option<String>> {
     let SlackWait { channel, thread, .. } = &w.slack;
     let from = sent_to.map(str::to_string).unwrap_or_else(|| rules::slack_ts(w.back.at - BACK));
-    let (read, _) = api
-        .replies(channel, thread, &from, THREAD_MAX)
-        .await?
-        .ok_or_else(|| Error::Other("Slack has no such thread, or the bot cannot see it".into()))?;
+    let read = thread_from(api, &w.slack, &from).await?;
+    if let Some(parent) = rules::parent(thread, read.iter().map(|m| (m.ts.as_str(), m.thread_ts.as_str()))) {
+        // The agent named a reply. Read by its thread from the next look on.
+        change(app, w, move |s| s.thread = parent).await;
+        return Ok(None);
+    }
     let own = own_ids(state);
     let mine = |m: &ThreadMessage| own.contains(&m.user);
     let known = sent_to.map(str::to_string).unwrap_or_else(|| {
-        rules::known_to(w.back.at, &read.iter().map(|m| (m.ts.as_str(), mine(m))).collect::<Vec<_>>())
+        rules::known_to(
+            w.back.at,
+            w.slack.named.as_deref(),
+            &read.iter().map(|m| (m.ts.as_str(), mine(m))).collect::<Vec<_>>(),
+        )
     });
     let new: Vec<&ThreadMessage> = read.iter().filter(|m| rules::later(&m.ts, &known)).collect();
     if new.iter().all(|m| mine(m)) {
-        return Ok(());
+        return Ok(None);
     }
     let mut said = Vec::new();
     for m in new {
         said.push(people.said(api, m, mine(m)).await?);
     }
     let what = rules::news(&said, Timestamp::now());
-    if matches!(what, News::Nothing | News::Wait) || !can_tell(state, &w.pane) {
-        return Ok(());
+    let asked = w.slack.asked.is_some();
+    if matches!(what, News::Nothing | News::Wait) || (what == News::Ask && asked) || !can_tell(state, &w.pane, asked) {
+        return Ok(None);
     }
     let place = api.channel_label(channel).await?.unwrap_or_else(|| "a direct message".into());
     let link = api.permalink(channel, thread).await?;
     let to = said.last().map(|m| m.ts.clone()).unwrap_or(known);
     let (handle, pane, back, mark) =
-        (app.clone(), w.pane.clone(), w.back.id.clone(), (w.task.clone(), key(&w.slack), to));
-    super::blocking(app.clone(), move |state| {
+        (app.clone(), w.pane.clone(), w.back.id.clone(), (w.pane.clone(), key(&w.slack), to));
+    let sent = super::blocking(app.clone(), move |state| {
         // The switch, the task or the agent may have changed while Slack was read.
-        let still = waits(state).iter().any(|w| w.pane == pane && w.back.id == back);
-        if !still || !can_tell(state, &pane) {
+        let still = waits(state).0.iter().any(|w| w.pane == pane && w.back.id == back);
+        if !still || !can_tell(state, &pane, asked) {
             return Ok(());
         }
         if what == News::Ask {
             if let Some(asks) = state.ptys.change_hand_back(&pane, &back, |b| rules::question(b, &place, &said))? {
                 super::hand_back::save(state, &pane, Some(asks))?;
-                remember(state, mark)?;
             }
         } else {
             let Some(waited) = state.ptys.take_hand_back(&pane, &back)? else { return Ok(()) };
-            if let Err(e) = tell_from(state, &pane, &rules::message(&place, &link, &said), "Slack", REPLIES_FILE) {
+            if let Err(e) = tell_from(state, &pane, &rules::message(&place, &link, &said), "Slack", &rules::file(&back))
+            {
                 super::hand_back::keep(state, &pane, Some(waited))?;
                 return Err(e);
             }
@@ -173,7 +213,8 @@ async fn one(
         let _ = handle.emit("pty:activity", &pane);
         Ok(())
     })
-    .await
+    .await;
+    Ok(sent.err().map(|e| format!("Layer can't send the agent the replies in Slack: {e}")))
 }
 
 /// Who writes as the user: they, and the bot their agents may post with.
@@ -184,29 +225,65 @@ fn own_ids(state: &AppState) -> Vec<String> {
     })
 }
 
-fn can_tell(state: &AppState, pane: &str) -> bool {
-    state.ptys.info(pane).is_ok_and(|p| super::pr_news::ready(&p, Timestamp::now()))
-        && state.ptys.takes_a_line(pane).unwrap_or(false)
+/// `asked`: it reads as waiting for the user's decision only because Layer
+/// asked them about this thread.
+fn can_tell(state: &AppState, pane: &str, asked: bool) -> bool {
+    let ready = |mut p: crate::pty::PaneInfo| {
+        if asked {
+            p.hand_back = None;
+        }
+        super::pr_news::ready(&p, Timestamp::now())
+    };
+    state.ptys.info(pane).is_ok_and(ready) && state.ptys.takes_a_line(pane).unwrap_or(false)
 }
 
-fn remember(state: &AppState, (task, thread, to): (String, String, String)) -> Result<()> {
+fn remember(state: &AppState, (pane, thread, to): (String, String, String)) -> Result<()> {
     state.config.update(|c| {
-        let tasks = &c.tasks;
-        c.slack_replies.retain(|id, _| tasks.iter().any(|t| t.id == *id));
-        c.slack_replies.entry(task).or_default().insert(thread, to);
+        let saved = &c.saved_panes;
+        c.slack_replies.retain(|id, _| *id == pane || saved.iter().any(|p| p.id == *id));
+        c.slack_replies.entry(pane).or_default().insert(thread, to);
     })
+}
+
+/// An agent put back or restarted is a new pane: what it was sent goes along.
+pub(super) fn moved(state: &AppState, from: &str, to: &str) {
+    if from == to || !state.config.with(|c| c.slack_replies.contains_key(from)) {
+        return;
+    }
+    let done = state.config.update(|c| {
+        if let Some(sent) = c.slack_replies.remove(from) {
+            c.slack_replies.insert(to.to_string(), sent);
+        }
+    });
+    if let Err(e) = done {
+        eprintln!("villain-layer: how far a Slack thread was sent could not be kept: {e}");
+    }
+}
+
+/// The user answered the question Layer asked about a thread (SLK-5): what it
+/// was about is known now, whichever way they answered.
+pub(super) fn settled(state: &AppState, pane: &str, back: &HandBack) {
+    let Some((s, asked)) = back.slack.as_ref().and_then(|s| Some((s, s.asked.as_ref()?))) else { return };
+    // The answer still goes: at worst they are asked about this once more.
+    if let Err(e) = remember(state, (pane.to_string(), key(s), asked.to.clone())) {
+        eprintln!("villain-layer: how far a Slack thread was sent could not be kept: {e}");
+    }
 }
 
 /// Say on the task's line why its thread cannot be read, or no longer.
 async fn say(app: &AppHandle, w: &Wait, problem: Option<String>) {
-    if w.slack.problem == problem {
-        return;
+    if w.slack.problem != problem {
+        change(app, w, move |s| s.problem = problem).await;
     }
+}
+
+/// Change the wait on the agent's hand-back, if it is still that one.
+async fn change(app: &AppHandle, w: &Wait, f: impl FnOnce(&mut SlackWait) + Send + 'static) {
     let (handle, pane, back) = (app.clone(), w.pane.clone(), w.back.id.clone());
     let done = super::blocking(app.clone(), move |state| {
         let set = |b: &mut HandBack| {
             if let Some(s) = b.slack.as_mut() {
-                s.problem = problem;
+                f(s);
             }
         };
         if let Some(b) = state.ptys.change_hand_back(&pane, &back, set)? {
@@ -217,7 +294,7 @@ async fn say(app: &AppHandle, w: &Wait, problem: Option<String>) {
     })
     .await;
     if let Err(e) = done {
-        eprintln!("villain-layer: why a Slack thread cannot be read could not be shown: {e}");
+        eprintln!("villain-layer: a wait for a Slack thread could not be changed: {e}");
     }
 }
 

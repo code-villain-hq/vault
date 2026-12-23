@@ -236,15 +236,19 @@ pub fn thread_of(link: &str) -> Option<(String, String)> {
 }
 
 /// A thread as an agent names it: a permalink, or a channel's id and a
-/// timestamp, which is all some Slack tools give for a post.
-pub fn named_thread(named: &str) -> Option<(String, String)> {
+/// timestamp, which is all some Slack tools give for a post. The channel, the
+/// thread as far as the name tells, and the message named.
+pub fn named_thread(named: &str) -> Option<(String, String, String)> {
     let named = named.trim();
-    let (channel, ts) = thread_of(named).or_else(|| {
-        let (c, t) = named.split_once(char::is_whitespace)?;
-        Some((c.to_string(), t.trim().to_string()))
-    })?;
+    let (channel, thread, ts) = match (thread_of(named), parse_permalink(named)) {
+        (Some((channel, thread)), Some(p)) => (channel, thread, p.ts),
+        _ => {
+            let (c, t) = named.split_once(char::is_whitespace)?;
+            (c.to_string(), t.trim().to_string(), t.trim().to_string())
+        }
+    };
     let id = channel.len() >= 9 && channel.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
-    (id && ts_parts(&ts).is_some()).then_some((channel, ts))
+    (id && ts_parts(&thread).is_some() && ts_parts(&ts).is_some()).then_some((channel, thread, ts))
 }
 
 /// A message's timestamp as (seconds, microseconds), to tell which is later.

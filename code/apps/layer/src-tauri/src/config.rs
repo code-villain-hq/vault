@@ -271,7 +271,7 @@ pub struct AppConfig {
     /// The pull request feedback handed to agents (NEWS-1).
     #[serde(default)]
     pub pr_news: pr_news::PrNews,
-    /// How far each Slack thread was sent, by task and then thread (SLK-3).
+    /// How far each Slack thread was sent, by pane and then thread (SLK-3).
     #[serde(default)]
     pub slack_replies: HashMap<String, HashMap<String, String>>,
     /// Read-only remnant of v1; drained by `migrate`.

@@ -43,9 +43,26 @@ pub struct SlackWait {
     pub channel: String,
     /// The timestamp of its first message.
     pub thread: String,
-    /// Why Layer cannot read it, for the task's line.
+    /// The message the agent named: usually its own question, which may be a
+    /// reply further down.
+    #[serde(default)]
+    pub named: Option<String>,
+    /// Why no reply can reach the agent, for the task's line.
     #[serde(default)]
     pub problem: Option<String>,
+    /// Set while the user is asked about what others wrote there (SLK-5).
+    #[serde(default)]
+    pub asked: Option<AskedInstead>,
+}
+
+/// What the agent had handed back before Layer made a question of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedInstead {
+    pub text: String,
+    #[serde(default)]
+    pub background: Option<String>,
+    /// The last message the question is about.
+    pub to: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,9 +128,9 @@ impl HandBack {
         })
     }
 
-    /// The Slack thread it waits for.
+    /// The Slack thread it waits for, also while the user is asked about it.
     pub fn waits_in_slack(&self) -> Option<&SlackWait> {
-        self.slack.as_ref().filter(|_| self.state == HandState::Waiting)
+        self.slack.as_ref()
     }
 }
 
@@ -156,13 +173,13 @@ fn slack(args: &Value, state: HandState) -> Result<Option<SlackWait>> {
     if state != HandState::Waiting {
         return Err(refused("slack_thread is for waiting"));
     }
-    let (channel, thread) = crate::integrations::slack::named_thread(named).ok_or_else(|| {
+    let (channel, thread, message) = crate::integrations::slack::named_thread(named).ok_or_else(|| {
         refused("slack_thread is a message's link, or its channel's id and its ts: C0123ABCD 1758271234.567890")
     })?;
     if channel.starts_with('D') {
         return Err(refused("Layer cannot read direct messages: leave slack_thread out, and say who you wait for"));
     }
-    Ok(Some(SlackWait { channel, thread, problem: None }))
+    Ok(Some(SlackWait { channel, thread, named: Some(message), problem: None, asked: None }))
 }
 
 fn options(args: &Value) -> Result<Vec<HandOption>> {

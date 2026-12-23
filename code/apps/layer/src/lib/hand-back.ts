@@ -12,7 +12,7 @@ export interface HandBack {
   /** The option it would take, counted from 0. */
   suggested: number | null;
   why: string | null;
-  /** The Slack thread it waits for, and why Layer cannot read it (SLK-1). */
+  /** The Slack thread it waits for, and why no reply can reach it (SLK-6). */
   slack?: { channel: string; thread: string; problem: string | null } | null;
   at: string;
 }

@@ -46,9 +46,7 @@ export function paneMode(p: PaneInfo): Mode | null {
 /** Whom it waits for and, for an answer in Slack, why none can reach it (SLK-6). */
 function waitsFor(back: PaneInfo["hand_back"]): string {
   const problem = back?.slack?.problem;
-  return problem
-    ? `${back.text} (Layer can't read the Slack thread: ${problem})`
-    : (back?.text ?? "");
+  return problem ? `${back.text} (${problem})` : (back?.text ?? "");
 }
 
 function noticeMode(p: PaneInfo): Mode {
