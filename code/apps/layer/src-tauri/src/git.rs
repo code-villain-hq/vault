@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 
+pub(crate) use deadline::output_within;
 pub use deadline::stopped;
 
 mod deadline;

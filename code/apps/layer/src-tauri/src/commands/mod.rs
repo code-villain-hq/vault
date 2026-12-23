@@ -165,6 +165,7 @@ mod open_prs;
 mod outgoing;
 mod pane_tell;
 mod panes;
+mod panes_background;
 mod panes_restart;
 mod panes_restore;
 mod phone;

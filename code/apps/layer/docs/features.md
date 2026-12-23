@@ -588,6 +588,13 @@ terminal anyway is refused.
   none (Pi and omp the same, with `--continue`): judged by what the app could find, every Codex Restart, Resume and
   restore started a new conversation and lost the one it had. Before this, an agent that exited said "Resume
   this session with: claude --resume …" and nothing in the app could.
+  A conversation Claude Code moved to its background (`/bg`, or ← on an
+  empty prompt) MUST be stopped there (`claude stop`) and then resumed by
+  its id, on Resume, Restart, Resume of a folder's conversation and when
+  the app puts it back (PANE-7). That ends what it was doing and the
+  commands it left running; the conversation is kept. Before this, Resume
+  ran `--continue` or `--resume`, which refuse one running in the
+  background, and the pane exited with 1 on every press.
 - **PANE-15** Text in any terminal MUST be selectable and copied by ⌘C,
   including while the agent has the mouse. Claude Code's fullscreen mode,
   OpenCode and Copilot turn on mouse reporting, and then a drag is theirs:

@@ -50,7 +50,7 @@ pub(super) fn message(args: &[&str], limit: Duration) -> String {
 ///
 /// In its own process group, so the kill takes ssh with git: ssh is what
 /// waits, and killing git alone would leave it running.
-pub(super) fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<Option<Output>> {
+pub(crate) fn output_within(mut cmd: Command, limit: Duration) -> std::io::Result<Option<Output>> {
     let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).process_group(0).spawn()?;
     let out = child.stdout.take().map(drain);
     let err = child.stderr.take().map(drain);

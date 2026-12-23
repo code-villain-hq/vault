@@ -16,7 +16,7 @@ mod usage;
 
 pub use gemini::title_activity as gemini_title_activity;
 use opencode::OPENCODE_PLUGIN;
-pub(crate) use sessions::session_dir;
+pub(crate) use sessions::{newest_conversation, session_dir};
 pub use sessions::{resumable, resumes_unseen, Resumable};
 pub(crate) use usage::transcript_tokens;
 

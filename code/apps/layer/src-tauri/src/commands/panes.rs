@@ -11,6 +11,7 @@ use crate::error::{Error, Result};
 use crate::pty::{PaneInfo, PaneKind, SpawnOptions};
 use crate::shellenv;
 
+use super::panes_background::take_back;
 use super::panes_restore::remember_pane;
 use super::task_context::write_task_context;
 use super::AppState;
@@ -347,6 +348,7 @@ pub(crate) fn start_agent(
     }
     let program =
         shellenv::which(def.program).ok_or_else(|| Error::NotFound(format!("{} is not on your PATH", def.program)))?;
+    let resume = take_back(def, &program, &cwd, resume)?;
 
     // Resuming means handing the conversation back to the CLI, so an opening
     // prompt would only talk over it.
@@ -832,6 +834,7 @@ pub(crate) fn open_chat(
     }
     let program =
         shellenv::which(def.program).ok_or_else(|| Error::NotFound(format!("{} is not on your PATH", def.program)))?;
+    let resume = take_back(def, &program, &dir.to_string_lossy(), resume)?;
 
     // Resuming hands the conversation back to the CLI, so an opening prompt
     // would only talk over it.

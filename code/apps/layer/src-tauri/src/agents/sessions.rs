@@ -81,6 +81,19 @@ pub fn resumable(cwd: &str) -> Vec<Resumable> {
         .collect()
 }
 
+/// The id of the conversation `--continue` would pick up in `cwd`, for an
+/// agent that names each transcript after its conversation.
+pub(crate) fn newest_conversation(agent_id: &str, cwd: &str) -> Option<String> {
+    let SessionStore::SlugUnderHome { ext, .. } = find(agent_id)?.session_store?;
+    std::fs::read_dir(session_dir(agent_id, cwd)?)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some(ext) && continuable(p))
+        .max_by_key(|p| p.metadata().and_then(|m| m.modified()).ok())
+        .and_then(|p| Some(p.file_stem()?.to_str()?.to_string()))
+}
+
 /// Whether a saved session is a conversation `--continue` picks up. Claude
 /// Code marks each entry with how it was started, and skips one-shot runs
 /// (`claude -p`, `entrypoint: sdk-cli`). The app's own PR description draft
