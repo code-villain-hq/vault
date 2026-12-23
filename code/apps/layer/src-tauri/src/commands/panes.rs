@@ -516,6 +516,7 @@ const GENERATED_FILES: &[&str] = &[
     ".mcp.json",
     "PR_DESCRIPTION.md",
     super::pr_feedback::FEEDBACK_FILE,
+    super::slack_replies::REPLIES_FILE,
     ".gemini/settings.json",
     "CONFLICTS.md",
     "REVIEW_COMMENTS.md",

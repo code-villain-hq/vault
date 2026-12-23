@@ -45,6 +45,16 @@ export function cardsAnswers(world: World) {
         hand_back: back,
       });
     };
+    const thread = { channel: "C0123ABCD", thread: "1797667997.231779" };
+    add(
+      "card-slack",
+      5,
+      hand("h9", 8, {
+        state: "waiting",
+        text: "Ana's answer in #payments.",
+        slack: { ...thread, problem: "the bot cannot see that conversation. Invite it first." },
+      }),
+    );
     add(
       "card-1",
       0,

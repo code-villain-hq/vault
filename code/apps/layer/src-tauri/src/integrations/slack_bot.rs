@@ -34,6 +34,34 @@ pub struct Me {
     pub team_url: String,
 }
 
+/// A member, as far as it matters who they are.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Person {
+    /// The display name they chose, or their full name.
+    pub name: String,
+    pub bot: bool,
+    /// Invited to some channels only.
+    pub guest: bool,
+    /// The workspace they belong to, and the organization it is part of.
+    pub home: Home,
+}
+
+/// A workspace, and the Enterprise organization it is part of, if any.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Home {
+    pub team: String,
+    pub enterprise: String,
+}
+
+impl Home {
+    /// Whether both are one company's. In a channel shared with another,
+    /// only this tells its people from ours.
+    pub fn same(&self, other: &Home) -> bool {
+        let both = |a: &str, b: &str| !a.is_empty() && a == b;
+        both(&self.team, &other.team) || both(&self.enterprise, &other.enterprise)
+    }
+}
+
 /// One message of a thread, as the agent is given it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ThreadMessage {
@@ -159,23 +187,19 @@ impl BotApi {
         }
     }
 
-    /// A member's name as people see it, the display name they chose or
-    /// their full name, and whether it is a bot or an app.
+    /// A member's name as people see it, and whether it is a bot or an app.
     pub async fn member(&self, user: &str) -> Result<(String, bool)> {
-        let body = self.get("users.info", &[("user", user)]).await?;
-        let bot = body.pointer("/user/is_bot").and_then(Value::as_bool) == Some(true);
-        let profile = body.pointer("/user/profile");
-        let pick = |key: &str| {
-            profile
-                .and_then(|p| p.get(key))
-                .and_then(Value::as_str)
-                .filter(|s| !s.trim().is_empty())
-                .map(str::to_string)
-        };
-        let name = pick("display_name")
-            .or_else(|| pick("real_name"))
-            .unwrap_or_else(|| str_at(&body.get("user").cloned().unwrap_or_default(), "name"));
-        Ok((name, bot))
+        self.person(user).await.map(|p| (p.name, p.bot))
+    }
+
+    pub async fn person(&self, user: &str) -> Result<Person> {
+        Ok(person_in(&self.get("users.info", &[("user", user)]).await?))
+    }
+
+    /// The workspace the token is for.
+    pub async fn home(&self) -> Result<Home> {
+        let body = self.get("auth.test", &[]).await?;
+        Ok(Home { team: str_at(&body, "team_id"), enterprise: str_at(&body, "enterprise_id") })
     }
 
     /// `#name` for a channel, or None for a direct message.
@@ -272,11 +296,25 @@ pub(crate) fn clip(text: &str, max: usize) -> String {
     }
 }
 
+/// The member in a `users.info` answer.
+fn person_in(body: &Value) -> Person {
+    let user = body.get("user").cloned().unwrap_or_default();
+    let is = |key: &str| user.get(key).and_then(Value::as_bool) == Some(true);
+    let text = |at: &str| user.pointer(at).and_then(Value::as_str).unwrap_or_default().trim().to_string();
+    let name = [text("/profile/display_name"), text("/profile/real_name")].into_iter().find(|n| !n.is_empty());
+    Person {
+        name: name.unwrap_or_else(|| str_at(&user, "name")),
+        bot: is("is_bot"),
+        guest: is("is_restricted") || is("is_ultra_restricted") || is("is_stranger"),
+        home: Home { team: str_at(&user, "team_id"), enterprise: text("/enterprise_user/enterprise_id") },
+    }
+}
+
 /// Slack answers 200 with `ok: false` for most failures. Its codes are
 /// terse, and the fix is rarely obvious from them.
 async fn answer(method: &str, res: reqwest::Response) -> Result<Value> {
     if res.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
-        return Err(Error::Other(format!("Slack rate-limited {method}; try again shortly")));
+        return Err(Error::Unavailable(format!("Slack rate-limited {method}; try again shortly")));
     }
     let body: Value = res.json().await?;
     if body.get("ok").and_then(Value::as_bool) == Some(true) {
@@ -292,6 +330,9 @@ fn refused(method: &str, code: &str, needed: Option<&str>) -> Error {
     // of the channel, with nothing beside it to say what it was about.
     if code == "thread_not_found" {
         return Error::NotFound(format!("Slack has no such message for {method}"));
+    }
+    if matches!(code, "ratelimited" | "rate_limited" | "internal_error" | "fatal_error" | "service_unavailable") {
+        return Error::Unavailable(format!("Slack could not answer {method} just now ({code})"));
     }
     Error::Other(match code {
         "missing_scope" => format!(
@@ -419,8 +460,25 @@ mod tests {
     #[test]
     fn a_message_slack_cannot_find_is_not_found_rather_than_refused() {
         assert!(matches!(refused("conversations.replies", "thread_not_found", None), Error::NotFound(_)));
-        let other = refused("conversations.replies", "ratelimited", None).to_string();
-        assert_eq!(other, "Slack refused conversations.replies: ratelimited");
+        let other = refused("conversations.replies", "is_archived", None).to_string();
+        assert_eq!(other, "Slack refused conversations.replies: is_archived");
+        assert!(refused("conversations.replies", "ratelimited", None).is_transient());
+    }
+
+    #[test]
+    fn only_the_workspace_tells_a_partner_in_a_shared_channel_from_a_colleague() {
+        let of = |user: Value| person_in(&json!({ "user": user }));
+        let ours = Home { team: "T1".into(), enterprise: String::new() };
+        let ana =
+            of(json!({ "name": "ana", "team_id": "T1", "profile": { "display_name": " ", "real_name": "Ana B" } }));
+        assert_eq!((ana.name.as_str(), ana.guest, ours.same(&ana.home)), ("Ana B", false, true));
+        let partner = of(json!({ "name": "pat", "team_id": "T2", "is_stranger": false }));
+        assert!(!partner.guest && !ours.same(&partner.home));
+        assert!(of(json!({ "team_id": "T1", "is_ultra_restricted": true })).guest);
+        assert!(!ours.same(&of(json!({ "name": "who" })).home) && !Home::default().same(&Home::default()));
+        let org = |team: &str| Home { team: team.into(), enterprise: "E1".into() };
+        let sister = of(json!({ "team_id": "T3", "enterprise_user": { "enterprise_id": "E1" } }));
+        assert!(org("T1").same(&sister.home));
     }
 
     #[test]

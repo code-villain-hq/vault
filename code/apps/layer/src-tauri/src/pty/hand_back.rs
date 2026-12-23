@@ -45,6 +45,16 @@ impl PtyManager {
         changed
     }
 
+    /// Change the hand-back named `hand`, and give it back as it is then; None
+    /// when the agent has moved on from it.
+    pub fn change_hand_back(&self, id: &str, hand: &str, f: impl FnOnce(&mut HandBack)) -> Result<Option<HandBack>> {
+        let pane = self.get(id)?;
+        let mut meta = pane.meta.lock();
+        let Some(back) = meta.info.hand_back.as_mut().filter(|h| h.id == hand) else { return Ok(None) };
+        f(back);
+        Ok(Some(back.clone()))
+    }
+
     /// Take the hand-back named `hand`, so it is answered once; None when
     /// the agent has moved on from it.
     pub fn take_hand_back(&self, id: &str, hand: &str) -> Result<Option<HandBack>> {

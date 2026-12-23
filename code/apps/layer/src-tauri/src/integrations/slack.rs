@@ -227,6 +227,33 @@ pub fn parse_permalink(link: &str) -> Option<Posted> {
     Some(Posted { channel, ts: format!("{secs}.{micros}") })
 }
 
+/// The channel and thread a permalink is in. A reply's link names its
+/// thread in `thread_ts`: the reply's own ts would read a thread of one.
+pub fn thread_of(link: &str) -> Option<(String, String)> {
+    let p = parse_permalink(link)?;
+    let thread = link.split("thread_ts=").nth(1).map(|t| t.split('&').next().unwrap_or(t).to_string());
+    Some((p.channel, thread.filter(|t| !t.is_empty()).unwrap_or(p.ts)))
+}
+
+/// A thread as an agent names it: a permalink, or a channel's id and a
+/// timestamp, which is all some Slack tools give for a post.
+pub fn named_thread(named: &str) -> Option<(String, String)> {
+    let named = named.trim();
+    let (channel, ts) = thread_of(named).or_else(|| {
+        let (c, t) = named.split_once(char::is_whitespace)?;
+        Some((c.to_string(), t.trim().to_string()))
+    })?;
+    let id = channel.len() >= 9 && channel.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+    (id && ts_parts(&ts).is_some()).then_some((channel, ts))
+}
+
+/// A message's timestamp as (seconds, microseconds), to tell which is later.
+pub fn ts_parts(ts: &str) -> Option<(i64, u32)> {
+    let (secs, micros) = ts.split_once('.')?;
+    let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    (digits(secs) && digits(micros)).then(|| Some((secs.parse().ok()?, micros.parse().ok()?)))?
+}
+
 /// Slack's error codes are terse and the fix is rarely obvious from them.
 fn explain(code: &str, channel: &str) -> String {
     match code {

@@ -190,7 +190,7 @@ pub struct FeedbackNote {
 
 /// A body as a Markdown quote, so a reviewer's own headings and lists stay
 /// inside their comment instead of restructuring the file around it.
-fn quoted(body: &str) -> String {
+pub(super) fn quoted(body: &str) -> String {
     body.replace("\r\n", "\n")
         .replace('\r', "\n")
         .trim()
@@ -210,7 +210,7 @@ fn fenced(lang: &str, text: &str) -> String {
 
 /// A name on one line, or what follows a line break in it would read as the
 /// file's own.
-fn one_line(name: &str) -> String {
+pub(super) fn one_line(name: &str) -> String {
     name.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

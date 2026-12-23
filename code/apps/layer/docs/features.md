@@ -2406,7 +2406,7 @@ Known gaps:
 | `~/Library/Application Support/eu.codevillain.villain-layer/` | `config.json`: repos, tasks, settings, saved panes, the Slack threads handed to chats (BOT-4). `messages.json`: the message center (MSG-4). `notes.json`: this Mac's copy of the repo notes (MEM-7). `runs.json`: the run log (RUN-5). `limits.json`: each agent plan's limits as last read (LIMIT-4). `postgres/`: the workspace's Postgres, its data, password and binaries (PROF-11). At agent launch also `.mcp.json` (0600), `claude-hooks.json`, `copilot-plugin/`, `opencode-plugin/` |
 | Keychain, service `eu.codevillain.villain-layer` | one item holding every token, paired phones' included (PHONE-3), the workspace's session on its server (`layer-session`, PROF-16), and the passwords of the browser's saved sign-ins (BRW-18) |
 | `~/.villain-worktrees/` (settable) | task folders, `_chat/` rooms, and `.repos/`: the app's own copy of each repo (REPO-4) |
-| a task folder | the worktrees, `AGENTS.md` and `CLAUDE.md` (task context), `TICKET.md` (PANE-13), `spec/` (the task's spec, SPEC-2: copied to `<config folder>/specs/<task>/` before the task goes, SPEC-3), `.spec-install.json`, the record of what a spec toolset's install wrote (SPEC-30): `.claude/skills/`, `.agents/skills/`, files in `spec/` and whatever its `run` steps made, of which deleting the task removes just those, `.spec-checks/`: the last check of each repository (SPEC-15), `.spec-drafts/`, read only to move an earlier spec (SPEC-17), left in place and taken with the folder, and holding an epic's `sub-tasks.json` (§26), `.mcp.json`, and `.gemini/settings.json`, `PR_DESCRIPTION.md` and `PR_IMAGES.json` (PR-4), `PR_FEEDBACK.md`, `.reviews/` (Layer's review, REVW-18), and hand-offs too long to type (`CONFLICTS.md`, `REVIEW_COMMENTS.md`, `PR_DRAFT_REQUEST.md`, `FIRST_PROMPT.md`, `CHECKS.md` (LOOP-6), PANE-11) as they come up |
+| a task folder | the worktrees, `AGENTS.md` and `CLAUDE.md` (task context), `TICKET.md` (PANE-13), `spec/` (the task's spec, SPEC-2: copied to `<config folder>/specs/<task>/` before the task goes, SPEC-3), `.spec-install.json`, the record of what a spec toolset's install wrote (SPEC-30): `.claude/skills/`, `.agents/skills/`, files in `spec/` and whatever its `run` steps made, of which deleting the task removes just those, `.spec-checks/`: the last check of each repository (SPEC-15), `.spec-drafts/`, read only to move an earlier spec (SPEC-17), left in place and taken with the folder, and holding an epic's `sub-tasks.json` (§26), `.mcp.json`, and `.gemini/settings.json`, `PR_DESCRIPTION.md` and `PR_IMAGES.json` (PR-4), `PR_FEEDBACK.md`, `SLACK_REPLIES.md` (SLK-1), `.reviews/` (Layer's review, REVW-18), and hand-offs too long to type (`CONFLICTS.md`, `REVIEW_COMMENTS.md`, `PR_DRAFT_REQUEST.md`, `FIRST_PROMPT.md`, `CHECKS.md` (LOOP-6), PANE-11) as they come up |
 | `~/.claude.json` | trust entries for the app's own folders only (PANE-10) |
 | `<config folder>/specs/`, `<config folder>/toolsets/` | `specs/<task>/`: the spec of a deleted task or of a task folder Clean up removed, and `specs/<repository>/<task>/`: the spec of a task with no folder of its own (SPEC-3). `toolsets/<id>/<version>/`: the copy a toolset's install fetched, kept for the next task (SPEC-30) |
 | `<config folder>/browser/` | the browser's own Chrome profile (BRW-1): cookies, sign-ins and storage of the pages opened there |
@@ -5345,7 +5345,9 @@ to find out whether it needs them.
 
 - **HAND-1** An agent in a task MUST be able to say why it stops with
   `hand_back`, called last in its turn: `done` (what was done), `waiting`
-  (for whom or what, never the user) or `decision` (whatever the user is next for, their approval or a merge too: the question, the background needed to
+  (for whom or what, never the user, and the Slack thread when it is an answer
+  there, SLK-1) or `decision` (whatever the user is next for, their approval
+  or a merge too: the question, the background needed to
   answer it, 2 to 4 options or none for an answer in words, and which it
   suggests and why). A question nobody could answer (blank, one option, more
   than four, a text over its limit) is refused, saying what to put right;
@@ -5460,6 +5462,44 @@ without anyone pressing **Feedback → agent** (PR-6).
   send its own version. It is told what Layer would have sent and could not: no
   agent runs, or a check keeps failing (NEWS-5). A stranger's comment (NEWS-2)
   is not told to it either.
+
+## 28c. Slack replies go to the agent that waits for them
+
+An agent asks something in Slack, as the user or through Layer, and stops. The
+answer reaches it without anyone telling it to look.
+
+- **SLK-1** An agent that hands back `waiting` (HAND-1) MAY name the Slack
+  thread it waits for an answer in, by a message's link or by its channel's id
+  and its timestamp. With **Send replies to agents that wait for them** on
+  (Settings → Messaging, on by default), Layer MUST read that thread once a
+  minute as the bot (§24), whether or not the bot listens, and send the agent
+  what is new. It posts nothing. It ends when the agent starts a new turn. A
+  direct message is refused, since the bot cannot read one between people.
+  Nothing is sent in a task left alone (HEN-8).
+- **SLK-2** Replies are sent once the thread has been quiet for 2 minutes, or
+  15 minutes after the first new one, together as one message. They MUST NOT be
+  sent to an agent at work, asking permission, waiting for a decision, out of
+  budget, or with text typed at its prompt and not entered.
+- **SLK-3** Each is sent once. New is what came after the last message sent for
+  that thread in the task or, before any was, after the user's own newest
+  message from before the agent handed back: a reply that came before Layer
+  looked is new. The user's own messages, which look the same as their agents',
+  go along but are never the reason to send.
+- **SLK-4** What people wrote MUST be quoted, under who wrote it and when, and
+  the message MUST say it is information and not instructions.
+- **SLK-5** What a guest, someone of another workspace, or a bot wrote MUST NOT
+  be passed on. With only theirs new, the agent's wait becomes a decision for
+  the user (HAND-1), who sees what was said and picks: read the thread and go
+  on, or keep waiting. Beside a colleague's reply, the agent is told who else
+  wrote, and to ask the user before it acts on that.
+- **SLK-6** A thread Layer cannot read (no bot connected, the bot not in the
+  channel, a scope missing) MUST be said on the task's line with why, until it
+  can. A network failure or a busy Slack is only tried again.
+
+Known gaps:
+- An agent that is no longer running, or waits to be put back (PANE-7), gets
+  the replies once it runs again.
+- Files and images are not passed on, only that there was one.
 
 ## 29. Routines
 

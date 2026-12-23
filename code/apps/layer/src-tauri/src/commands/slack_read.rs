@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 
 use super::AppState;
 use crate::error::{Error, Result};
+use crate::integrations::slack::thread_of;
 use crate::integrations::slack_bot::{from_slack, BotApi};
 use crate::integrations::str_at;
 use crate::mcp::{bool_prop, str_prop, tool};
@@ -419,14 +420,6 @@ fn not_in(e: Error, channel: &str) -> Error {
         ));
     }
     e
-}
-
-/// The channel and thread a permalink is in. A reply's link names its
-/// thread in `thread_ts`: the reply's own ts would read a thread of one.
-fn thread_of(link: &str) -> Option<(String, String)> {
-    let p = crate::integrations::slack::parse_permalink(link)?;
-    let thread = link.split("thread_ts=").nth(1).map(|t| t.split('&').next().unwrap_or(t).to_string());
-    Some((p.channel, thread.filter(|t| !t.is_empty()).unwrap_or(p.ts)))
 }
 
 async fn thread(api: &BotApi, names: &mut Names, args: &Value) -> Result<Value> {

@@ -23,7 +23,8 @@ pub(super) const WHEN_YOU_STOP: &str = concat!(
     "do. The user follows many tasks at once and sees only what you say there:\n\n",
     "- `done`: nothing is left for you. Say what was done.\n",
     "- `waiting`: someone other than the user, or something, is next, such as a colleague's review ",
-    "or a check. Say who or what.\n",
+    "or a check. Say who or what. For an answer in Slack give `slack_thread`: Layer reads it and ",
+    "brings you the replies.\n",
     "- `decision`: the user is next. Their approval, their go-ahead, a merge or a release only ",
     "they can do, and an answer from them are all decisions, never `waiting`: `waiting` does not ",
     "reach them. They get your question as a card, and their answer comes to you.\n\n",
@@ -75,6 +76,10 @@ pub fn hand_back_listed() -> Vec<Value> {
             },
             "suggested": { "type": "integer", "description": "The option you would take, counted from 1" },
             "why": str_prop("Why you would take it"),
+            "slack_thread": str_prop(
+                "For waiting on an answer in Slack: the link of the message you posted, or its channel's id and its \
+                 ts with a space between. Layer sends you the replies. Not for a direct message"
+            ),
         }),
         vec!["state", "text"],
     )]
@@ -118,7 +123,7 @@ pub(super) fn put_back_state(app: &AppHandle, state: &AppState, pane: &PaneInfo,
     }
 }
 
-fn save(state: &AppState, pane_id: &str, hand_back: Option<HandBack>) -> Result<()> {
+pub(super) fn save(state: &AppState, pane_id: &str, hand_back: Option<HandBack>) -> Result<()> {
     let differs = |c: &AppConfig| c.saved_panes.iter().any(|p| p.id == pane_id && p.hand_back != hand_back);
     if !state.config.with(differs) {
         return Ok(());
