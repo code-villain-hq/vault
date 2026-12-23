@@ -4,6 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { replied } from "../lib/answering";
 import { api } from "../lib/api";
 import { whenBehind } from "../lib/catchUp";
 import { saveDroppedImages, terminalPaths } from "../lib/chatDrop";
@@ -168,7 +169,10 @@ class PaneTerminal {
     });
     this.subs.push(
       this.term.onData((d) => {
-        void api.ptyWrite(id, d).catch(() => {});
+        void api
+          .ptyWrite(id, d)
+          .then((sent) => sent && replied(id))
+          .catch(() => {});
       }),
       this.term.onResize(({ rows, cols }) => {
         void api.ptyResize(id, rows, cols).catch(() => {});

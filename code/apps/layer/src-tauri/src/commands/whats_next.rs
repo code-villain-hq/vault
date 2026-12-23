@@ -24,8 +24,8 @@ const STARTS_WITHIN: SignedDuration = SignedDuration::from_mins(1);
 const FILE: &str = "WHATS_NEXT.md";
 
 const ASK: &str = "[villain-layer · what's next] You stopped without saying why. If steps of your plan are \
-    left, go on. Otherwise call hand_back on villain-layer: done, waiting (for whom or what), or a decision \
-    only the user can make, with options. If you don't have that tool, say it in one line.";
+    left, go on. Otherwise call hand_back on villain-layer: done, waiting (for whom or what, never the user), \
+    or a decision, which is anything the user is next for, their approval or a merge too, with options. If you don't have that tool, say it in one line.";
 
 /// When an agent was asked, and how many turns it had ended by then.
 #[derive(Debug, Clone, Copy)]

@@ -270,7 +270,7 @@ pub use hand_back::*;
 pub use henchman::*;
 pub use henchman_feed::*;
 pub use henchman_lair::*;
-pub use henchman_need::{henchman_needs, henchman_quiet, Need};
+pub use henchman_need::*;
 pub use henchman_orders::*;
 pub use henchman_tools::*;
 pub use henchman_watch::spawn_henchman_watch;

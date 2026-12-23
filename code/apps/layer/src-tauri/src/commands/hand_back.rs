@@ -22,9 +22,11 @@ pub(super) const WHEN_YOU_STOP: &str = concat!(
     "Each time you stop, call `hand_back` on the `villain-layer` MCP server as the last thing you ",
     "do. The user follows many tasks at once and sees only what you say there:\n\n",
     "- `done`: nothing is left for you. Say what was done.\n",
-    "- `waiting`: someone or something else is next, such as a review. Say who or what.\n",
-    "- `decision`: you cannot go on until the user answers. They get your question as a card, ",
-    "and their answer comes to you.\n\n",
+    "- `waiting`: someone other than the user, or something, is next, such as a colleague's review ",
+    "or a check. Say who or what.\n",
+    "- `decision`: the user is next. Their approval, their go-ahead, a merge or a release only ",
+    "they can do, and an answer from them are all decisions, never `waiting`: `waiting` does not ",
+    "reach them. They get your question as a card, and their answer comes to you.\n\n",
     "What the ticket, the code or plain sense settles is not a decision: settle it and go on. ",
     "Steps of your plan left are no reason to stop. The user has not read this conversation, so ",
     "give the background they need to answer, up to 4 options, and which you suggest and why.\n\n",
@@ -49,9 +51,10 @@ pub fn hand_back_listed() -> Vec<Value> {
     vec![tool(
         "hand_back",
         "Say why you are stopping, as the last thing in a turn: every time you stop work in this \
-         task. `done`: nothing is left for you. `waiting`: someone or something else is next, such \
-         as a review. `decision`: you cannot go on until the user answers; they get your question \
-         as a card and their answer comes to you. What the ticket, the code or plain sense settles \
+         task. `done`: nothing is left for you. `waiting`: someone other than the user, or something, \
+         is next, such as a colleague's review; the user is not told. `decision`: the user is next: \
+         their answer, approval, go-ahead or merge. They get your question as a card and their \
+         answer comes to you. What the ticket, the code or plain sense settles \
          is not a decision: settle it and go on. The user has not read your conversation, so put \
          what they need to know in `background`.",
         json!({
