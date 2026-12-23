@@ -66,10 +66,15 @@ impl Lair {
         self.needs.drain(..over);
     }
 
-    fn close(&mut self, id: &str) -> bool {
-        let before = self.needs.len();
-        self.needs.retain(|n| n.id != id);
-        self.needs.len() != before
+    pub(super) fn take_need(&mut self, id: &str) -> Option<Need> {
+        let at = self.needs.iter().position(|n| n.id == id)?;
+        Some(self.needs.remove(at))
+    }
+
+    /// Back where it was: the oldest first.
+    pub(super) fn put_back(&mut self, need: Need) {
+        let at = self.needs.iter().position(|n| n.at > need.at).unwrap_or(self.needs.len());
+        self.needs.insert(at, need);
     }
 
     /// A need about a task that is gone (finished, removed) has nobody to
@@ -148,6 +153,11 @@ pub(super) fn change<R: Runtime, T>(app: &AppHandle<R>, state: &AppState, f: imp
     out
 }
 
+/// The needs still open, for the Henchman.
+pub(super) fn open_needs(state: &AppState) -> Vec<Need> {
+    KEPT.lock().get_or_insert_with(|| Kept::load(state.config.folder())).lair.needs.clone()
+}
+
 /// The lair, for the window when it opens.
 #[tauri::command]
 pub async fn henchman_lair(app: AppHandle) -> Result<Lair> {
@@ -161,7 +171,7 @@ pub async fn henchman_need_done(app: AppHandle, id: String) -> Result<Lair> {
     let handle = app.clone();
     super::blocking(app, move |state| {
         Ok(change(&handle, state, |lair| {
-            let closed = lair.close(&id);
+            let closed = lair.take_need(&id).is_some();
             (lair.clone(), closed)
         }))
     })
@@ -330,8 +340,8 @@ mod tests {
         lair.add_need(need("n1", Some("t1")));
         lair.add_need(need("n2", Some("t2")));
         lair.add_need(need("n3", None));
-        assert!(lair.close("n1"));
-        assert!(!lair.close("n1"), "closed already");
+        assert!(lair.take_need("n1").is_some());
+        assert!(lair.take_need("n1").is_none(), "closed already");
         assert!(lair.forget_gone(&HashSet::from(["t1".to_string()])));
         assert_eq!(lair.needs.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["n3"]);
     }
@@ -354,5 +364,20 @@ mod tests {
         assert_eq!(what("pane_read", &json!({}), &json!({}), None), None);
         assert!(!henchman_logs("work_overview", &json!({})));
         assert!(henchman_logs("task_work", &json!({})));
+    }
+
+    #[test]
+    fn a_need_whose_answer_could_not_be_sent_goes_back_where_it_was() {
+        let mut lair = Lair::default();
+        for (id, secs) in [("a", 1), ("b", 2), ("c", 3)] {
+            let at = Timestamp::from_second(secs).unwrap();
+            let need =
+                Need { id: id.into(), at, pane_id: "h".into(), task_id: None, key: None, text: id.into(), seen: false };
+            lair.add_need(need);
+        }
+        let taken = lair.take_need("b").unwrap();
+        assert!(lair.take_need("b").is_none());
+        lair.put_back(taken);
+        assert_eq!(lair.needs.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
     }
 }

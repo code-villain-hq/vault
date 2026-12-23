@@ -770,8 +770,9 @@ const CEILINGS: Record<string, number> = {
   // someone else's pull request (REV-15) added four, to 602. Rebase onto
   // origin (REPO-10), to 616. A repository's review lessons (REVW-29), five
   // commands, to 621. The task's Ticket tab (TKT-25, TKT-26), four, to 634.
-  // Flows (§33): four commands and the state they keep, to 646.
-  "src-tauri/src/lib.rs": 660,
+  // Flows (§33): four commands and the state they keep, to 646. Answering
+  // any card (HAND-6), two, to 661.
+  "src-tauri/src/lib.rs": 665,
   // Every view is a tab here and is rendered here; Flows (§33) took it to 602.
   "src/App.tsx": 620,
 };

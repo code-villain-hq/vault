@@ -96,6 +96,12 @@ export function cardsAnswers(world: World) {
       });
   }
   return {
+    tell_agent: (a: Args) => {
+      const pane = world.panes.find((p) => p.id === a.paneId);
+      if (pane) Object.assign(pane, { hand_back: null, activity: "working" });
+      void emit("pty:activity", a.paneId);
+      return null;
+    },
     answer_decision: (a: Args) => {
       if (a.handId === "refused")
         throw new Error("It has moved on since it asked. Nothing was sent.");

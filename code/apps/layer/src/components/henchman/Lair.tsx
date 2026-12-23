@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Card } from "../../lib/cards";
+import { answers, type Card } from "../../lib/cards";
 import { useLair } from "../../lib/henchman-lair";
 import { useOrders } from "../../lib/henchman-orders";
 import { useStore } from "../../store";
@@ -55,7 +55,7 @@ export function LairColumn({
         {list.map((card, i) => {
           // A question is answered on its card.
           const [act, also] =
-            card.kind === "decision" || card.kind === "permission"
+            card.kind === "permission" || answers(card) !== null
               ? [{ label: "Answer", run: () => onAnswer(card.id) }, ...acts(card)]
               : acts(card);
           return (

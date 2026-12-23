@@ -23,7 +23,7 @@ use crate::target::Target;
 
 use super::henchman::is_henchman;
 use super::henchman_feed::Heard;
-use super::henchman_lair::{change, task_named};
+use super::henchman_lair::{change, task_named, Lair};
 use super::henchman_tools::cut;
 use super::panes::CHAT_TASK_ID;
 use super::AppState;
@@ -36,6 +36,10 @@ const PER_HOUR: usize = 6;
 const HOUR: Duration = Duration::from_secs(60 * 60);
 /// How much of a need a banner says.
 const SAYS: usize = 240;
+/// The most a need may hold: the user answers it from its card, so it is
+/// refused past this, not cut. Cut at a banner's length, a question ended
+/// in the middle and had to be opened to be read.
+const HOLDS: usize = 1200;
 
 /// One thing the Henchman needs the user for. Kept in the lair, and on
 /// disk with it, until the user closes it.
@@ -84,7 +88,7 @@ impl Need {
 
     /// A banner's title, body and what a click opens: the Henchman's tab.
     pub fn banner(&self) -> (String, String, String) {
-        ("The Henchman needs you".into(), self.body(), self.target())
+        ("The Henchman needs you".into(), cut(&self.body(), SAYS), self.target())
     }
 }
 
@@ -160,10 +164,7 @@ pub(crate) fn need_you(
     text: &str,
     task: Option<&str>,
 ) -> Result<Value> {
-    let text = cut(text.trim(), SAYS);
-    if text.is_empty() {
-        return Err(Error::Other("say what you need the user for".into()));
-    }
+    let text = whole(text)?;
     let (task_id, key) = match task {
         Some(task) => task_named(state, task),
         None => (None, String::new()),
@@ -182,7 +183,89 @@ pub(crate) fn need_you(
         lair.add_need(need);
         ((), true)
     });
-    Ok(json!({ "told": true, "note": "Don't raise it again: it waits until the user closes it in the lair." }))
+    Ok(
+        json!({ "told": true, "note": "Don't raise it again: it waits until the user answers or closes it, or you close it with need_done." }),
+    )
+}
+
+fn whole(text: &str) -> Result<String> {
+    let text = text.trim();
+    match text.chars().count() {
+        0 => Err(Error::Other("say what you need the user for".into())),
+        n if n > HOLDS => Err(Error::Other(format!("that is {n} characters, of at most {HOLDS}: say it shorter"))),
+        _ => Ok(text.to_string()),
+    }
+}
+
+/// The user answers a need from its card (HAND-6): the Henchman that raised
+/// it is told, and it closes.
+#[tauri::command]
+pub async fn answer_need(app: AppHandle, id: String, answer: String) -> Result<Lair> {
+    let handle = app.clone();
+    super::blocking(app, move |state| {
+        let answer = answer.trim();
+        if answer.is_empty() {
+            return Err(Error::Other("An answer needs words.".into()));
+        }
+        // Taken before it is sent, so a second click finds nothing to answer.
+        let need = change(&handle, state, |lair| {
+            let need = lair.take_need(&id);
+            let taken = need.is_some();
+            (need, taken)
+        })
+        .ok_or_else(|| Error::Other("It is settled already. Nothing was sent.".into()))?;
+        let sent = super::henchman::running(state)
+            .ok_or_else(|| Error::Other("The Henchman is not running: wake it first, or open the task.".into()))
+            .and_then(|h| state.ptys.submit(&h.id, &reply(&need, answer)));
+        Ok(match sent {
+            Ok(()) => change(&handle, state, |lair| (lair.clone(), false)),
+            Err(e) => {
+                change(&handle, state, |lair| {
+                    lair.put_back(need);
+                    ((), true)
+                });
+                return Err(e);
+            }
+        })
+    })
+    .await
+}
+
+fn reply(need: &Need, answer: &str) -> String {
+    format!(
+        "[villain-layer · the user's answer] You asked the user: \"{}\" Their answer: {answer}\n\nAct on it. What \
+         an agent needs of it, pass on in the user's words. It is closed in the lair.",
+        need.body()
+    )
+}
+
+/// The `need_done` tool: a need the Henchman raised is settled.
+pub(crate) fn need_done(app: &AppHandle, state: &AppState, id: &str) -> Result<Value> {
+    let closed = change(app, state, |lair| {
+        let closed = lair.take_need(id).is_some();
+        (closed, closed)
+    });
+    if closed {
+        Ok(json!({ "closed": true }))
+    } else {
+        Err(Error::NotFound("no open need has that id: work_overview lists them".into()))
+    }
+}
+
+/// The open needs, put after what the Henchman is told, so it closes those
+/// that are settled: a pull request it had asked the user to merge stayed
+/// in Needs you for two days after it had merged.
+pub(crate) fn still_open(needs: &[Need]) -> String {
+    if needs.is_empty() {
+        return String::new();
+    }
+    let mut m = String::from(
+        "\n\nStill open with me. Close with need_done each that what you were told now, or work_overview, shows is settled:\n",
+    );
+    for n in needs {
+        m.push_str(&format!("- [{}] {}\n", n.id, cut(&n.body(), SAYS)));
+    }
+    m
 }
 
 /// The needs to banner now, and how many wait for the user on the dock
@@ -332,5 +415,24 @@ mod tests {
             assert!(needs.raise(need(&format!("thing {n}")), now).is_ok());
         }
         assert!(needs.raise(need("one more"), now).is_err());
+    }
+
+    #[test]
+    fn a_long_question_is_kept_whole_and_only_its_banner_is_cut() {
+        let long = "é".repeat(900);
+        let need = Need { text: whole(&format!(" {long} ")).unwrap(), key: Some("ACME-1".into()), ..need("x") };
+        assert!(need.body().ends_with(&long));
+        assert!(need.banner().1.chars().count() <= SAYS + 1);
+        assert!(whole(&"a".repeat(1201)).unwrap_err().to_string().contains("1201"));
+        assert!(whole("  ").is_err());
+    }
+
+    #[test]
+    fn an_answer_goes_with_the_question_and_what_is_open_is_named_by_its_id() {
+        let need = Need { id: "n1".into(), key: Some("ACME-1".into()), ..need("Preview it?") };
+        let said = reply(&need, "Yes, only the portal");
+        assert!(said.contains("\"ACME-1: Preview it?\"") && said.contains("Yes, only the portal"), "{said}");
+        assert!(still_open(&[]).is_empty());
+        assert!(still_open(&[need]).contains("- [n1] ACME-1: Preview it?"));
     }
 }

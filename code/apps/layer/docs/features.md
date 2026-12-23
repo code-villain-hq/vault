@@ -2040,6 +2040,7 @@ never hold credentials themselves.
 | `order_remove` | the Henchman's: drop a standing order (HEN-7) | |
 | `leave_alone` | the Henchman's: hear nothing of a task or chat until handed back (HEN-8) | |
 | `need_you` | the Henchman's: reach the user, a banner and a count on the dock, for what really needs them (HEN-13) | |
+| `need_done` | the Henchman's: close what it raised with `need_you` once it is settled (HEN-13) | |
 | `hand_back` | an agent's in a task: say why it stops: done, waiting for someone, or a decision for the user (HAND-1) | |
 | `task_tell` | a chat's: one message to a task's running agents, by ticket key, task id or name (CHAT-9) | |
 | `list_routines` | a chat's: the routines on this Mac, when each runs next, and its newest runs (ROUT-11) | |
@@ -5060,8 +5061,8 @@ Slack come later.
     oldest first, a row each, with **Answer** (HAND-4) and Open, and
     **Answer** beside the heading for all of it. Then the Henchman's needs
     (HEN-13), newest first, each with its task's key, when it was raised
-    and what it needs, with Open (the task in Work, when it names one)
-    and Done, which closes it. Then a task whose agent asks or is out
+    and what it needs, with **Answer** (HAND-6), Open (the task in Work,
+    when it names one) and Done, which closes it. Then a task whose agent asks or is out
     of budget, in words (HAND-3), and a chat that asks, each opening the
     agent that waits; then an epic whose every PR and sub-task merged
     ("merged: finish the task"), with Finish (TASK-18); then a merged task
@@ -5236,8 +5237,12 @@ Slack come later.
   waiting on you" is on and the window is away, which opens its tab; and
   one on the dock count until the user has looked at its conversation
   after the turn that raised it. Each is also a row in the lair's Needs
-  you (HEN-5) until the user closes it with Done, or its task is gone
-  (finished or removed); at most 20 are kept, the oldest going first.
+  you (HEN-5) until the user answers it (HAND-6) or closes it with Done, the
+  Henchman closes it with `need_done` as settled another way, or its task is
+  gone (finished or removed); at most 20 are kept, the oldest going first.
+  Each message to the Henchman names those still open, so it closes the
+  settled ones. It is kept whole, up to 1200 characters, and refused past
+  that: only its banner is cut.
   The same words within 12 hours are refused, and so is a seventh in an
   hour. Stopped, it holds nothing on the dock: the agents ping again.
   A routine's run whose plan is ready, or that asks past its limits,
@@ -5340,7 +5345,7 @@ to find out whether it needs them.
 
 - **HAND-1** An agent in a task MUST be able to say why it stops with
   `hand_back`, called last in its turn: `done` (what was done), `waiting`
-  (for whom or what) or `decision` (the question, the background needed to
+  (for whom or what, never the user) or `decision` (whatever the user is next for, their approval or a merge too: the question, the background needed to
   answer it, 2 to 4 options or none for an answer in words, and which it
   suggests and why). A question nobody could answer (blank, one option, more
   than four, a text over its limit) is refused, saying what to put right;
@@ -5381,7 +5386,10 @@ to find out whether it needs them.
   first, it says so and keeps what was typed. A key held, or a key or click
   made as a card comes up, answers nothing. A permission question of a conversation has
   the agent's own options, clicked, never picked by a key; a terminal's opens
-  the terminal. The other cards have their row's actions.
+  the terminal. The other cards have their row's actions, or take an answer
+  in words (HAND-6). The cards stay open, on the same card and with what was
+  typed and skipped, while the user looks at anything else in Layer, until
+  they close them. Opening one task used to close them.
 - **HAND-5** An answer MUST reach the agent that asked, with the question it
   answers, or be refused with why. Refused: an empty one, and one to a
   question the agent has moved on from or that was answered already. An agent
@@ -5390,6 +5398,16 @@ to find out whether it needs them.
   when it takes text. An answer that could not be sent leaves the question
   asked. Refused, the card comes next with the reason
   and what was typed; the one on screen stays.
+
+- **HAND-6** A card MUST be answerable in words where it is, unless it has
+  options of its own or nobody can take them: what the Henchman needs
+  (HEN-13) is answered to the Henchman, with the question, which closes it;
+  an agent or chat that stopped is answered itself. An answer that cannot be
+  sent (the Henchman is not running, the agent is at work) says why, and the
+  card stays. When the user opens a need's task from its card and sends its
+  agent something there, that is the answer: the card goes, and the next one
+  is up when they come back. Before, these cards had only Open and Done, so
+  every one of them meant opening a session.
 
 ## 28b. Pull request news goes to the agent
 

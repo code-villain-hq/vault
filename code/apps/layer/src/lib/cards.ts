@@ -43,6 +43,20 @@ export interface CardSources {
   backlog: MergedRow[];
 }
 
+/**
+ * Whom an answer in words goes to (HAND-6), or null for a card that is not
+ * answered so: a permission has its own options, a merged task is finished,
+ * and an agent out of budget or at a terminal's question takes no words.
+ */
+export function answers(card: Card): "agent" | "henchman" | null {
+  if (card.kind === "need") return "henchman";
+  if (card.kind === "decision") return "agent";
+  if (card.kind !== "wait" || card.wait.finish) return null;
+  const pane = card.wait.pane;
+  const still = pane?.activity === "done" || pane?.activity === "idle";
+  return pane?.running && pane.kind === "agent" && still && !pane.notice ? "agent" : null;
+}
+
 /** Every decision asked of the user, the oldest first. */
 export function decisions(
   tasks: TaskView[],
@@ -154,7 +168,7 @@ export function onScreen(
   at: { shown: string | null; last: Card | null; skipped: string[]; sent: ReadonlySet<string> },
 ): { card: Card | null; gone: boolean } {
   const { shown, last } = at;
-  const asked = last?.kind === "decision" || last?.kind === "permission";
+  const asked = last && (last.kind === "permission" || answers(last) !== null);
   if (last && asked && last.id === shown && !at.sent.has(last.id)) {
     if (!left.some((c) => c.id === shown)) return { card: last, gone: true };
   }

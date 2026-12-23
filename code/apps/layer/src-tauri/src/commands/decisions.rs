@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::error::{Error, Result};
 use crate::hand_back::HandBack;
-use crate::pty::PtyManager;
+use crate::pty::{Activity, PtyManager};
 
 use super::pane_tell::tell_from;
 use super::AppState;
@@ -38,6 +38,28 @@ pub async fn answer_decision(app: AppHandle, pane_id: String, hand_id: String, a
     })
     .await?;
     let _ = app.emit("pty:activity", &id);
+    Ok(())
+}
+
+/// Send `words` to an agent or chat that stopped, from its card (HAND-6).
+#[tauri::command]
+pub async fn tell_agent(app: AppHandle, pane_id: String, words: String) -> Result<()> {
+    let id = pane_id.clone();
+    super::blocking(app.clone(), move |state| {
+        let words = words.trim();
+        if words.is_empty() {
+            return Err(Error::Other("An answer needs words.".into()));
+        }
+        let info = state.ptys.info(&id)?;
+        // Typed to one at work or at a question of its own, it would land in that.
+        if !matches!(info.activity, Activity::Done | Activity::Idle) || info.notice.is_some() {
+            return Err(Error::Other(MOVED_ON.into()));
+        }
+        let file = format!("{ANSWERS}{}.md", &uuid::Uuid::new_v4().to_string()[..8]);
+        tell_from(state, &id, words, "the user", &file).map(|_| ())
+    })
+    .await?;
+    let _ = app.emit("pty:activity", &pane_id);
     Ok(())
 }
 

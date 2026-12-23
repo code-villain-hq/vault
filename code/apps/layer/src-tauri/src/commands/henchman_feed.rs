@@ -20,6 +20,8 @@ use crate::hand_back::HandState;
 use crate::pty::{Activity, PaneInfo, PaneKind};
 
 use super::henchman::is_henchman;
+use super::henchman_lair::open_needs;
+use super::henchman_need::still_open;
 use super::henchman_orders::{driven_by_epic_chats, key_of};
 use super::henchman_tools::{cut, last_turn, pane_name};
 use super::panes::CHAT_TASK_ID;
@@ -207,13 +209,13 @@ impl HenchmanFeed {
         let orders = state.config.with(|c| c.henchman.orders.clone());
         // What stopped meanwhile waits for the next pass, after this turn.
         if greet {
-            if state.ptys.submit(&henchman.id, &started(&orders)).is_ok() {
+            if state.ptys.submit(&henchman.id, &(started(&orders) + &still_open(&open_needs(state)))).is_ok() {
                 *GREET.lock() = None;
             }
             return;
         }
         let at = self.queue.len().saturating_sub(QUEUE);
-        let text = message(&orders, &self.queue[at..], at, &self.prs);
+        let text = message(&orders, &self.queue[at..], at, &self.prs) + &still_open(&open_needs(state));
         // Kept for the next pass if it can't be sent now.
         if state.ptys.submit(&henchman.id, &text).is_ok() {
             self.queue.clear();
@@ -442,7 +444,7 @@ const WHAT_TO_DO: &str = concat!(
     "- Its agent says the work is done, and the only failing checks have such a cause: tell it ",
     "to mark its pull request ready. A progress comment it drafted for its own ticket: tell it ",
     "to post it.\n",
-    "- A pull request can merge: need_you, once. One that merged needs nothing now.\n",
+    "- A pull request can merge: need_you, once. One that merged needs nothing now, and a need you raised for it is settled: need_done.\n",
     "Call need_you only for what needs me: a secret, access or an account only I have; a ",
     "product or scope decision the ticket leaves open; a step others see that you may not ",
     "take; a risk to production or data; an agent stuck; a pull request that can merge. Once ",

@@ -20,6 +20,7 @@ import {
   pruneConversations,
 } from "../lib/acpPool";
 import { onAcpUpdate } from "../lib/acpUpdates";
+import { replied } from "../lib/answering";
 import { api } from "../lib/api";
 import { appendAttachmentPaths, useChatDrop } from "../lib/chatDrop";
 import type { IssueKeys } from "../lib/issue-keys";
@@ -179,6 +180,7 @@ function AcpPane({
         text,
         sent.map(({ mimeType, data }) => ({ mimeType, data })),
       );
+      replied(pane.id);
     } catch (e) {
       setDraft((now) => text + (now ? `\n${now}` : ""));
       setImages((now) => [...sent, ...now]);

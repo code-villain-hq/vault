@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { cards, current, onScreen, shortcut, type Card, type CardSources } from "../src/lib/cards";
+import {
+  answers,
+  cards,
+  current,
+  onScreen,
+  shortcut,
+  type Card,
+  type CardSources,
+} from "../src/lib/cards";
 import type { HandBack } from "../src/lib/hand-back";
 import type { PaneInfo, TaskView } from "../src/lib/types";
 
@@ -150,5 +158,27 @@ describe("the keys", () => {
       expect(press(key, { typing: true })).toBeNull();
       expect(press(key, { mod: true })).toBeNull();
     }
+  });
+});
+
+describe("which cards take an answer in words (HAND-6)", () => {
+  const need = { id: "n", at: "", paneId: "h", taskId: "a", key: "A", text: "Q?", seen: true };
+  const wait = (over: Partial<PaneInfo>, finish = false): Card => ({
+    kind: "wait",
+    id: "wait:x",
+    key: "A",
+    wait: { id: "x", key: "A", why: "", task: task("a"), pane: pane("p", "a", over), finish },
+  });
+
+  test("the Henchman's go to it, an agent's to the agent", () => {
+    expect(answers({ kind: "need", id: "need:n", key: "A", need })).toBe("henchman");
+    expect(answers(wait({ activity: "done" }))).toBe("agent");
+  });
+
+  test("one at a terminal's question, out of budget, exited or merged takes none", () => {
+    expect(answers(wait({ activity: "asking" }))).toBeNull();
+    expect(answers(wait({ activity: "done", notice: "usage_limit" }))).toBeNull();
+    expect(answers(wait({ activity: "done", running: false }))).toBeNull();
+    expect(answers(wait({ activity: "done" }, true))).toBeNull();
   });
 });
