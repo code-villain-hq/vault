@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use code_villain_time::{SignedDuration, Timestamp};
+use parking_lot::Mutex;
 
 use crate::pty::{Activity, PaneInfo};
 
@@ -27,6 +28,39 @@ const ASK: &str = "[villain-layer · what's next] You stopped without saying why
     left, go on. Otherwise call hand_back on villain-layer: done, waiting (for whom or what, never the user), \
     or a decision, which is anything the user is next for, their approval or a merge too, with options. If you don't have that tool, say it in one line.";
 
+/// What "Ask what's next" (HAND-7) and the attention pass share.
+#[derive(Default)]
+struct Everyone {
+    /// The open agents it would ask, as of the last pass.
+    askable: HashSet<String>,
+    /// Those it asked for, until they are asked.
+    wanted: HashSet<String>,
+}
+
+static EVERYONE: Mutex<Option<Everyone>> = Mutex::new(None);
+
+fn everyone<T>(f: impl FnOnce(&mut Everyone) -> T) -> T {
+    f(EVERYONE.lock().get_or_insert_with(Everyone::default))
+}
+
+/// How many open agents "Ask what's next" would ask, and how many it has
+/// still to ask.
+pub(super) fn askable() -> (usize, usize) {
+    everyone(|e| (e.askable.len(), e.wanted.len()))
+}
+
+pub(super) fn ask_everyone() {
+    everyone(|e| e.wanted.extend(e.askable.drain()));
+}
+
+pub(super) fn ask(pane: String) {
+    everyone(|e| e.wanted.insert(pane));
+}
+
+pub(super) fn ask_nobody() {
+    everyone(|e| e.wanted.clear());
+}
+
 /// When an agent was asked, and how many turns it had ended by then.
 #[derive(Debug, Clone, Copy)]
 struct Asked {
@@ -41,6 +75,8 @@ pub struct WhatsNext {
     /// that stay there stopped before, and are left as they are.
     before: Option<HashMap<String, u64>>,
     asked: HashMap<String, Asked>,
+    /// The user wants these asked, whenever they stopped (HAND-7).
+    wanted: HashSet<String>,
 }
 
 impl WhatsNext {
@@ -51,6 +87,17 @@ impl WhatsNext {
             panes.iter().map(|(p, _)| (p, state.ptys.turns(&p.id).map(|t| *t.borrow()).unwrap_or_default())).collect();
         let skip = skipped(state, &panes, hidden);
         let now = Timestamp::now();
+        // Nothing is typed after a line of the user's, nor before it can be read.
+        let ready = |id: &str| state.ptys.takes_a_line(id).unwrap_or(false);
+        self.wanted = everyone(|e| {
+            let there: HashMap<&str, (&PaneInfo, u64)> = panes.iter().map(|(p, t)| (p.id.as_str(), (*p, *t))).collect();
+            // One opened since `panes` was read is in the next.
+            e.wanted.retain(|id| match there.get(id.as_str()) {
+                Some((p, turns)) => !skip.contains(id) && still_wanted(p, *turns),
+                None => state.ptys.info(id).is_ok(),
+            });
+            e.wanted.iter().filter(|id| ready(id)).cloned().collect()
+        });
         let mut unreachable = HashSet::new();
         for id in self.due(&panes, &skip, now) {
             let sent = state
@@ -66,6 +113,11 @@ impl WhatsNext {
         }
         let mut held = self.held(&panes, &skip, now);
         held.retain(|id| !unreachable.contains(id));
+        everyone(|e| {
+            e.wanted.retain(|id| !self.asked.contains_key(id) && !unreachable.contains(id));
+            let could = panes.iter().filter(|(p, turns)| self.could_ask(p, *turns, &skip) && ready(&p.id));
+            e.askable = could.map(|(p, _)| p.id.clone()).filter(|id| !e.wanted.contains(id)).collect();
+        });
         held
     }
 
@@ -82,7 +134,10 @@ impl WhatsNext {
             .count();
         let mut due: Vec<(&PaneInfo, u64)> = panes
             .iter()
-            .filter(|(p, turns)| self.to_ask(p, *turns, skip) && now - p.activity_since >= AFTER)
+            .filter(|(p, turns)| {
+                (self.to_ask(p, *turns, skip) && now - p.activity_since >= AFTER)
+                    || (self.wanted.contains(&p.id) && self.could_ask(p, *turns, skip))
+            })
             .copied()
             .collect();
         // The one that has waited longest first.
@@ -99,10 +154,15 @@ impl WhatsNext {
     /// Stopped without a word, and not asked since the user last had it work.
     fn to_ask(&self, p: &PaneInfo, turns: u64, skip: &HashSet<String>) -> bool {
         let stopped_before = self.before.as_ref().is_some_and(|b| b.get(&p.id) == Some(&turns));
+        silent(p) && !stopped_before && self.could_ask(p, turns, skip)
+    }
+
+    /// Stopped without a word, also long ago or looked at since.
+    fn could_ask(&self, p: &PaneInfo, turns: u64, skip: &HashSet<String>) -> bool {
         // The turn right after the question is its answer: said nothing in
         // that either, it is the user's.
         let asked = self.asked.get(&p.id).is_some_and(|a| turns <= a.turns + 1);
-        silent(p) && !skip.contains(&p.id) && !stopped_before && !asked
+        stopped(p) && !skip.contains(&p.id) && !asked
     }
 
     fn held(&self, panes: &[(&PaneInfo, u64)], skip: &HashSet<String>, now: Timestamp) -> HashSet<String> {
@@ -125,31 +185,51 @@ impl Asked {
 
 /// An agent in a task that finished, not yet looked at, with no word why.
 fn silent(p: &PaneInfo) -> bool {
-    p.stopped_without_a_word() && p.running && p.activity == Activity::Done && p.notice.is_none()
+    stopped(p) && p.activity == Activity::Done
+}
+
+/// One just opened reads as at work until it has been quiet a moment.
+fn still_wanted(p: &PaneInfo, turns: u64) -> bool {
+    let starting = p.stopped_without_a_word() && p.running && p.activity == Activity::Working && turns == 0;
+    starting || stopped(p)
+}
+
+fn stopped(p: &PaneInfo) -> bool {
+    p.stopped_without_a_word()
+        && p.running
+        && matches!(p.activity, Activity::Done | Activity::Idle)
+        && p.notice.is_none()
 }
 
 /// The agents that are somebody else's to ask: left alone, an epic's chat, a
 /// routine's, or in a task that has merged.
 fn skipped(state: &AppState, panes: &[(&PaneInfo, u64)], hidden: &Hidden) -> HashSet<String> {
     let all: Vec<&PaneInfo> = panes.iter().map(|(p, _)| *p).collect();
-    let tasks = state.config.with(|c| {
-        let mut tasks = c.henchman.left_alone.clone();
-        tasks.extend(driven_by_epic_chats(&c.tasks, &all));
-        tasks
-    });
-    let prs = state.prs_seen.lock();
-    let merged =
-        |id: &str| prs.get(id).is_some_and(|rows| super::merged_tasks::read(rows) == super::merged_tasks::Read::Merged);
+    let tasks = left_out(state, &all);
     all.into_iter()
         .filter(|p| {
             hidden.quiet.contains(&p.id)
                 || hidden.from_watch.contains(&p.id)
                 || hidden.from_henchman.contains(&p.id)
                 || tasks.contains(&p.task_id)
-                || merged(&p.task_id)
         })
         .map(|p| p.id.clone())
         .collect()
+}
+
+/// The tasks whose agents are not asked: left alone, driven by an epic's
+/// chat, or merged.
+pub(super) fn left_out(state: &AppState, panes: &[&PaneInfo]) -> HashSet<String> {
+    let mut tasks: HashSet<String> = state.config.with(|c| {
+        let mut tasks = c.henchman.left_alone.clone();
+        tasks.extend(driven_by_epic_chats(&c.tasks, panes));
+        tasks.into_iter().collect()
+    });
+    let prs = state.prs_seen.lock();
+    let merged =
+        |rows: &[super::github::CheckoutPr]| super::merged_tasks::read(rows) == super::merged_tasks::Read::Merged;
+    tasks.extend(prs.iter().filter(|(_, rows)| merged(rows)).map(|(id, _)| id.clone()));
+    tasks
 }
 
 #[cfg(test)]
@@ -228,6 +308,31 @@ pub(super) mod tests {
         assert_eq!(due(&mut w, &p, 1, 9000), 0);
         assert_eq!(due(&mut w, &p, 1, 9005), 0);
         assert_eq!(due(&mut w, &pane("a", Activity::Done, 9100), 2, 9300), 1);
+    }
+
+    #[test]
+    fn asked_for_by_the_user_one_idle_since_before_is_asked_once() {
+        let mut w = WhatsNext::default();
+        let p = pane("a", Activity::Idle, 0);
+        assert_eq!(due(&mut w, &p, 0, 9000), 0);
+        w.wanted.insert("a".into());
+        assert_eq!(due(&mut w, &p, 0, 9005), 1);
+        assert_eq!(due(&mut w, &p, 0, 9010), 0);
+        assert_eq!(due(&mut w, &pane("a", Activity::Idle, 9100), 1, 9300), 0, "that turn was its answer");
+        // Not one at work, nor one left alone.
+        w.wanted.insert("b".into());
+        assert_eq!(due(&mut w, &pane("b", Activity::Working, 0), 0, 9000), 0);
+        let (b, skip) = (pane("b", Activity::Idle, 0), HashSet::from(["b".to_string()]));
+        assert!(w.due(&[(&b, 0)], &skip, at(9000)).is_empty());
+    }
+
+    #[test]
+    fn one_layer_opened_is_still_wanted_while_it_starts() {
+        assert!(still_wanted(&pane("a", Activity::Working, 0), 0));
+        assert!(still_wanted(&pane("a", Activity::Idle, 0), 0));
+        assert!(!still_wanted(&pane("a", Activity::Working, 0), 1), "the user has it work");
+        let refused = PaneInfo { notice: Some("trust_prompt".into()), ..pane("a", Activity::Asking, 0) };
+        assert!(!still_wanted(&refused, 0));
     }
 
     #[test]

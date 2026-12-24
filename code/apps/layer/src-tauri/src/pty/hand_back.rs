@@ -5,6 +5,8 @@ use std::collections::HashSet;
 use crate::error::Result;
 use crate::hand_back::HandBack;
 
+use code_villain_time::Timestamp;
+
 use super::{PaneInfo, PaneKind, PaneMeta, PtyManager};
 
 impl PaneInfo {
@@ -28,6 +30,13 @@ impl PaneMeta {
 }
 
 impl PtyManager {
+    /// Whether it is on screen, or was after `at`.
+    pub fn looked_at_since(&self, id: &str, at: Timestamp) -> Result<bool> {
+        let pane = self.get(id)?;
+        let seen = pane.meta.lock().seen_at;
+        Ok(seen > at || pane.watched.load(std::sync::atomic::Ordering::Acquire))
+    }
+
     pub fn set_hand_back(&self, id: &str, hand_back: Option<HandBack>) -> Result<()> {
         self.get(id)?.meta.lock().info.hand_back = hand_back;
         Ok(())

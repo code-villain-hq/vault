@@ -31,6 +31,8 @@ const PEOPLE_FOR: Duration = Duration::from_secs(3600);
 /// An agent that waits.
 struct Wait {
     pane: String,
+    /// Not put back (PANE-7): opened when there is something to tell it.
+    closed: bool,
     back: HandBack,
     slack: SlackWait,
 }
@@ -58,17 +60,19 @@ pub fn spawn_slack_replies(app: AppHandle) {
 /// The agents that wait for an answer in Slack: those replies are sent to,
 /// then those they are not (the switch is off, or the task is left alone).
 fn waits(state: &AppState) -> (Vec<Wait>, Vec<Wait>) {
-    let panes = state.ptys.attention();
+    let open = state.ptys.attention().into_iter().map(|(p, _)| p).filter(|p| p.running);
+    let mut panes: Vec<(String, String, bool, HandBack)> =
+        open.filter_map(|p| Some((p.id, p.task_id, false, p.hand_back?))).collect();
+    panes
+        .extend(super::reopened::closed(state).into_iter().filter_map(|p| Some((p.id, p.task_id, true, p.hand_back?))));
     state.config.with(|c| {
         let here = |id: &str| c.tasks.iter().any(|t| t.id == id) && !c.henchman.left_alone.iter().any(|k| k == id);
         panes
             .into_iter()
-            .filter(|(p, _)| p.running)
-            .filter_map(|(p, _)| {
-                let sent = c.ui.send_slack_replies && here(&p.task_id);
-                let back = p.hand_back?;
+            .filter_map(|(pane, task, closed, back)| {
+                let sent = c.ui.send_slack_replies && here(&task);
                 let slack = back.waits_in_slack()?.clone();
-                Some((sent, Wait { pane: p.id, back, slack }))
+                Some((sent, Wait { pane, closed, back, slack }))
             })
             .fold((Vec::new(), Vec::new()), |(mut on, mut off), (sent, w)| {
                 if sent { &mut on } else { &mut off }.push(w);
@@ -182,7 +186,16 @@ async fn one(
     }
     let what = rules::news(&said, Timestamp::now());
     let asked = w.slack.asked.is_some();
-    if matches!(what, News::Nothing | News::Wait) || (what == News::Ask && asked) || !can_tell(state, &w.pane, asked) {
+    if matches!(what, News::Nothing | News::Wait) || (what == News::Ask && asked) {
+        return Ok(None);
+    }
+    if w.closed {
+        // Told at a later look, once it is open (HAND-7).
+        let (handle, id) = (app.clone(), w.pane.clone());
+        let opened = super::blocking(app.clone(), move |s| super::reopened::open(&handle, s, &id).map(|_| ())).await;
+        return Ok(opened.err().map(|e| format!("Layer can't open the agent to give it the replies in Slack: {e}")));
+    }
+    if !can_tell(state, &w.pane, asked) {
         return Ok(None);
     }
     let place = api.channel_label(channel).await?.unwrap_or_else(|| "a direct message".into());
@@ -279,14 +292,20 @@ async fn say(app: &AppHandle, w: &Wait, problem: Option<String>) {
 
 /// Change the wait on the agent's hand-back, if it is still that one.
 async fn change(app: &AppHandle, w: &Wait, f: impl FnOnce(&mut SlackWait) + Send + 'static) {
-    let (handle, pane, back) = (app.clone(), w.pane.clone(), w.back.id.clone());
+    let (handle, pane, back, closed) = (app.clone(), w.pane.clone(), w.back.id.clone(), w.closed);
     let done = super::blocking(app.clone(), move |state| {
         let set = |b: &mut HandBack| {
             if let Some(s) = b.slack.as_mut() {
                 f(s);
             }
         };
-        if let Some(b) = state.ptys.change_hand_back(&pane, &back, set)? {
+        if closed {
+            let kept = state.config.with(|c| c.saved_panes.iter().find(|p| p.id == pane)?.hand_back.clone());
+            let Some(mut b) = kept.filter(|b| b.id == back) else { return Ok(()) };
+            set(&mut b);
+            super::hand_back::save(state, &pane, Some(b))?;
+            let _ = handle.emit("panes:waiting", ());
+        } else if let Some(b) = state.ptys.change_hand_back(&pane, &back, set)? {
             super::hand_back::save(state, &pane, Some(b))?;
             let _ = handle.emit("pty:activity", &pane);
         }

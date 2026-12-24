@@ -507,7 +507,8 @@ terminal anyway is refused.
   MUST NOT be forgotten: it waits, listed with Reopen and Forget (a chat
   in the Chat view, a task's pane in its Agents tab) until the user
   picks one, and the user is told how many of the tasks' panes wait. A waiting pane is never
-  reopened by a later launch on its own. Restoring used to put back the
+  reopened by a later launch on its own. Layer opens an agent's for a
+  while to ask or tell it something (HAND-7). Restoring used to put back the
   first 12 in the order they were opened and forget the rest, so the
   newest were the ones lost: a chat with a day's work in it went, at a
   restart with 12 agents and 2 shells open. Two agents in one folder never
@@ -5415,6 +5416,24 @@ to find out whether it needs them.
   when they come back. An Enter on an empty prompt or at a permission question
   is not one, nor is anything sent after they came back to the cards. Before,
   these cards had only Open and Done, so every one meant opening a session.
+- **HAND-7** While agents in tasks have stopped without saying why, whenever
+  that was, the All agents view MUST offer **Ask what's next** with how many.
+  It says how many are open and how many wait to be put back (PANE-7), and that
+  each answer costs a turn, before it asks them as HAND-2 does. While it runs
+  it says how many are left, and why when it waits; **Stop asking** ends it,
+  and those already asked still answer. Not counted: those HAND-2 leaves alone
+  for their task or routine, and one at work, asking or out of budget.
+  A closed agent MUST be opened for this, for pull request news (NEWS-3) and for
+  Slack replies (SLK-1), at most three such at a time, and none while macOS says
+  memory is short (PANE-21) or the terminals are nearly at their limit. One that
+  fails to open is left for an hour. One that was on a loop, or whose
+  conversation an open agent continues, is not opened. Two minutes after it
+  hands back it is closed again and waits as before, with what it said on its
+  task's line; ten minutes after, when nothing was sent to it. Left open: one
+  the user has looked at, one that asks permission or is out of budget, one that
+  said nothing when asked, and a terminal with a decision, which cannot be
+  answered closed (HAND-5). A launch puts back twelve panes, and the others
+  heard of nothing until the user opened each and asked.
 
 ## 28b. Pull request news goes to the agent
 
@@ -5445,7 +5464,9 @@ without anyone pressing **Feedback → agent** (PR-6).
   checkout, or else in the task, once it has stopped. It MUST NOT be sent to one
   at work, asking permission, waiting for a decision (HAND-1), out of budget, on
   a loop, or with text typed at its prompt, or called back there, and not
-  entered. With no agent running none is started.
+  entered. With no agent running, one that waits to be put back is opened for
+  it (HAND-7), unless the user has a decision of its to make; a new one is never
+  started.
 - **NEWS-4** Just before it is sent the pull requests are read again, and only
   what is still new and open goes; after a push in between, Layer looks again.
   While checks run it waits for them, at most 10 minutes when something was
@@ -5459,8 +5480,8 @@ without anyone pressing **Feedback → agent** (PR-6).
 - **NEWS-6** A pull request's card MUST say what was last sent to an agent
   about it, to which and when.
 - **NEWS-7** What Layer sends is not told to the Henchman (HEN-12), which would
-  send its own version. It is told what Layer would have sent and could not: no
-  agent runs, or a check keeps failing (NEWS-5). A stranger's comment (NEWS-2)
+  send its own version. It is told what Layer would have sent and could not: the
+  task has no agent, open or closed, or a check keeps failing (NEWS-5). A stranger's comment (NEWS-2)
   is not told to it either.
 
 ## 28c. Slack replies go to the agent that waits for them
@@ -5479,7 +5500,9 @@ answer reaches it without anyone telling it to look.
 - **SLK-2** Replies are sent once the thread has been quiet for 2 minutes, or
   15 minutes after the first new one, together as one message. They MUST NOT be
   sent to an agent at work, asking permission, waiting for a decision, out of
-  budget, or with text typed at its prompt and not entered.
+  budget, or with text typed at its prompt and not entered. A thread is read
+  while its agent waits to be put back, which is opened for the replies
+  (HAND-7).
 - **SLK-3** Each agent is sent each once, also when two wait in one thread,
   and across a restart. New is what came after the last message it was sent
   of that thread or, before any was, after the message it named when that is
@@ -5502,8 +5525,7 @@ answer reaches it without anyone telling it to look.
   or a busy Slack is only tried again.
 
 Known gaps:
-- An agent that is no longer running, or waits to be put back (PANE-7), gets
-  the replies once it runs again.
+- An agent that has exited gets the replies once it runs again.
 - Files and images are not passed on, only that there was one.
 
 ## 29. Routines

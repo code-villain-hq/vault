@@ -25,6 +25,7 @@ pub mod feed;
 mod flush;
 mod hand_back;
 pub(crate) mod load;
+pub(crate) use load::short_of_memory;
 mod output;
 mod pids;
 pub(crate) mod sandbox;

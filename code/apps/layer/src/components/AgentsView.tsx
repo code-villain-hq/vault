@@ -9,6 +9,7 @@ import { readOneOf, write } from "../lib/persist";
 import { isRoutineRun } from "../lib/routines";
 import { markStopping, useStore } from "../store";
 import { Ago } from "./Ago";
+import { AskAll } from "./AskAll";
 import { PickMenu } from "./tickets/PickMenu";
 import { BusyLabel, ErrorMessage, SidebarToggle, useFailure } from "./ui";
 
@@ -84,6 +85,7 @@ export function AgentsView() {
           {live} running · {ids.length - live} exited — pick a task on the left to work on one
         </span>
         <div className="spacer" />
+        <AskAll />
         {ids.length > 1 && (
           <PickMenu
             label="Sort"

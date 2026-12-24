@@ -273,6 +273,7 @@ pub fn run() {
             commands::spawn_henchman_watch(handle.clone());
             commands::spawn_pr_news(handle.clone());
             commands::spawn_slack_replies(handle.clone());
+            commands::spawn_reopened(handle.clone());
             // Every task's pull requests, and the tickets that follow them, while the window is not in front (PR-8).
             commands::spawn_away_sweep(handle.clone());
             // The Slack bot's connection, when it is set up and on (BOT-1).
@@ -392,6 +393,9 @@ pub fn run() {
             commands::answer_decision,
             commands::tell_agent,
             commands::agent_said,
+            commands::ask_all,
+            commands::ask_all_status,
+            commands::ask_all_stop,
             commands::routines_list,
             commands::routine_create,
             commands::routine_update,

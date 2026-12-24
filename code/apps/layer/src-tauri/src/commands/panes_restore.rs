@@ -134,7 +134,7 @@ pub(crate) fn saved_session(saved: &[SavedPane], id: &str) -> Option<String> {
 }
 
 /// Each open agent, as the CLI and the folder it runs in.
-fn open_agents(state: &AppState) -> HashSet<(String, String)> {
+pub(super) fn open_agents(state: &AppState) -> HashSet<(String, String)> {
     state.ptys.list(None).into_iter().filter_map(|p| Some((p.agent_id?, p.cwd))).collect()
 }
 
@@ -144,7 +144,7 @@ fn open_agents(state: &AppState) -> HashSet<(String, String)> {
 /// that one. Kept, it waited for good: Reopen will not resume over an open
 /// agent, so it started an empty one, and its title, read from the newest
 /// transcript, named the conversation already open below it.
-fn continued_by_an_open_agent(p: &SavedPane, open: &HashSet<(String, String)>) -> bool {
+pub(super) fn continued_by_an_open_agent(p: &SavedPane, open: &HashSet<(String, String)>) -> bool {
     match (&p.agent_id, &p.cwd) {
         (Some(agent), Some(cwd)) if p.waiting && !p.acp && p.kind != "shell" => {
             open.contains(&(agent.clone(), cwd.clone()))

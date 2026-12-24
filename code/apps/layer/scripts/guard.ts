@@ -772,7 +772,7 @@ const CEILINGS: Record<string, number> = {
   // commands, to 621. The task's Ticket tab (TKT-25, TKT-26), four, to 634.
   // Flows (§33): four commands and the state they keep, to 646. Answering
   // any card (HAND-6), two, to 661.
-  "src-tauri/src/lib.rs": 665,
+  "src-tauri/src/lib.rs": 667,
   // Every view is a tab here and is rendered here; Flows (§33) took it to 602.
   "src/App.tsx": 620,
 };
