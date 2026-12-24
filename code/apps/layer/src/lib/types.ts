@@ -254,7 +254,7 @@ export interface PaneInfo {
   exit_code: number | null;
   started_at: string;
   last_output_at: string;
-  /** Something is waiting on you: "usage_limit", "trust_prompt" or "stuck" (ECON-7). */
+  /** Something is waiting on you: "usage_limit", "trust_prompt", "resume_prompt" or "stuck" (ECON-7). */
   notice: string | null;
   /** Why the loop guard says it is going in circles (ECON-7). */
   stuck?: string | null;

@@ -30,6 +30,11 @@ impl PaneMeta {
 }
 
 impl PtyManager {
+    /// Whether keys or a message went to it in this last while.
+    pub fn sent_within(&self, id: &str, last: std::time::Duration) -> Result<bool> {
+        Ok(self.get(id)?.meta.lock().last_input.elapsed() < last)
+    }
+
     /// Whether it is on screen, or was after `at`.
     pub fn looked_at_since(&self, id: &str, at: Timestamp) -> Result<bool> {
         let pane = self.get(id)?;

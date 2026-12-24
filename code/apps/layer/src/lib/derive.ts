@@ -50,6 +50,9 @@ export function paneState(pane: PaneInfo): { label: string; dot: string } {
   if (pane.running && pane.notice === "trust_prompt") {
     return { label: "waiting: trust this folder?", dot: "idle" };
   }
+  if (pane.running && pane.notice === "resume_prompt") {
+    return { label: "waiting: how to resume?", dot: "idle" };
+  }
   if (pane.running && pane.notice === "stuck") {
     return { label: `needs you — ${pane.stuck ?? "going in circles"}`, dot: "idle" };
   }

@@ -14,9 +14,7 @@ use crate::error::{Error, Result};
 use crate::pty::load::{self, Pressure};
 use crate::pty::{PaneInfo, PaneKind};
 
-use super::panes::{
-    open_chat, open_shell, resolve_scope, resumable_for, resume_dir, start_agent, Resume, CHAT_TASK_ID,
-};
+use super::panes::{open_chat, open_shell, resolve_scope, start_agent, Resume, CHAT_TASK_ID};
 use super::AppState;
 
 thread_local! {
@@ -474,20 +472,7 @@ fn put_back(app: &AppHandle, state: &AppState, pane: &SavedPane, resumed: &mut H
             let Some(agent_id) = pane.agent_id.clone() else {
                 return Back::Gone("it names no agent");
             };
-            // Only resume if there is a conversation to resume.
-            let found = resolve_scope(state, &task, pane.checkout_id.as_deref()).ok().and_then(|(cwd, _, _)| {
-                // Where the agent will actually start. One pinned to
-                // a repo runs there, not wherever `resume_dir` would
-                // pick — so looking across the whole task found
-                // conversations it would then not be started beside,
-                // and `--continue` in its own folder had none.
-                let (dir, sessions) = if pane.checkout_id.is_some() {
-                    (cwd.clone(), agents::resumable(&cwd))
-                } else {
-                    (resume_dir(state, &task, &agent_id, &cwd), resumable_for(state, &task, &cwd))
-                };
-                (agents::resumes_unseen(&agent_id) || sessions.iter().any(|r| r.agent_id == agent_id)).then_some(dir)
-            });
+            let found = super::reopened::conversation_dir(state, &task, pane, &agent_id);
             let resume = match found {
                 Some(dir) => resumed.insert((agent_id.clone(), dir)),
                 None => false,

@@ -17,6 +17,10 @@ const TRUST_MARKERS: &[&str] = &[
     "codex can read, edit, and run files here",
 ];
 
+/// Claude Code's choice when an old, long conversation is picked up again. A
+/// message typed into it would pick "from summary" and be lost.
+const RESUME_MARKER: &str = "resume full session as-is";
+
 /// Phrases the agent CLIs print when they will not do any more work.
 ///
 /// Best-effort and deliberately specific: matching a bare "rate limit" would
@@ -85,6 +89,8 @@ pub(super) fn notice_in(tail: &[u8], scratch: &mut Vec<u8>) -> Option<&'static s
         Some("usage_limit")
     } else if TRUST_MARKERS.iter().any(|m| text.contains(m)) {
         Some("trust_prompt")
+    } else if text.contains(RESUME_MARKER) {
+        Some("resume_prompt")
     } else {
         None
     }
@@ -131,6 +137,8 @@ mod tests {
         let cut = &"é usage limit reached".as_bytes()[1..];
         assert_eq!(notice_in(cut, &mut scratch), Some("usage_limit"));
         assert_eq!(notice_in(b"added a rate limiter", &mut scratch), None);
+        let resume = b"1. Resume from summary (instant, recommended)\r\n  2. Resume full session as-is";
+        assert_eq!(notice_in(resume, &mut scratch), Some("resume_prompt"));
     }
 
     #[test]

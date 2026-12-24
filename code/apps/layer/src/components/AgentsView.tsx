@@ -158,7 +158,7 @@ const AgentCard = memo(function AgentCard({
           {(isChat ? pane.details?.display_name : null) ?? pane.topic ?? agent?.name ?? pane.title}
           {pane.notice && (
             <span style={{ color: "var(--status-warn-ink)", marginLeft: 6 }} title={pane.notice}>
-              {pane.notice === "trust_prompt" ? "?" : "⚑"}
+              {pane.notice === "trust_prompt" || pane.notice === "resume_prompt" ? "?" : "⚑"}
             </span>
           )}
         </div>

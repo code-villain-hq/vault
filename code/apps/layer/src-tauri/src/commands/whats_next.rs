@@ -53,6 +53,11 @@ pub(super) fn ask_everyone() {
     everyone(|e| e.wanted.extend(e.askable.drain()));
 }
 
+/// Whether it has still to be asked.
+pub(super) fn wants(pane: &str) -> bool {
+    everyone(|e| e.wanted.contains(pane))
+}
+
 pub(super) fn ask(pane: String) {
     everyone(|e| e.wanted.insert(pane));
 }
@@ -89,15 +94,19 @@ impl WhatsNext {
         let now = Timestamp::now();
         // Nothing is typed after a line of the user's, nor before it can be read.
         let ready = |id: &str| state.ptys.takes_a_line(id).unwrap_or(false);
-        self.wanted = everyone(|e| {
+        // Left at the prompt, it is the user's to send or clear.
+        let typed = |id: &str| state.ptys.typed_at(id).unwrap_or(false);
+        let wanted = everyone(|e| {
             let there: HashMap<&str, (&PaneInfo, u64)> = panes.iter().map(|(p, t)| (p.id.as_str(), (*p, *t))).collect();
             // One opened since `panes` was read is in the next.
             e.wanted.retain(|id| match there.get(id.as_str()) {
-                Some((p, turns)) => !skip.contains(id) && still_wanted(p, *turns),
+                Some((p, turns)) => !typed(id) && (starting(p, *turns) || self.could_ask(p, *turns, &skip)),
                 None => state.ptys.info(id).is_ok(),
             });
             e.wanted.iter().filter(|id| ready(id)).cloned().collect()
         });
+        self.wanted = wanted;
+        let mut asked = HashSet::new();
         let mut unreachable = HashSet::new();
         for id in self.due(&panes, &skip, now) {
             let sent = state
@@ -108,13 +117,15 @@ impl WhatsNext {
             if let Err(e) = sent {
                 eprintln!("villain-layer: could not ask an agent what is next: {e}");
                 self.asked.remove(&id);
-                unreachable.insert(id);
+                unreachable.insert(id.clone());
             }
+            asked.insert(id);
         }
         let mut held = self.held(&panes, &skip, now);
         held.retain(|id| !unreachable.contains(id));
         everyone(|e| {
-            e.wanted.retain(|id| !self.asked.contains_key(id) && !unreachable.contains(id));
+            // Only those asked now: another may have been once, long ago.
+            e.wanted.retain(|id| !asked.contains(id));
             let could = panes.iter().filter(|(p, turns)| self.could_ask(p, *turns, &skip) && ready(&p.id));
             e.askable = could.map(|(p, _)| p.id.clone()).filter(|id| !e.wanted.contains(id)).collect();
         });
@@ -189,9 +200,8 @@ fn silent(p: &PaneInfo) -> bool {
 }
 
 /// One just opened reads as at work until it has been quiet a moment.
-fn still_wanted(p: &PaneInfo, turns: u64) -> bool {
-    let starting = p.stopped_without_a_word() && p.running && p.activity == Activity::Working && turns == 0;
-    starting || stopped(p)
+fn starting(p: &PaneInfo, turns: u64) -> bool {
+    p.stopped_without_a_word() && p.running && p.activity == Activity::Working && turns == 0
 }
 
 fn stopped(p: &PaneInfo) -> bool {
@@ -327,12 +337,19 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn one_layer_opened_is_still_wanted_while_it_starts() {
-        assert!(still_wanted(&pane("a", Activity::Working, 0), 0));
-        assert!(still_wanted(&pane("a", Activity::Idle, 0), 0));
-        assert!(!still_wanted(&pane("a", Activity::Working, 0), 1), "the user has it work");
-        let refused = PaneInfo { notice: Some("trust_prompt".into()), ..pane("a", Activity::Asking, 0) };
-        assert!(!still_wanted(&refused, 0));
+    fn one_layer_opened_reads_as_at_work_while_it_starts() {
+        assert!(starting(&pane("a", Activity::Working, 0), 0));
+        assert!(!starting(&pane("a", Activity::Working, 0), 1), "the user has it work");
+        assert!(!starting(&pane("a", Activity::Idle, 0), 0));
+    }
+
+    #[test]
+    fn one_asked_long_ago_can_be_asked_again_by_the_user() {
+        let mut w = started();
+        assert_eq!(due(&mut w, &pane("a", Activity::Done, 0), 1, 120), 1);
+        w.wanted.insert("a".into());
+        assert_eq!(due(&mut w, &pane("a", Activity::Idle, 200), 2, 900), 0, "that turn was its answer");
+        assert_eq!(due(&mut w, &pane("a", Activity::Idle, 5000), 3, 9000), 1);
     }
 
     #[test]

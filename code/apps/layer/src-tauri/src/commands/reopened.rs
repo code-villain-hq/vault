@@ -11,8 +11,9 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::config::{ConfigStore, SavedPane};
-use crate::error::Result;
+use crate::agents;
+use crate::config::{ConfigStore, SavedPane, Task};
+use crate::error::{Error, Result};
 use crate::hand_back::HandState;
 use crate::pty::{Activity, PaneInfo, PtyManager};
 
@@ -23,6 +24,9 @@ const LOOK: Duration = Duration::from_secs(5);
 /// Open at the same time at most, of those Layer opened: each is a process
 /// with its conversation in memory, and a turn.
 const AT_ONCE: usize = 3;
+/// Left open for the user at most, before another is opened: each is a
+/// process too, and dozens at once froze the Mac (PANE-7).
+const LEFT_OPEN: usize = 6;
 /// Between two, so they don't start together.
 const APART: SignedDuration = SignedDuration::from_secs(10);
 /// After it handed back, for the user to look or a next piece of news.
@@ -36,14 +40,27 @@ const TRY_AGAIN: SignedDuration = SignedDuration::from_hours(1);
 const BUSY: &str = "waiting for those already open";
 const MEMORY: &str = "waiting: this Mac is short of memory";
 const FULL: &str = "waiting: too many terminals are open";
+const YOURS: &str = "waiting for you to answer those that need you";
+/// A key or a message reads as work a moment after it was sent.
+const JUST_SENT: Duration = Duration::from_secs(10);
+
+/// One Layer opened.
+#[derive(Clone, Copy)]
+struct Kept {
+    at: Timestamp,
+    /// It stays open for the user to answer there.
+    waits: bool,
+}
 
 #[derive(Default)]
 struct Opened {
-    /// The panes Layer opened and has not let go of, and since when.
-    panes: HashMap<String, Timestamp>,
+    /// The panes Layer opened and has not let go of.
+    panes: HashMap<String, Kept>,
     last: Option<Timestamp>,
     /// Closed ones that did not open, by their saved id.
     failed: HashMap<String, Timestamp>,
+    /// Closed ones with no conversation left to pick up.
+    empty: HashSet<String>,
     /// "Ask what's next": the closed ones still to open, while it runs.
     asking: Option<VecDeque<String>>,
     why: Option<&'static str>,
@@ -72,32 +89,30 @@ pub(super) fn closed(state: &AppState) -> Vec<SavedPane> {
     let now = Timestamp::now();
     let failed: HashSet<String> = with(|o| {
         o.failed.retain(|_, at| now - *at < TRY_AGAIN);
-        o.failed.keys().cloned().collect()
+        o.failed.keys().chain(&o.empty).cloned().collect()
     });
-    let saved: Vec<SavedPane> = state.config.with(|c| {
-        let task = |p: &&SavedPane| p.task_id != CHAT_TASK_ID && c.tasks.iter().any(|t| t.id == p.task_id);
-        c.saved_panes
-            .iter()
-            .filter(|p| p.waiting && p.kind == "agent" && p.on_loop.is_none())
-            .filter(task)
-            .cloned()
-            .collect()
+    let (saved, tasks): (Vec<SavedPane>, HashSet<String>) = state.config.with(|c| {
+        let agents = c.saved_panes.iter().filter(|p| p.waiting && p.kind == "agent");
+        (agents.cloned().collect(), c.tasks.iter().map(|t| t.id.clone()).collect())
     });
-    let left = saved
+    one_each(saved)
         .into_iter()
+        .filter(|p| p.task_id != CHAT_TASK_ID && tasks.contains(&p.task_id) && p.on_loop.is_none())
         .filter(|p| !failed.contains(&p.id) && !super::panes_restore::continued_by_an_open_agent(p, &open))
-        .collect();
-    one_each(left)
+        .collect()
 }
 
 /// Without its conversation's id an agent resumes the newest in its folder:
-/// of several there, only the last is that one.
+/// of several there only the last is that one, and opening it forgets the
+/// others. None is opened while another has a question, a wait or a loop to
+/// lose by that.
 fn one_each(saved: Vec<SavedPane>) -> Vec<SavedPane> {
-    let mut seen = HashSet::new();
-    let mut out: Vec<SavedPane> =
-        saved.into_iter().rev().filter(|p| p.acp || seen.insert((p.agent_id.clone(), p.cwd.clone()))).collect();
-    out.reverse();
-    out
+    let same = |a: &SavedPane, b: &SavedPane| !b.acp && a.agent_id == b.agent_id && a.cwd == b.cwd;
+    let loses = |p: &SavedPane| p.on_loop.is_some() || p.hand_back.as_ref().is_some_and(|h| h.state != HandState::Done);
+    let last = |i: usize, p: &SavedPane| {
+        !saved[i + 1..].iter().any(|q| same(p, q)) && !saved[..i].iter().any(|q| same(p, q) && loses(q))
+    };
+    saved.iter().enumerate().filter(|(i, p)| p.acp || last(*i, p)).map(|(_, p)| p.clone()).collect()
 }
 
 /// The closed agent of a task that news of these checkouts is for: as for
@@ -115,7 +130,11 @@ fn room(
     running: usize,
     limit: usize,
 ) -> std::result::Result<(), &'static str> {
-    if o.panes.len() >= AT_ONCE || o.last.is_some_and(|at| now - at < APART) {
+    let waits = o.panes.values().filter(|k| k.waits).count();
+    if waits >= LEFT_OPEN {
+        return Err(YOURS);
+    }
+    if o.panes.len() - waits >= AT_ONCE || o.last.is_some_and(|at| now - at < APART) {
         return Err(BUSY);
     }
     if short {
@@ -128,6 +147,32 @@ fn room(
     Ok(())
 }
 
+/// The folder of the conversation a task's agent would pick up, if there is
+/// one.
+pub(super) fn conversation_dir(state: &AppState, task: &Task, pane: &SavedPane, agent_id: &str) -> Option<String> {
+    let (cwd, _, _) = super::panes::resolve_scope(state, task, pane.checkout_id.as_deref()).ok()?;
+    // Where the agent will actually start. One pinned to a repo runs there,
+    // not wherever `resume_dir` would pick — so looking across the whole task
+    // found conversations it would then not be started beside, and
+    // `--continue` in its own folder had none.
+    let (dir, sessions) = if pane.checkout_id.is_some() {
+        (cwd.clone(), agents::resumable(&cwd))
+    } else {
+        (super::panes::resume_dir(state, task, agent_id, &cwd), super::panes::resumable_for(state, task, &cwd))
+    };
+    (agents::resumes_unseen(agent_id) || sessions.iter().any(|r| r.agent_id == agent_id)).then_some(dir)
+}
+
+/// Whether a task's agent, put back, goes on with what it was at.
+fn has_conversation(state: &AppState, pane: &SavedPane) -> bool {
+    if pane.acp {
+        return pane.session.is_some();
+    }
+    let task = state.config.task(&pane.task_id).ok();
+    let found = task.zip(pane.agent_id.as_deref()).and_then(|(t, agent)| conversation_dir(state, &t, pane, agent));
+    found.is_some()
+}
+
 /// Open a closed agent, when there is room. One that fails is left for an
 /// hour.
 pub(super) fn open(app: &AppHandle, state: &AppState, id: &str) -> Result<Opening> {
@@ -138,12 +183,19 @@ pub(super) fn open(app: &AppHandle, state: &AppState, id: &str) -> Result<Openin
     if let Err(why) = with(|o| room(o, now, short, running, state.ptys.limit())) {
         return Ok(Opening::Later(why));
     }
+    // Put back without one it would begin a new conversation, and take the
+    // question for its task.
+    let saved = state.config.with(|c| c.saved_panes.iter().find(|p| p.id == id).cloned());
+    if saved.is_some_and(|p| !has_conversation(state, &p)) {
+        with(|o| o.empty.insert(id.to_string()));
+        return Err(Error::NotFound("its conversation is gone".into()));
+    }
     match super::panes_restore::reopen_waiting_pane_inner(app, state, id) {
         Ok(pane) => {
             // After it started, which counts as a look.
             let at = Timestamp::now();
             with(|o| {
-                o.panes.insert(pane.id.clone(), at);
+                o.panes.insert(pane.id.clone(), Kept { at, waits: false });
                 o.last = Some(at);
             });
             Ok(Opening::Now(pane.id))
@@ -159,49 +211,64 @@ pub(super) fn open(app: &AppHandle, state: &AppState, id: &str) -> Result<Openin
 #[derive(Debug, PartialEq, Eq)]
 enum Fate {
     Stay,
+    /// Open until the user has answered it there.
+    Waits,
     Close,
-    /// Left open, and no longer Layer's: it needs the user there, or they
-    /// have been.
+    /// The user has been there: no longer Layer's.
     Theirs,
 }
 
-fn fate(p: &PaneInfo, touched: bool, turns: u64, opened: Timestamp, now: Timestamp) -> Fate {
+fn fate(p: &PaneInfo, touched: bool, wanted: bool, turns: u64, opened: Timestamp, now: Timestamp) -> Fate {
     let still = now - p.activity_since;
     match (&p.hand_back, p.activity) {
-        _ if !p.running || touched || p.notice.is_some() => Fate::Theirs,
+        _ if !p.running || touched => Fate::Theirs,
+        _ if p.notice.is_some() => Fate::Waits,
         (_, Activity::Working) => Fate::Stay,
-        (_, Activity::Asking) => Fate::Theirs,
+        (_, Activity::Asking) => Fate::Waits,
         // A closed terminal's question cannot be answered (HAND-5).
-        (Some(h), _) if h.state == HandState::Decision && !p.acp => Fate::Theirs,
-        _ if turns == 0 && now - opened < NOTHING_CAME => Fate::Stay,
-        _ if turns == 0 => Fate::Close,
-        // Finished, and read as looked at.
-        (_, Activity::Idle) => Fate::Theirs,
+        (Some(h), _) if h.state == HandState::Decision && !p.acp => Fate::Waits,
+        (_, Activity::Idle) if turns == 0 && (wanted || now - opened < NOTHING_CAME) => Fate::Stay,
+        (_, Activity::Idle) if turns == 0 => Fate::Close,
         (Some(_), _) if still >= CLOSES_AFTER => Fate::Close,
-        (None, _) if still >= SPEAKS_WITHIN => Fate::Theirs,
+        (None, _) if still >= SPEAKS_WITHIN => Fate::Waits,
         _ => Fate::Stay,
     }
 }
 
 /// Close those that have said what they need.
 fn tidy(app: &AppHandle, state: &AppState) {
-    let now = Timestamp::now();
-    let open: Vec<(String, Timestamp)> = with(|o| o.panes.iter().map(|(id, at)| (id.clone(), *at)).collect());
+    let open: Vec<(String, Timestamp)> = with(|o| o.panes.iter().map(|(id, k)| (id.clone(), k.at)).collect());
     for (id, at) in open {
         let ptys = &state.ptys;
+        let now = Timestamp::now();
         let touched = || ptys.looked_at_since(&id, at).unwrap_or(true) || ptys.typed_at(&id).unwrap_or(true);
-        let turns = || ptys.turns(&id).map(|t| *t.borrow()).unwrap_or_default();
-        let fate = ptys.info(&id).map_or(Fate::Theirs, |p| fate(&p, touched(), turns(), at, now));
-        if fate == Fate::Stay {
-            continue;
-        }
-        with(|o| o.panes.remove(&id));
-        if fate == Fate::Close {
-            if let Err(e) = park(ptys, &state.config, &id) {
-                eprintln!("villain-layer: an agent Layer opened could not be closed: {e}");
+        let turns = ptys.turns(&id).map(|t| *t.borrow()).unwrap_or_default();
+        let fate = ptys.info(&id).map_or(Fate::Theirs, |p| fate(&p, touched(), whats_next::wants(&id), turns, at, now));
+        match fate {
+            Fate::Stay | Fate::Waits => with(|o| {
+                if let Some(k) = o.panes.get_mut(&id) {
+                    k.waits = fate == Fate::Waits;
+                }
+            }),
+            Fate::Theirs => with(|o| {
+                o.panes.remove(&id);
+            }),
+            // Something was sent to it, and it has not said so yet.
+            Fate::Close if ptys.sent_within(&id, JUST_SENT).unwrap_or(false) => {}
+            Fate::Close => {
+                with(|o| {
+                    o.panes.remove(&id);
+                    // Nothing came of opening it: not again at once.
+                    if turns == 0 {
+                        o.failed.insert(id.clone(), now);
+                    }
+                });
+                if let Err(e) = park(ptys, &state.config, &id) {
+                    eprintln!("villain-layer: an agent Layer opened could not be closed: {e}");
+                }
+                let _ = app.emit("pty:activity", &id);
+                let _ = app.emit("panes:waiting", ());
             }
-            let _ = app.emit("pty:activity", &id);
-            let _ = app.emit("panes:waiting", ());
         }
     }
 }
@@ -359,31 +426,33 @@ mod tests {
     #[test]
     fn one_that_said_what_it_needs_is_closed_two_minutes_later() {
         for p in [said("done", false), said("waiting", false), said("decision", true)] {
-            assert_eq!(fate(&p, false, 1, at(0), at(219)), Fate::Stay, "{p:?}");
-            assert_eq!(fate(&p, false, 1, at(0), at(220)), Fate::Close, "{p:?}");
+            assert_eq!(fate(&p, false, false, 1, at(0), at(219)), Fate::Stay, "{p:?}");
+            assert_eq!(fate(&p, false, false, 1, at(0), at(220)), Fate::Close, "{p:?}");
         }
     }
 
     #[test]
-    fn one_the_user_was_at_or_must_answer_there_is_left_open() {
-        let late = at(9000);
-        assert_eq!(fate(&said("done", false), true, 1, at(0), late), Fate::Theirs);
-        assert_eq!(fate(&said("decision", false), false, 1, at(0), late), Fate::Theirs);
+    fn one_the_user_was_at_is_theirs_and_one_to_answer_there_waits() {
+        let fate = |p: &PaneInfo, touched, turns, now| super::fate(p, touched, false, turns, at(0), at(now));
+        assert_eq!(fate(&said("done", false), true, 1, 9000), Fate::Theirs);
+        assert_eq!(fate(&said("decision", false), false, 1, 9000), Fate::Waits);
         // Asked by Layer, about a stranger's reply (SLK-5).
-        assert_eq!(fate(&said("decision", false), false, 0, at(0), late), Fate::Theirs);
-        assert_eq!(fate(&pane("a", Activity::Asking, 0), false, 1, at(0), late), Fate::Theirs);
-        assert_eq!(fate(&pane("a", Activity::Idle, 0), false, 1, at(0), late), Fate::Theirs);
+        assert_eq!(fate(&said("decision", false), false, 0, 9000), Fate::Waits);
+        assert_eq!(fate(&pane("a", Activity::Asking, 0), false, 1, 9000), Fate::Waits);
         // Asked twice and still not a word: it is read there.
-        assert_eq!(fate(&pane("a", Activity::Done, 0), false, 2, at(0), at(200)), Fate::Stay);
-        assert_eq!(fate(&pane("a", Activity::Done, 0), false, 2, at(0), at(300)), Fate::Theirs);
+        assert_eq!(fate(&pane("a", Activity::Done, 0), false, 2, 200), Fate::Stay);
+        assert_eq!(fate(&pane("a", Activity::Done, 0), false, 2, 300), Fate::Waits);
+        // The same of a CLI that reports no turns.
+        assert_eq!(fate(&pane("a", Activity::Done, 0), false, 0, 9000), Fate::Waits);
     }
 
     #[test]
-    fn one_at_work_stays_and_one_nothing_was_sent_to_is_closed() {
-        assert_eq!(fate(&pane("a", Activity::Working, 0), false, 0, at(0), at(9000)), Fate::Stay);
+    fn one_at_work_or_still_to_be_asked_stays_and_one_nothing_was_sent_to_is_closed() {
+        assert_eq!(fate(&pane("a", Activity::Working, 0), false, false, 0, at(0), at(9000)), Fate::Stay);
         let waits = PaneInfo { activity: Activity::Idle, ..said("waiting", false) };
-        assert_eq!(fate(&waits, false, 0, at(0), at(599)), Fate::Stay);
-        assert_eq!(fate(&waits, false, 0, at(0), at(600)), Fate::Close);
+        assert_eq!(fate(&waits, false, false, 0, at(0), at(599)), Fate::Stay);
+        assert_eq!(fate(&waits, false, false, 0, at(0), at(600)), Fate::Close);
+        assert_eq!(fate(&pane("a", Activity::Idle, 0), false, true, 0, at(0), at(9000)), Fate::Stay);
     }
 
     #[test]
@@ -395,8 +464,14 @@ mod tests {
         o.last = Some(at(0));
         assert_eq!(room(&o, at(9), false, 10, 32), Err(BUSY));
         assert_eq!(room(&o, at(10), false, 10, 32), Ok(()));
-        o.panes = (0..AT_ONCE).map(|i| (i.to_string(), at(0))).collect();
+        let some = |n: usize, waits| (0..n).map(move |i| (format!("{waits}{i}"), Kept { at: at(0), waits }));
+        o.panes = some(AT_ONCE, false).collect();
         assert_eq!(room(&o, at(99), false, 10, 32), Err(BUSY));
+        // Those that wait for the user free their place, up to a number.
+        o.panes = some(LEFT_OPEN - 1, true).collect();
+        assert_eq!(room(&o, at(99), false, 10, 32), Ok(()));
+        o.panes = some(LEFT_OPEN, true).collect();
+        assert_eq!(room(&o, at(99), false, 10, 32), Err(YOURS));
     }
 
     #[test]
@@ -407,9 +482,14 @@ mod tests {
             }))
             .unwrap()
         };
-        let all =
+        let ids = |all: &[SavedPane]| one_each(all.to_vec()).into_iter().map(|p| p.id).collect::<Vec<_>>();
+        let mut all =
             vec![saved("a", "/w", false), saved("b", "/w", false), saved("c", "/x", false), saved("d", "/w", true)];
-        let ids: Vec<String> = one_each(all).into_iter().map(|p| p.id).collect();
-        assert_eq!(ids, ["b", "c", "d"]);
+        assert_eq!(ids(&all), ["b", "c", "d"]);
+        all[0].hand_back = said("done", false).hand_back;
+        assert_eq!(ids(&all), ["b", "c", "d"]);
+        // Opening b would forget a's question.
+        all[0].hand_back = said("decision", false).hand_back;
+        assert_eq!(ids(&all), ["c", "d"]);
     }
 }

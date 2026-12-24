@@ -323,10 +323,16 @@ export const Terminals = memo(function Terminals({ task }: { task: TaskView }) {
             )}
             {p.notice && (
               <span
-                title={p.notice === "trust_prompt" ? "Waiting: trust this folder?" : "Usage limit"}
+                title={
+                  p.notice === "trust_prompt"
+                    ? "Waiting: trust this folder?"
+                    : p.notice === "resume_prompt"
+                      ? "Waiting: how to resume?"
+                      : "Usage limit"
+                }
                 style={{ color: "var(--status-warn-ink)" }}
               >
-                {p.notice === "trust_prompt" ? "?" : "⚑"}
+                {p.notice === "trust_prompt" || p.notice === "resume_prompt" ? "?" : "⚑"}
               </span>
             )}
             {!p.running && p.exit_code !== null && (

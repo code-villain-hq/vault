@@ -46,6 +46,8 @@ request news and for Slack replies:
 back `done` or `waiting`, and waits as before, with what it said on its task's
 line. It is not closed once the user has looked at it: from then on it is
 theirs. Nor with a decision in a terminal, which cannot be answered closed.
+Those left open for the user count too: with six, no more are opened. One with
+no conversation left to pick up is not opened, since it would start over.
 
 **News for a closed agent.** Pull request news and Slack replies open it, then
 send as they do to an open one, under the same rules. A Slack thread is read

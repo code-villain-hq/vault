@@ -23,6 +23,16 @@ export function PaneNotice({
       </div>
     );
   }
+  if (p.notice === "resume_prompt") {
+    return (
+      <div className="limit-banner">
+        <span>
+          <b>{p.title}</b> is asking how to resume its conversation. Pick one in the terminal below;
+          nothing runs until then.
+        </span>
+      </div>
+    );
+  }
   return (
     <div className="limit-banner">
       <span>

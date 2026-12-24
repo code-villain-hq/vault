@@ -841,7 +841,9 @@ appears:
 | idle | nothing to do, or done and seen | no |
 
 A pane can also carry a **notice**: `usage_limit` (the CLI said its plan's
-limit is reached) or `trust_prompt`. A notice counts as needing you, and
+limit is reached), `trust_prompt`, or `resume_prompt` (Claude Code asks whether
+to resume an old conversation in full or from a summary; anything typed there
+would pick one). A notice counts as needing you, and
 shows as a banner above the terminals.
 
 - **STATE-1** State MUST come from what the CLI reports (hooks, plugin,
@@ -5426,13 +5428,16 @@ to find out whether it needs them.
   A closed agent MUST be opened for this, for pull request news (NEWS-3) and for
   Slack replies (SLK-1), at most three such at a time, and none while macOS says
   memory is short (PANE-21) or the terminals are nearly at their limit. One that
-  fails to open is left for an hour. One that was on a loop, or whose
-  conversation an open agent continues, is not opened. Two minutes after it
+  fails to open, or was sent nothing once open, is left for an hour. Not
+  opened: one that was on a loop, one whose conversation is gone or continued by
+  an open agent, and one whose opening would forget another's question or wait,
+  in the same folder. Two minutes after it
   hands back it is closed again and waits as before, with what it said on its
-  task's line; ten minutes after, when nothing was sent to it. Left open: one
-  the user has looked at, one that asks permission or is out of budget, one that
-  said nothing when asked, and a terminal with a decision, which cannot be
-  answered closed (HAND-5). A launch puts back twelve panes, and the others
+  task's line; ten minutes after, when nothing was sent to it. One the user has
+  looked at stays open. So does, until it is answered, one that asks permission
+  or how to resume, is out of budget, or said nothing when asked, and a terminal
+  with a decision, which cannot be answered closed (HAND-5): with six of those,
+  no more are opened. A launch puts back twelve panes, and the others
   heard of nothing until the user opened each and asked.
 
 ## 28b. Pull request news goes to the agent

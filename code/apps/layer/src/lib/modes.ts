@@ -52,6 +52,8 @@ function waitsFor(back: PaneInfo["hand_back"]): string {
 function noticeMode(p: PaneInfo): Mode {
   if (p.notice === "trust_prompt")
     return { kind: "allow", word: "Allow:", text: "it asks to trust its folder" };
+  if (p.notice === "resume_prompt")
+    return { kind: "allow", word: "Allow:", text: "it asks how to resume its conversation" };
   const text = p.notice === "usage_limit" ? "out of budget" : (p.stuck ?? "going in circles");
   return { kind: "stopped", word: "Stopped:", text };
 }
