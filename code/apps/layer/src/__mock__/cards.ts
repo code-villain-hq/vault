@@ -45,6 +45,20 @@ export function cardsAnswers(world: World) {
         hand_back: back,
       });
     };
+    const thread = { channel: "C0123ABCD", thread: "1797667997.231779" };
+    add(
+      "card-slack",
+      5,
+      hand("h9", 8, {
+        state: "waiting",
+        text: "Ana's answer in #payments.",
+        slack: {
+          ...thread,
+          problem:
+            "Layer can't read the Slack thread: the bot cannot see that conversation. Invite it first.",
+        },
+      }),
+    );
     add(
       "card-1",
       0,
@@ -96,6 +110,14 @@ export function cardsAnswers(world: World) {
       });
   }
   return {
+    agent_said: () =>
+      "The audit log page is behind the feature flag, with tests.\n\nOne thing left: the export button has no empty state. Shall I add one, or leave it for the design review?",
+    tell_agent: (a: Args) => {
+      const pane = world.panes.find((p) => p.id === a.paneId);
+      if (pane) Object.assign(pane, { hand_back: null, activity: "working" });
+      void emit("pty:activity", a.paneId);
+      return null;
+    },
     answer_decision: (a: Args) => {
       if (a.handId === "refused")
         throw new Error("It has moved on since it asked. Nothing was sent.");

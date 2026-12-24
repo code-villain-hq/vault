@@ -37,6 +37,34 @@ pub struct HandOption {
     pub detail: Option<String>,
 }
 
+/// The Slack thread an agent waits for an answer in (SLK-1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlackWait {
+    pub channel: String,
+    /// The timestamp of its first message.
+    pub thread: String,
+    /// The message the agent named: usually its own question, which may be a
+    /// reply further down.
+    #[serde(default)]
+    pub named: Option<String>,
+    /// Why no reply can reach the agent, for the task's line.
+    #[serde(default)]
+    pub problem: Option<String>,
+    /// Set while the user is asked about what others wrote there (SLK-5).
+    #[serde(default)]
+    pub asked: Option<AskedInstead>,
+}
+
+/// What the agent had handed back before Layer made a question of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedInstead {
+    pub text: String,
+    #[serde(default)]
+    pub background: Option<String>,
+    /// The last message the question is about.
+    pub to: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HandBack {
     /// Names this one, so an answer cannot reach a later question (HAND-5).
@@ -55,6 +83,8 @@ pub struct HandBack {
     pub suggested: Option<usize>,
     #[serde(default)]
     pub why: Option<String>,
+    #[serde(default)]
+    pub slack: Option<SlackWait>,
     pub at: Timestamp,
 }
 
@@ -93,8 +123,14 @@ impl HandBack {
             options,
             suggested,
             why: part(args, "why", WHY)?,
+            slack: slack(args, state)?,
             at: now,
         })
+    }
+
+    /// The Slack thread it waits for, also while the user is asked about it.
+    pub fn waits_in_slack(&self) -> Option<&SlackWait> {
+        self.slack.as_ref()
     }
 }
 
@@ -128,6 +164,22 @@ fn part(from: &Value, key: &str, most: usize) -> Result<Option<String>> {
         return Err(refused(&format!("{key} is {n} characters, of at most {most}: say it shorter")));
     }
     Ok(Some(text.to_string()))
+}
+
+fn slack(args: &Value, state: HandState) -> Result<Option<SlackWait>> {
+    let Some(named) = args.get("slack_thread").and_then(Value::as_str).filter(|t| !t.trim().is_empty()) else {
+        return Ok(None);
+    };
+    if state != HandState::Waiting {
+        return Err(refused("slack_thread is for waiting"));
+    }
+    let (channel, thread, message) = crate::integrations::slack::named_thread(named).ok_or_else(|| {
+        refused("slack_thread is a message's link, or its channel's id and its ts: C0123ABCD 1758271234.567890")
+    })?;
+    if channel.starts_with('D') {
+        return Err(refused("Layer cannot read direct messages: leave slack_thread out, and say who you wait for"));
+    }
+    Ok(Some(SlackWait { channel, thread, named: Some(message), problem: None, asked: None }))
 }
 
 fn options(args: &Value) -> Result<Vec<HandOption>> {
@@ -183,6 +235,25 @@ mod tests {
             let e = from(json!({ "state": state, "text": "It is.", "options": ["A", "B"] })).unwrap_err();
             assert!(e.contains("options"), "{e}");
         }
+    }
+
+    #[test]
+    fn a_wait_names_its_slack_thread_by_link_or_by_channel_and_time() {
+        let named = |thread: &str| from(json!({ "state": "waiting", "text": "Ana", "slack_thread": thread }));
+        let at = |thread: &str| named(thread).unwrap().waits_in_slack().map(|s| (s.channel.clone(), s.thread.clone()));
+        let want = Some(("C01ABCDEF".to_string(), "1758271234.567890".to_string()));
+        assert_eq!(at("https://acme.slack.com/archives/C01ABCDEF/p1758271234567890"), want);
+        assert_eq!(
+            at("https://acme.slack.com/archives/C01ABCDEF/p1758279999000100?thread_ts=1758271234.567890&cid=C01ABCDEF"),
+            want
+        );
+        assert_eq!(at("C01ABCDEF 1758271234.567890"), want);
+        assert_eq!(at(" "), None);
+        for wrong in ["#payments", "C01ABCDEF yesterday", "D01ABCDEF 1758271234.567890"] {
+            assert!(named(wrong).unwrap_err().contains("slack_thread"), "{wrong}");
+        }
+        let done = json!({ "state": "done", "text": "It is.", "slack_thread": "C01ABCDEF 1758271234.567890" });
+        assert!(from(done).unwrap_err().contains("slack_thread"));
     }
 
     #[test]

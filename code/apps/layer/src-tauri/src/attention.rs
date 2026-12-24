@@ -44,6 +44,7 @@ pub(crate) fn waiting(info: &PaneInfo) -> Option<&'static str> {
     match info.notice.as_deref() {
         Some("usage_limit") => return Some("hit a usage limit — hand it off"),
         Some("trust_prompt") => return Some("is asking whether to trust its folder"),
+        Some("resume_prompt") => return Some("is asking how to resume its conversation"),
         Some("stuck") => return Some("is going in circles — have a look"),
         _ => {}
     }

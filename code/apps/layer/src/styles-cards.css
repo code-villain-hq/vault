@@ -65,6 +65,14 @@
 .card-one .background {
   color: var(--muted);
 }
+.card-one .said {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.card-one .said.term {
+  font-family: var(--font-mono);
+  font-size: var(--type-ui-small-size);
+}
 .card-one .options {
   display: flex;
   flex-direction: column;

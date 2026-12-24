@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { MergedTask } from "./merged";
-import type { Task, Ticket } from "./types";
+import type { AskAll, Task, Ticket } from "./types";
 import type { JiraPerson, TicketDetail } from "./types-ticket";
 
 /** A ticket to file (`NewTicket` in `tickets.rs`). */
@@ -23,6 +23,13 @@ export const ticketsApi = {
   /** Finish one of them; what comes back is why it was not. */
   finishMergedTask: (taskId: string) => invoke<string | null>("finish_merged_task", { taskId }),
   keepMergedTask: (taskId: string) => invoke<void>("keep_merged_task", { taskId }),
+  /** What an agent that stopped last said, and an answer to it (HAND-6). */
+  agentSaid: (paneId: string) => invoke<string>("agent_said", { paneId }),
+  tellAgent: (paneId: string, words: string) => invoke<void>("tell_agent", { paneId, words }),
+  /** Ask every agent that stopped without saying why (HAND-7). */
+  askAllStatus: () => invoke<AskAll>("ask_all_status"),
+  askAll: () => invoke<AskAll>("ask_all"),
+  askAllStop: () => invoke<AskAll>("ask_all_stop"),
   /** Answer an agent's decision (HAND-5); refused when it has moved on. */
   answerDecision: (paneId: string, handId: string, answer: string) =>
     invoke<void>("answer_decision", { paneId, handId, answer }),

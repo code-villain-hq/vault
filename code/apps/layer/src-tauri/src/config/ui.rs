@@ -133,6 +133,11 @@ pub struct UiPrefs {
     /// what it is, not that anyone here vouches for it.
     #[serde(default)]
     pub trusted_bots: Vec<String>,
+    /// Send the replies in a Slack thread to the agent that waits for them
+    /// (SLK-1). On by default: it takes a connected bot, and an agent that
+    /// said it waits there.
+    #[serde(default = "yes")]
+    pub send_slack_replies: bool,
     /// Have the reviewer draw how the change flows (REVW-27), the Review
     /// tab's Draw a diagram. Off by default: it lengthens every answer.
     #[serde(default)]
@@ -207,6 +212,7 @@ impl Default for UiPrefs {
             review_after_push: true,
             send_pr_news: true,
             trusted_bots: Vec::new(),
+            send_slack_replies: true,
             review_diagram: false,
             review_model: REVIEW_MODEL.into(),
             verify_model: VERIFY_MODEL.into(),

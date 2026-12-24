@@ -372,7 +372,7 @@ mod tests {
     }
 
     fn said(user: &str, ts: &str, text: &str) -> ThreadMessage {
-        ThreadMessage { user: user.into(), bot_name: None, text: text.into(), ts: ts.into() }
+        ThreadMessage { user: user.into(), bot_name: None, text: text.into(), ts: ts.into(), thread_ts: String::new() }
     }
 
     #[test]
@@ -448,12 +448,14 @@ mod tests {
                 bot_name: None,
                 text: "prod is down\nsince 9".into(),
                 ts: "1760270400.000100".into(),
+                thread_ts: String::new(),
             },
             ThreadMessage {
                 user: String::new(),
                 bot_name: Some("PagerDuty".into()),
                 text: "alert".into(),
                 ts: "x".into(),
+                thread_ts: String::new(),
             },
         ];
         let opening = Opening {

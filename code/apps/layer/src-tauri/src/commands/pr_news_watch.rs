@@ -9,6 +9,7 @@ use code_villain_time::{SignedDuration, Timestamp};
 use tauri::{AppHandle, Manager};
 
 use crate::error::{Error, Result};
+use crate::hand_back::HandState;
 use crate::messages::{Kind as MessageKind, Level, New};
 
 use super::github::CheckoutPr;
@@ -131,6 +132,20 @@ async fn look(app: &AppHandle, since: Timestamp, waiting: &mut HashMap<String, W
             continue;
         }
         let Some(pane) = target(&state, &task_id, &found) else {
+            let checkouts = found.iter().map(|c| c.checkout_id.as_str()).collect();
+            if let Some(closed) = super::reopened::of_task(&state, &task_id, &checkouts) {
+                // Told once it is open (HAND-7), and not before the user
+                // has answered it (NEWS-3).
+                let decides = closed.hand_back.is_some_and(|h| h.state == HandState::Decision);
+                if !decides && !rules::wait_for_checks(&rows, &found, now - first) {
+                    let (handle, id) = (app.clone(), closed.id);
+                    let open = move |s: &AppState| super::reopened::open(&handle, s, &id).map(|_| ());
+                    if let Err(e) = super::blocking(app.clone(), open).await {
+                        eprintln!("villain-layer: a closed agent could not be opened for its news: {e}");
+                    }
+                }
+                continue;
+            }
             let new: Vec<Candidate> = found.into_iter().filter(|c| !kept.told.contains(&c.key)).collect();
             if tell(&state, &task_id, &rows, &new, "no agent runs in the task") {
                 let id = task_id.clone();

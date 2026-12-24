@@ -67,18 +67,8 @@ fn stop(ptys: &PtyManager, config: &ConfigStore, pane: &str, now: Timestamp) -> 
     if !stop_in(&ptys.acp_quiet(pane)?, now).is_zero() {
         return Ok(false);
     }
-    let session = ptys.session(pane)?;
-    // Signalled, then killed if it will not go (PtyManager::stop): it is
-    // marked as stopped on purpose, so its exit is no news.
-    ptys.close(pane)?;
-    // Waiting, not saved as open: it does not come back at launch, and its
-    // conversation is what the thread's next message picks up (BOT-5).
-    config.update(|c| {
-        for p in c.saved_panes.iter_mut().filter(|p| p.id == pane) {
-            p.waiting = true;
-            p.session = session.clone().or(p.session.take());
-        }
-    })?;
+    // Its conversation is what the thread's next message picks up (BOT-5).
+    crate::commands::park(ptys, config, pane)?;
     Ok(true)
 }
 

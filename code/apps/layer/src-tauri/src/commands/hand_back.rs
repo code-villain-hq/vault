@@ -22,9 +22,12 @@ pub(super) const WHEN_YOU_STOP: &str = concat!(
     "Each time you stop, call `hand_back` on the `villain-layer` MCP server as the last thing you ",
     "do. The user follows many tasks at once and sees only what you say there:\n\n",
     "- `done`: nothing is left for you. Say what was done.\n",
-    "- `waiting`: someone or something else is next, such as a review. Say who or what.\n",
-    "- `decision`: you cannot go on until the user answers. They get your question as a card, ",
-    "and their answer comes to you.\n\n",
+    "- `waiting`: someone other than the user, or something, is next, such as a colleague's review ",
+    "or a check. Say who or what. For an answer in Slack give `slack_thread`: Layer reads it and ",
+    "brings you the replies.\n",
+    "- `decision`: the user is next. Their approval, their go-ahead, a merge or a release only ",
+    "they can do, and an answer from them are all decisions, never `waiting`: `waiting` does not ",
+    "reach them. They get your question as a card, and their answer comes to you.\n\n",
     "What the ticket, the code or plain sense settles is not a decision: settle it and go on. ",
     "Steps of your plan left are no reason to stop. The user has not read this conversation, so ",
     "give the background they need to answer, up to 4 options, and which you suggest and why.\n\n",
@@ -49,9 +52,10 @@ pub fn hand_back_listed() -> Vec<Value> {
     vec![tool(
         "hand_back",
         "Say why you are stopping, as the last thing in a turn: every time you stop work in this \
-         task. `done`: nothing is left for you. `waiting`: someone or something else is next, such \
-         as a review. `decision`: you cannot go on until the user answers; they get your question \
-         as a card and their answer comes to you. What the ticket, the code or plain sense settles \
+         task. `done`: nothing is left for you. `waiting`: someone other than the user, or something, \
+         is next, such as a colleague's review; the user is not told. `decision`: the user is next: \
+         their answer, approval, go-ahead or merge. They get your question as a card and their \
+         answer comes to you. What the ticket, the code or plain sense settles \
          is not a decision: settle it and go on. The user has not read your conversation, so put \
          what they need to know in `background`.",
         json!({
@@ -72,6 +76,10 @@ pub fn hand_back_listed() -> Vec<Value> {
             },
             "suggested": { "type": "integer", "description": "The option you would take, counted from 1" },
             "why": str_prop("Why you would take it"),
+            "slack_thread": str_prop(
+                "For waiting on an answer in Slack: the link of the message you posted, or its channel's id and its \
+                 ts with a space between. Layer sends you the replies. Not for a direct message"
+            ),
         }),
         vec!["state", "text"],
     )]
@@ -105,6 +113,7 @@ pub(crate) fn keep(state: &AppState, pane_id: &str, hand_back: Option<HandBack>)
 /// Give a pane put back at launch, or reopened, what its saved record held:
 /// its loop, and why it had stopped.
 pub(super) fn put_back_state(app: &AppHandle, state: &AppState, pane: &PaneInfo, saved: &SavedPane) {
+    super::slack_replies_watch::moved(state, &saved.id, &pane.id);
     if saved.hand_back.is_some() {
         if let Err(e) = keep(state, &pane.id, saved.hand_back.clone()) {
             eprintln!("villain-layer: a pane's hand-back could not be put back: {e}");
@@ -115,7 +124,7 @@ pub(super) fn put_back_state(app: &AppHandle, state: &AppState, pane: &PaneInfo,
     }
 }
 
-fn save(state: &AppState, pane_id: &str, hand_back: Option<HandBack>) -> Result<()> {
+pub(super) fn save(state: &AppState, pane_id: &str, hand_back: Option<HandBack>) -> Result<()> {
     let differs = |c: &AppConfig| c.saved_panes.iter().any(|p| p.id == pane_id && p.hand_back != hand_back);
     if !state.config.with(differs) {
         return Ok(());

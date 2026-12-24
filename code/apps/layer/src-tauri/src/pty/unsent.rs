@@ -53,6 +53,15 @@ impl Unsent {
         self.back > 0 || !self.text.trim().is_empty()
     }
 
+    /// Whether `data`, typed now, sends the agent words of the user's: not an
+    /// Enter on an empty prompt, one after a \ (a line break), nor a command
+    /// to the CLI itself.
+    fn sends(&self, data: &str) -> bool {
+        let text = self.text.trim();
+        let words = !text.is_empty() && !text.starts_with('/') && !text.ends_with('\\');
+        data == "\r" && (words || self.back > 0)
+    }
+
     fn word(&mut self) {
         let kept = self.text.trim_end();
         let at = kept.rfind(char::is_whitespace).map_or(0, |i| i + 1);
@@ -61,6 +70,20 @@ impl Unsent {
 }
 
 impl PtyManager {
+    /// Whether something stands typed at its prompt and not entered.
+    pub fn typed_at(&self, id: &str) -> Result<bool> {
+        Ok(self.get(id)?.meta.lock().unsent.stands())
+    }
+
+    /// Whether these keys, not yet written, send the agent a message of the
+    /// user's. At its own question an Enter only picks an option.
+    pub fn sends(&self, id: &str, data: &str) -> Result<bool> {
+        let pane = self.get(id)?;
+        let watched = pane.watched.load(std::sync::atomic::Ordering::Acquire);
+        let meta = pane.meta.lock();
+        Ok(meta.unsent.sends(data) && meta.activity(watched, Timestamp::now()) != super::Activity::Asking)
+    }
+
     /// Whether a line typed into it now would be its own: its process has had
     /// a moment to start, which one put back needs too, and nothing stands
     /// typed at its prompt. That never holds back a conversation: its box is
@@ -108,6 +131,18 @@ mod tests {
         };
         assert!(stands(&["\u{1b}[A"]) && stands(&["\u{1b}OA"]));
         assert!(!stands(&["\u{1b}[A", "\u{1b}[B"]) && !stands(&["\u{1b}[A", "\r"]));
+    }
+
+    #[test]
+    fn only_words_entered_are_a_message() {
+        let sends = |keys: &[&str], last: &str| {
+            let mut u = Unsent::default();
+            keys.iter().for_each(|k| u.typed(k));
+            u.sends(last)
+        };
+        assert!(sends(&["yes"], "\r") && sends(&["\u{1b}[A"], "\r"));
+        assert!(!sends(&[], "\r") && !sends(&["/clear"], "\r") && !sends(&["one \\"], "\r"));
+        assert!(!sends(&["yes"], "s") && !sends(&["yes", "\r"], "\r"));
     }
 
     #[test]

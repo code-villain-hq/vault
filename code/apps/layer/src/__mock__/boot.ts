@@ -23,6 +23,7 @@ import type {
 import type { Process } from "../lib/types-henchman";
 import { acpAnswers, seedAcp, seedHenchman } from "./acp";
 import { approvalAnswers } from "./approvals";
+import { askAllAnswers } from "./ask-all";
 import { cardsAnswers } from "./cards";
 import { epicAnswers, seedEpic } from "./epic";
 import { flowAnswers } from "./flows";
@@ -787,7 +788,7 @@ const answer: Record<string, Answer> = {
     return { data: btoa(String.fromCharCode(...missed)), end: all.length, reset };
   },
   // Keys, sizes and visibility: nothing to answer, and too frequent to log.
-  pty_write: () => null,
+  pty_write: (a: Record<string, unknown>) => a.data === "\r",
   pty_resize: () => null,
   pty_detach: (a) => {
     endFeed(a.paneId as string);
@@ -817,6 +818,7 @@ const answer: Record<string, Answer> = {
   ...henchmanAnswers(world.tasks.length > 0),
   ...mergedAnswers(world),
   ...cardsAnswers(world),
+  ...askAllAnswers(),
   // Routines (§29): each run a chat in its own room.
   ...routineAnswers(world.tasks.length > 0, (r, room, ask) => {
     const p = newPane({ agentId: r.agent.agent_id, acp: true }, "agent", "chat");

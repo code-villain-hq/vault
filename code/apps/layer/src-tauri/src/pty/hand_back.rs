@@ -5,6 +5,8 @@ use std::collections::HashSet;
 use crate::error::Result;
 use crate::hand_back::HandBack;
 
+use code_villain_time::Timestamp;
+
 use super::{PaneInfo, PaneKind, PaneMeta, PtyManager};
 
 impl PaneInfo {
@@ -28,6 +30,18 @@ impl PaneMeta {
 }
 
 impl PtyManager {
+    /// Whether keys or a message went to it in this last while.
+    pub fn sent_within(&self, id: &str, last: std::time::Duration) -> Result<bool> {
+        Ok(self.get(id)?.meta.lock().last_input.elapsed() < last)
+    }
+
+    /// Whether it is on screen, or was after `at`.
+    pub fn looked_at_since(&self, id: &str, at: Timestamp) -> Result<bool> {
+        let pane = self.get(id)?;
+        let seen = pane.meta.lock().seen_at;
+        Ok(seen > at || pane.watched.load(std::sync::atomic::Ordering::Acquire))
+    }
+
     pub fn set_hand_back(&self, id: &str, hand_back: Option<HandBack>) -> Result<()> {
         self.get(id)?.meta.lock().info.hand_back = hand_back;
         Ok(())
@@ -43,6 +57,16 @@ impl PtyManager {
             }
         }
         changed
+    }
+
+    /// Change the hand-back named `hand`, and give it back as it is then; None
+    /// when the agent has moved on from it.
+    pub fn change_hand_back(&self, id: &str, hand: &str, f: impl FnOnce(&mut HandBack)) -> Result<Option<HandBack>> {
+        let pane = self.get(id)?;
+        let mut meta = pane.meta.lock();
+        let Some(back) = meta.info.hand_back.as_mut().filter(|h| h.id == hand) else { return Ok(None) };
+        f(back);
+        Ok(Some(back.clone()))
     }
 
     /// Take the hand-back named `hand`, so it is answered once; None when

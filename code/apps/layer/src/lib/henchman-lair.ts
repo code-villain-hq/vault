@@ -13,8 +13,13 @@ interface LairStore {
   set: (lair: HenchmanLair) => void;
 }
 
+/** Without the needs already answered, which wait for the Henchman's turn to end. */
+function open(lair: HenchmanLair): HenchmanLair {
+  return { ...lair, needs: lair.needs.filter((n) => !n.answer) };
+}
+
 export const useLair = create<LairStore>((set) => ({
   lair: null,
-  refresh: async () => set({ lair: await api.henchmanLair() }),
-  set: (lair) => set({ lair }),
+  refresh: async () => set({ lair: open(await api.henchmanLair()) }),
+  set: (lair) => set({ lair: open(lair) }),
 }));

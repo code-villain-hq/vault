@@ -25,6 +25,7 @@ pub mod feed;
 mod flush;
 mod hand_back;
 pub(crate) mod load;
+pub(crate) use load::short_of_memory;
 mod output;
 mod pids;
 pub(crate) mod sandbox;
@@ -87,7 +88,7 @@ pub struct PaneInfo {
     pub exit_code: Option<i32>,
     pub started_at: Timestamp,
     pub last_output_at: Timestamp,
-    /// Something is waiting on the user: "usage_limit" or "trust_prompt",
+    /// Something is waiting on the user: "usage_limit", "trust_prompt", "resume_prompt",
     /// read from the agent's own output, so best-effort; or "stuck" (ECON-7).
     pub notice: Option<String>,
     /// Why the loop guard says it is going in circles (ECON-7).
@@ -276,7 +277,7 @@ impl PaneMeta {
         }
         let over = match self.info.notice.as_deref() {
             Some("usage_limit") => activity == Activity::Working,
-            Some("trust_prompt") => activity != Activity::Idle,
+            Some("trust_prompt" | "resume_prompt") => activity != Activity::Idle,
             // Going in circles lasts until the turn ends (ECON-7).
             Some("stuck") => matches!(activity, Activity::Done | Activity::Idle),
             _ => false,

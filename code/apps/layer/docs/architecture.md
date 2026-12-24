@@ -309,6 +309,7 @@ for, and the reverse, and that each is in this table.
 | `app:notices` | none | a notice was queued after startup (`commands::notify`) | `Watchers.tsx` → `takeNotices`, as toasts, failures in the top bar's status |
 | `prs:swept` | `TaskPrs[]` | the backend swept every task's pull requests while the window was not the front one, and moved tickets as they follow (PR-8, TKT-8) | `Watchers.tsx` → `applyPrSweep` |
 | `panes:waiting` | none | the panes a launch did not put back changed: marked at launch, reopened, forgotten (PANE-7), a Slack thread's chat stopped or picked up again (BOT-14); and each pane the launch put back | `Watchers.tsx` → `refreshWaiting`, `refreshPanes` |
+| `ask-all` | `{open, closed, running, left, why}` | how many agents "Ask what's next" would ask, or has left to ask, changed (`reopened.rs`, HAND-7) | `AskAll.tsx`, the button in All agents |
 | `item-details:changed` | affected kind (`task`, `chat`, or `catalog`) and whether the catalog changed | a successful metadata write changed saved details or the catalog, from desktop or MCP | `lib/item-details-watcher.ts`, mounted by `Watchers.tsx`, one listener → refresh affected task or pane/waiting lists, and the catalog when needed |
 | `messages:changed` | none | the message center's log changed: recorded, read or cleared (`messages.rs`) | `Watchers.tsx` → `refreshMessages` |
 | `henchman:orders` | none | the Henchman's standing orders or what it leaves alone changed, by its tools or the lair (HEN-7, HEN-8) | `Watchers.tsx` → `useOrders.refresh` |

@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 
 use code_villain_time::{SignedDuration, Timestamp};
+use parking_lot::Mutex;
 
 use crate::pty::{Activity, PaneInfo};
 
@@ -24,8 +25,46 @@ const STARTS_WITHIN: SignedDuration = SignedDuration::from_mins(1);
 const FILE: &str = "WHATS_NEXT.md";
 
 const ASK: &str = "[villain-layer · what's next] You stopped without saying why. If steps of your plan are \
-    left, go on. Otherwise call hand_back on villain-layer: done, waiting (for whom or what), or a decision \
-    only the user can make, with options. If you don't have that tool, say it in one line.";
+    left, go on. Otherwise call hand_back on villain-layer: done, waiting (for whom or what, never the user), \
+    or a decision, which is anything the user is next for, their approval or a merge too, with options. If you don't have that tool, say it in one line.";
+
+/// What "Ask what's next" (HAND-7) and the attention pass share.
+#[derive(Default)]
+struct Everyone {
+    /// The open agents it would ask, as of the last pass.
+    askable: HashSet<String>,
+    /// Those it asked for, until they are asked.
+    wanted: HashSet<String>,
+}
+
+static EVERYONE: Mutex<Option<Everyone>> = Mutex::new(None);
+
+fn everyone<T>(f: impl FnOnce(&mut Everyone) -> T) -> T {
+    f(EVERYONE.lock().get_or_insert_with(Everyone::default))
+}
+
+/// How many open agents "Ask what's next" would ask, and how many it has
+/// still to ask.
+pub(super) fn askable() -> (usize, usize) {
+    everyone(|e| (e.askable.len(), e.wanted.len()))
+}
+
+pub(super) fn ask_everyone() {
+    everyone(|e| e.wanted.extend(e.askable.drain()));
+}
+
+/// Whether it has still to be asked.
+pub(super) fn wants(pane: &str) -> bool {
+    everyone(|e| e.wanted.contains(pane))
+}
+
+pub(super) fn ask(pane: String) {
+    everyone(|e| e.wanted.insert(pane));
+}
+
+pub(super) fn ask_nobody() {
+    everyone(|e| e.wanted.clear());
+}
 
 /// When an agent was asked, and how many turns it had ended by then.
 #[derive(Debug, Clone, Copy)]
@@ -41,6 +80,8 @@ pub struct WhatsNext {
     /// that stay there stopped before, and are left as they are.
     before: Option<HashMap<String, u64>>,
     asked: HashMap<String, Asked>,
+    /// The user wants these asked, whenever they stopped (HAND-7).
+    wanted: HashSet<String>,
 }
 
 impl WhatsNext {
@@ -51,6 +92,21 @@ impl WhatsNext {
             panes.iter().map(|(p, _)| (p, state.ptys.turns(&p.id).map(|t| *t.borrow()).unwrap_or_default())).collect();
         let skip = skipped(state, &panes, hidden);
         let now = Timestamp::now();
+        // Nothing is typed after a line of the user's, nor before it can be read.
+        let ready = |id: &str| state.ptys.takes_a_line(id).unwrap_or(false);
+        // Left at the prompt, it is the user's to send or clear.
+        let typed = |id: &str| state.ptys.typed_at(id).unwrap_or(false);
+        let wanted = everyone(|e| {
+            let there: HashMap<&str, (&PaneInfo, u64)> = panes.iter().map(|(p, t)| (p.id.as_str(), (*p, *t))).collect();
+            // One opened since `panes` was read is in the next.
+            e.wanted.retain(|id| match there.get(id.as_str()) {
+                Some((p, turns)) => !typed(id) && (starting(p, *turns) || self.could_ask(p, *turns, &skip)),
+                None => state.ptys.info(id).is_ok(),
+            });
+            e.wanted.iter().filter(|id| ready(id)).cloned().collect()
+        });
+        self.wanted = wanted;
+        let mut asked = HashSet::new();
         let mut unreachable = HashSet::new();
         for id in self.due(&panes, &skip, now) {
             let sent = state
@@ -61,11 +117,18 @@ impl WhatsNext {
             if let Err(e) = sent {
                 eprintln!("villain-layer: could not ask an agent what is next: {e}");
                 self.asked.remove(&id);
-                unreachable.insert(id);
+                unreachable.insert(id.clone());
             }
+            asked.insert(id);
         }
         let mut held = self.held(&panes, &skip, now);
         held.retain(|id| !unreachable.contains(id));
+        everyone(|e| {
+            // Only those asked now: another may have been once, long ago.
+            e.wanted.retain(|id| !asked.contains(id));
+            let could = panes.iter().filter(|(p, turns)| self.could_ask(p, *turns, &skip) && ready(&p.id));
+            e.askable = could.map(|(p, _)| p.id.clone()).filter(|id| !e.wanted.contains(id)).collect();
+        });
         held
     }
 
@@ -82,7 +145,10 @@ impl WhatsNext {
             .count();
         let mut due: Vec<(&PaneInfo, u64)> = panes
             .iter()
-            .filter(|(p, turns)| self.to_ask(p, *turns, skip) && now - p.activity_since >= AFTER)
+            .filter(|(p, turns)| {
+                (self.to_ask(p, *turns, skip) && now - p.activity_since >= AFTER)
+                    || (self.wanted.contains(&p.id) && self.could_ask(p, *turns, skip))
+            })
             .copied()
             .collect();
         // The one that has waited longest first.
@@ -99,10 +165,15 @@ impl WhatsNext {
     /// Stopped without a word, and not asked since the user last had it work.
     fn to_ask(&self, p: &PaneInfo, turns: u64, skip: &HashSet<String>) -> bool {
         let stopped_before = self.before.as_ref().is_some_and(|b| b.get(&p.id) == Some(&turns));
+        silent(p) && !stopped_before && self.could_ask(p, turns, skip)
+    }
+
+    /// Stopped without a word, also long ago or looked at since.
+    fn could_ask(&self, p: &PaneInfo, turns: u64, skip: &HashSet<String>) -> bool {
         // The turn right after the question is its answer: said nothing in
         // that either, it is the user's.
         let asked = self.asked.get(&p.id).is_some_and(|a| turns <= a.turns + 1);
-        silent(p) && !skip.contains(&p.id) && !stopped_before && !asked
+        stopped(p) && !skip.contains(&p.id) && !asked
     }
 
     fn held(&self, panes: &[(&PaneInfo, u64)], skip: &HashSet<String>, now: Timestamp) -> HashSet<String> {
@@ -125,31 +196,50 @@ impl Asked {
 
 /// An agent in a task that finished, not yet looked at, with no word why.
 fn silent(p: &PaneInfo) -> bool {
-    p.stopped_without_a_word() && p.running && p.activity == Activity::Done && p.notice.is_none()
+    stopped(p) && p.activity == Activity::Done
+}
+
+/// One just opened reads as at work until it has been quiet a moment.
+fn starting(p: &PaneInfo, turns: u64) -> bool {
+    p.stopped_without_a_word() && p.running && p.activity == Activity::Working && turns == 0
+}
+
+fn stopped(p: &PaneInfo) -> bool {
+    p.stopped_without_a_word()
+        && p.running
+        && matches!(p.activity, Activity::Done | Activity::Idle)
+        && p.notice.is_none()
 }
 
 /// The agents that are somebody else's to ask: left alone, an epic's chat, a
 /// routine's, or in a task that has merged.
 fn skipped(state: &AppState, panes: &[(&PaneInfo, u64)], hidden: &Hidden) -> HashSet<String> {
     let all: Vec<&PaneInfo> = panes.iter().map(|(p, _)| *p).collect();
-    let tasks = state.config.with(|c| {
-        let mut tasks = c.henchman.left_alone.clone();
-        tasks.extend(driven_by_epic_chats(&c.tasks, &all));
-        tasks
-    });
-    let prs = state.prs_seen.lock();
-    let merged =
-        |id: &str| prs.get(id).is_some_and(|rows| super::merged_tasks::read(rows) == super::merged_tasks::Read::Merged);
+    let tasks = left_out(state, &all);
     all.into_iter()
         .filter(|p| {
             hidden.quiet.contains(&p.id)
                 || hidden.from_watch.contains(&p.id)
                 || hidden.from_henchman.contains(&p.id)
                 || tasks.contains(&p.task_id)
-                || merged(&p.task_id)
         })
         .map(|p| p.id.clone())
         .collect()
+}
+
+/// The tasks whose agents are not asked: left alone, driven by an epic's
+/// chat, or merged.
+pub(super) fn left_out(state: &AppState, panes: &[&PaneInfo]) -> HashSet<String> {
+    let mut tasks: HashSet<String> = state.config.with(|c| {
+        let mut tasks = c.henchman.left_alone.clone();
+        tasks.extend(driven_by_epic_chats(&c.tasks, panes));
+        tasks.into_iter().collect()
+    });
+    let prs = state.prs_seen.lock();
+    let merged =
+        |rows: &[super::github::CheckoutPr]| super::merged_tasks::read(rows) == super::merged_tasks::Read::Merged;
+    tasks.extend(prs.iter().filter(|(_, rows)| merged(rows)).map(|(id, _)| id.clone()));
+    tasks
 }
 
 #[cfg(test)]
@@ -228,6 +318,38 @@ pub(super) mod tests {
         assert_eq!(due(&mut w, &p, 1, 9000), 0);
         assert_eq!(due(&mut w, &p, 1, 9005), 0);
         assert_eq!(due(&mut w, &pane("a", Activity::Done, 9100), 2, 9300), 1);
+    }
+
+    #[test]
+    fn asked_for_by_the_user_one_idle_since_before_is_asked_once() {
+        let mut w = WhatsNext::default();
+        let p = pane("a", Activity::Idle, 0);
+        assert_eq!(due(&mut w, &p, 0, 9000), 0);
+        w.wanted.insert("a".into());
+        assert_eq!(due(&mut w, &p, 0, 9005), 1);
+        assert_eq!(due(&mut w, &p, 0, 9010), 0);
+        assert_eq!(due(&mut w, &pane("a", Activity::Idle, 9100), 1, 9300), 0, "that turn was its answer");
+        // Not one at work, nor one left alone.
+        w.wanted.insert("b".into());
+        assert_eq!(due(&mut w, &pane("b", Activity::Working, 0), 0, 9000), 0);
+        let (b, skip) = (pane("b", Activity::Idle, 0), HashSet::from(["b".to_string()]));
+        assert!(w.due(&[(&b, 0)], &skip, at(9000)).is_empty());
+    }
+
+    #[test]
+    fn one_layer_opened_reads_as_at_work_while_it_starts() {
+        assert!(starting(&pane("a", Activity::Working, 0), 0));
+        assert!(!starting(&pane("a", Activity::Working, 0), 1), "the user has it work");
+        assert!(!starting(&pane("a", Activity::Idle, 0), 0));
+    }
+
+    #[test]
+    fn one_asked_long_ago_can_be_asked_again_by_the_user() {
+        let mut w = started();
+        assert_eq!(due(&mut w, &pane("a", Activity::Done, 0), 1, 120), 1);
+        w.wanted.insert("a".into());
+        assert_eq!(due(&mut w, &pane("a", Activity::Idle, 200), 2, 900), 0, "that turn was its answer");
+        assert_eq!(due(&mut w, &pane("a", Activity::Idle, 5000), 3, 9000), 1);
     }
 
     #[test]

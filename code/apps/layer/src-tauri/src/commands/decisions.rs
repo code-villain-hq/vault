@@ -6,12 +6,14 @@ use tauri::{AppHandle, Emitter};
 
 use crate::error::{Error, Result};
 use crate::hand_back::HandBack;
-use crate::pty::PtyManager;
+use crate::pty::{Activity, PtyManager};
 
 use super::pane_tell::tell_from;
 use super::AppState;
 
 const MOVED_ON: &str = "It has moved on since it asked. Nothing was sent.";
+/// An answer typed after it would be sent as one line with it.
+const TYPED: &str = "Something is typed at its prompt already. Open it to send or clear that first.";
 /// Nothing says when a terminal put back is ready for text, so an answer
 /// typed into one could be lost as it starts.
 const CLOSED: &str = "Open it to answer: its terminal has closed.";
@@ -27,8 +29,19 @@ pub async fn answer_decision(app: AppHandle, pane_id: String, hand_id: String, a
             return Err(Error::Other("An answer needs words.".into()));
         }
         let id = running(&handle, state, &pane_id, &hand_id)?;
-        let asked = take(&state.ptys, &id, &hand_id)?;
-        if let Err(e) = tell_from(state, &id, &message(&asked, answer), "the user", &file(&asked)) {
+        if state.ptys.typed_at(&id)? {
+            return Err(Error::Other(TYPED.into()));
+        }
+        let mut asked = take(&state.ptys, &id, &hand_id)?;
+        super::slack_replies_watch::settled(state, &id, &asked);
+        let about = super::slack_replies::about(&asked);
+        if about.is_some() && answer == super::slack_replies::KEEP {
+            super::slack_replies::wait_on(&mut asked);
+            super::hand_back::keep(state, &id, Some(asked))?;
+            return Ok(id);
+        }
+        let text = [Some(message(&asked, answer)), about].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+        if let Err(e) = tell_from(state, &id, &text, "the user", &file(&asked)) {
             // Still to be answered.
             super::hand_back::keep(state, &id, Some(asked))?;
             return Err(e);
@@ -38,6 +51,64 @@ pub async fn answer_decision(app: AppHandle, pane_id: String, hand_id: String, a
     })
     .await?;
     let _ = app.emit("pty:activity", &id);
+    Ok(())
+}
+
+/// How much of an agent's last words its card shows, and how many lines of a
+/// terminal.
+const SAID: usize = 1500;
+const LINES: usize = 25;
+
+/// What an agent that stopped last said, for its card (HAND-6): the end of
+/// it, which is where it asks.
+#[tauri::command]
+pub async fn agent_said(app: AppHandle, pane_id: String) -> Result<String> {
+    super::blocking(app, move |state| {
+        let said = if state.ptys.info(&pane_id)?.acp {
+            state.ptys.acp_with_bodies(&pane_id, |bodies| super::henchman_tools::last_turn(bodies).0)?
+        } else {
+            state.ptys.transcript(&pane_id, LINES)?
+        };
+        Ok(end_of(said.trim()))
+    })
+    .await
+}
+
+fn end_of(text: &str) -> String {
+    match text.char_indices().rev().nth(SAID - 1) {
+        Some((at, _)) if at > 0 => format!("…{}", &text[at..]),
+        _ => text.to_string(),
+    }
+}
+
+/// Send `words` to an agent that stopped, from its card (HAND-6).
+#[tauri::command]
+pub async fn tell_agent(app: AppHandle, pane_id: String, words: String) -> Result<()> {
+    let id = pane_id.clone();
+    super::blocking(app.clone(), move |state| {
+        let words = words.trim();
+        if words.is_empty() {
+            return Err(Error::Other("An answer needs words.".into()));
+        }
+        let info = state.ptys.info(&id)?;
+        // Typed to one at work or at a question of its own, it would land in that.
+        if !matches!(info.activity, Activity::Done | Activity::Idle)
+            || info.notice.is_some()
+            || crate::hand_back::decides(&info)
+        {
+            return Err(Error::Other(MOVED_ON.into()));
+        }
+        if state.ptys.typed_at(&id)? {
+            return Err(Error::Other(TYPED.into()));
+        }
+        if !info.acp && !state.ptys.takes_a_line(&id)? {
+            return Err(Error::Other("It has only just started. Try again in half a minute.".into()));
+        }
+        let file = format!("{ANSWERS}{}.md", &uuid::Uuid::new_v4().to_string()[..8]);
+        tell_from(state, &id, words, "the user", &file).map(|_| ())
+    })
+    .await?;
+    let _ = app.emit("pty:activity", &pane_id);
     Ok(())
 }
 
@@ -88,7 +159,8 @@ const ANSWERS: &str = "ANSWER-";
 
 /// Whether a file in a task folder, by its path there, is such an answer.
 pub(super) fn is_answer(rel: &str) -> bool {
-    rel.strip_prefix(ANSWERS).and_then(|r| r.strip_suffix(".md")).is_some_and(|id| id.len() == 8 && !id.contains('/'))
+    let named = rel.strip_prefix(ANSWERS).or_else(|| rel.strip_prefix(super::slack_replies::REPLIES));
+    named.and_then(|r| r.strip_suffix(".md")).is_some_and(|id| id.len() == 8 && !id.contains('/'))
 }
 
 /// The question goes with the answer: the agent may have been told other
@@ -127,6 +199,13 @@ mod tests {
             spared: None,
         };
         ptys.spawn(tauri::test::mock_app().handle(), options).unwrap().id
+    }
+
+    #[test]
+    fn a_long_turn_shows_its_end() {
+        assert_eq!(end_of("Shall I?"), "Shall I?");
+        let long = end_of(&format!("{}Shall I?", "é".repeat(2000)));
+        assert!(long.starts_with("…é") && long.ends_with("Shall I?") && long.chars().count() == SAID + 1);
     }
 
     #[test]

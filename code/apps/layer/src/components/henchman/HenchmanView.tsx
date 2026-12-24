@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { useAnswering } from "../../lib/answering";
 import { api } from "../../lib/api";
 import { isHenchman } from "../../lib/lair";
 import type { WaitingPane } from "../../lib/types";
@@ -22,7 +23,10 @@ export function HenchmanView() {
   const failure = useFailure();
   const [waking, setWaking] = useState(false);
   // The cards (HAND-4), in place of the conversation, and which comes first.
-  const [answering, setAnswering] = useState<{ start: string | null; at: number } | null>(null);
+  const answering = useAnswering((s) => s.open);
+  const opened = useAnswering((s) => s.opened);
+  const start = useAnswering((s) => s.start);
+  const close = useAnswering((s) => s.close);
   const { restart, restarting } = useRestart(() => {});
   // The one running, else the last: an exited one says so and offers Resume.
   const pane = panes.find((p) => p.running) ?? panes[panes.length - 1];
@@ -83,11 +87,7 @@ export function HenchmanView() {
     <div className="hench">
       <div className="hench-talk">
         {answering ? (
-          <CardsView
-            key={answering.at}
-            start={answering.start}
-            onClose={() => setAnswering(null)}
-          />
+          <CardsView key={opened} onClose={close} />
         ) : off ? (
           <div className="hench-empty">
             {hello}
@@ -140,10 +140,7 @@ export function HenchmanView() {
           </div>
         )}
       </div>
-      <LairColumn
-        answering={!!answering}
-        onAnswer={(start) => setAnswering((was) => ({ start, at: (was?.at ?? 0) + 1 }))}
-      />
+      <LairColumn answering={answering} onAnswer={start} />
     </div>
   );
 }

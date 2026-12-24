@@ -213,6 +213,18 @@ export type PaneKind = "agent" | "shell";
  * A pane a launch did not put back (PANE-7): over the 12 that come back at
  * once. Kept for the user to reopen or forget; never reopened by itself.
  */
+/** "Ask what's next" for every agent that stopped silently (HAND-7). */
+export interface AskAll {
+  /** Those it would ask: open, and closed. */
+  open: number;
+  closed: number;
+  running: boolean;
+  /** Still to be asked, while it runs. */
+  left: number;
+  /** Why the next closed one is not opened yet. */
+  why: string | null;
+}
+
 export interface WaitingPane {
   details?: ItemDetails;
   /** Its saved id: what Reopen and Forget name. */
@@ -242,7 +254,7 @@ export interface PaneInfo {
   exit_code: number | null;
   started_at: string;
   last_output_at: string;
-  /** Something is waiting on you: "usage_limit", "trust_prompt" or "stuck" (ECON-7). */
+  /** Something is waiting on you: "usage_limit", "trust_prompt", "resume_prompt" or "stuck" (ECON-7). */
   notice: string | null;
   /** Why the loop guard says it is going in circles (ECON-7). */
   stuck?: string | null;

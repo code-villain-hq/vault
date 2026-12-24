@@ -69,6 +69,11 @@ pub(crate) fn pressure() -> Pressure {
     level(read_level())
 }
 
+/// macOS says memory is running short: nothing is opened that can wait.
+pub(crate) fn short_of_memory() -> bool {
+    pressure() != Pressure::Normal
+}
+
 fn read_level() -> Option<i32> {
     let mut level: libc::c_int = 0;
     let mut len = std::mem::size_of::<libc::c_int>();

@@ -227,7 +227,8 @@ export const api = {
   henchmanLair: () => invoke<HenchmanLair>("henchman_lair"),
   /** The user closes one of the Henchman's needs. */
   henchmanNeedDone: (id: string) => invoke<HenchmanLair>("henchman_need_done", { id }),
-  ptyWrite: (paneId: string, data: string) => invoke<void>("pty_write", { paneId, data }),
+  answerNeed: (id: string, answer: string) => invoke<HenchmanLair>("answer_need", { id, answer }),
+  ptyWrite: (paneId: string, data: string) => invoke<boolean>("pty_write", { paneId, data }),
   ptyResize: (paneId: string, rows: number, cols: number) =>
     invoke<void>("pty_resize", { paneId, rows, cols }),
   /** What a terminal missed since `since`; its live output then goes to `output`, raw. */

@@ -35,7 +35,7 @@ export function paneMode(p: PaneInfo): Mode | null {
   if (settled(p))
     return p.hand_back?.state === "done"
       ? { kind: "done", word: "Done:", text: said }
-      : { kind: "waiting", word: "Waiting:", text: said };
+      : { kind: "waiting", word: "Waiting:", text: waitsFor(p.hand_back) };
   if (p.activity === "done" && p.held)
     return { kind: "waiting", word: "Waiting:", text: "Layer is asking it why it stopped" };
   if (p.activity === "done")
@@ -43,9 +43,17 @@ export function paneMode(p: PaneInfo): Mode | null {
   return null;
 }
 
+/** Whom it waits for and, for an answer in Slack, why none can reach it (SLK-6). */
+function waitsFor(back: PaneInfo["hand_back"]): string {
+  const problem = back?.slack?.problem;
+  return problem ? `${back.text} (${problem})` : (back?.text ?? "");
+}
+
 function noticeMode(p: PaneInfo): Mode {
   if (p.notice === "trust_prompt")
     return { kind: "allow", word: "Allow:", text: "it asks to trust its folder" };
+  if (p.notice === "resume_prompt")
+    return { kind: "allow", word: "Allow:", text: "it asks how to resume its conversation" };
   const text = p.notice === "usage_limit" ? "out of budget" : (p.stuck ?? "going in circles");
   return { kind: "stopped", word: "Stopped:", text };
 }
